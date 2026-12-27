@@ -49,7 +49,7 @@ sincronizando por cherry-picks parciales. Punto reconstruido:
 | Q_clamp (`2b410338`) | 1 | Portado parcialmente en `2a257563`; hunks restantes portados aquí |
 | GL1 batch draws (`7e8861cb`) | 1 | Mitad GL1 portada aquí; GL3 N/A |
 | GL/AL logging (`a6a2363c`, `6a951932`, `38702cca`) | 3 | Candidato opcional (no portado) |
-| Miniz/minizip (`c355db25`, `75f49205`, `f4d38150`, `66416757`) | 4 | Candidato grande de actualización vendor (no portado) |
+| Miniz/minizip (`c355db25`, `75f49205`, `f4d38150`, `66416757`) | 4 | Portado a 3.1.2 + minizip; excluido de DC (§2.6) |
 | PC32 alignment (`8f560d5e`, `90ec5014`, `78f8a415`) | 3 | Candidato opcional; `-mstackrealign` para PC32 |
 | Limpiezas (`3189e176`, `7fbd2e4d`, `4a07bebc`) | 3 | Evaluadas; valor bajo, no portadas (§4) |
 | Menú/UI, GL3, soft, SDL input, renderers, Windows/CI, versión | resto | No aplican o ya portados |
@@ -57,11 +57,13 @@ sincronizando por cherry-picks parciales. Punto reconstruido:
 Builds verificados tras los cambios de §2:
 
 - `./mkdc pc` ✅
+- `./mkdc pc --release` ✅
 - `./mkdc dc` ✅
+- `./mkdc dc --release` ✅
 - `./mkdc lint` ✅
 
-Los cambios de §2 están en el árbol de trabajo, sin commitear al cerrar esta
-investigación.
+El código de §2 se commiteó en `950ae7bc`; §2.6 es el trabajo posterior
+(miniz/minizip + exclusión de PK3/miniz en DC).
 
 ---
 
@@ -114,6 +116,37 @@ investigación.
   `GL_TRIANGLE_STRIP`; mensaje de primitiva desconocida a `Com_Printf`.
 - Parte GL3 de `7e8861cb`: N/A.
 - Cambio visual-neutral; pendiente de validación visual en HW/GLdc.
+
+### 2.6 Miniz 3.0.2 → 3.1.2 + minizip, y exclusión de PK3/ZIP en Dreamcast
+- Se sincronizó `src/backends/filesystem/unzip/` con upstream:
+  - miniz 3.0.2 → 3.1.2 (`c355db25`, `f4d38150`, `66416757`).
+  - minizip zlib `99623ef7` (`75f49205`), incluyendo el nuevo `ints.h`.
+  - `minizconf.h` / `miniz_export.h` ya eran idénticos.
+- Se añadió `-DNOUNCRYPT` a `PLAT_CFLAGS` de PC (equivalent a `ZIPCFLAGS`
+  upstream; minizip 1.2.11+ ya no define `NOUNCRYPT` dentro de `unzip.c`).
+- Dreamcast solo usa PAK (`pak0.pak`), así que PK3/ZIP queda compilado fuera:
+  - `objs_common.mk`: salen `files/pk3.o`, `unzip/unzip.o`, `unzip/ioapi.o`,
+    `unzip/miniz/{miniz,miniz_tdef,miniz_tinfl}.o`.
+  - `objs_pc.mk`: los seis objetos pasan a `PK3_OBJS_` (PC/PС32 solamente).
+  - `header/local.h`, `files/pak.c`, `fs_api.c`: `#ifndef PLATFORM_DC`
+    alrededor de `unzip.h`, campos `zip`/`pk3` de `fsHandle_t`/`fsPack_t`,
+    enum `PK3`, `FS_LoadPK3`, y las ramas de apertura/lectura/seek/cierre PK3.
+    El campo `zip` fuera de `fsHandle_t` en DC también elimina 4 B × 128
+    handles = **512 B de BSS**.
+- **Ahorro medido (DC PVR + AICA, sin unzip/pk3/miniz):**
+
+  | Métrica | Antes | Después | Ahorro |
+  |---|---:|---:|---:|
+  | debug `.bin` | 1,426,188 B | 1,408,340 B | **−17,848 B** |
+  | debug `.text` | 1,333,564 B | 1,314,916 B | −18,648 B |
+  | debug `.data` | 87,976 B | 87,944 B | −32 B |
+  | debug `.bss` | 946,448 B | 945,936 B | −512 B |
+  | release `.bin` | 1,361,908 B | 1,344,144 B | −17,764 B* |
+
+  *La medición release previa era de antes del commit `yq2` (impacto neto
+  despreciable en PVR); debug es la comparación exacta antes/después de este
+  cambio. A nivel de `.o`, los seis objetos sumaban 36,666 B de texto en
+  debug (34,686 B en release) antes de `--gc-sections`.
 
 ---
 
@@ -189,17 +222,7 @@ investigación.
 
 ## 5. Candidatos pendientes (no portados)
 
-### 5.1 Miniz 3.0.2 → 3.1.2 + minizip (`c355db25`, `75f49205`, `f4d38150`, `66416757`)
-- Makroncast lleva miniz 3.0.2 en `src/backends/filesystem/unzip/miniz/`
-  (sin `miniz_zip.c`; `minizconf.h`/`miniz_export.h` ya coinciden).
-- Upstream actualizó a 3.1.2 y sincronizó minizip de zlib (incluye `ints.h`,
-  cambios en `ioapi.*`, `unzip.c/h`; ~10k líneas vendor).
-- Podría mejorar robustez/seguridad ante ZIP/pk3 malformados. Requiere copiar
-  vendor + rebuild PC/DC y probar carga de PAK/PK3.
-- **Recomendación**: hacerlo como cambio aislado y con validación; no mezclarlo
-  con fixes de gameplay.
-
-### 5.2 Logging de extensiones GL/AL (`a6a2363c`, `6a951932`, `38702cca`)
+### 5.1 Logging de extensiones GL/AL (`a6a2363c`, `6a951932`, `38702cca`)
 - `a6a2363c`: añade `Word_Count()` a `shared.c/h` y quita `()` de prototipos
   (`void func(void)`).
 - `38702cca`: GL1 oculta `GL_EXTENSIONS` salvo `developer 1`/`gl_strings`,
@@ -210,14 +233,14 @@ investigación.
 - **Recomendación**: opcional; portar `Word_Count` + cambio GL si se quiere
   reducir ruido de arranque.
 
-### 5.3 PC32 x86 (`8f560d5e`, `90ec5014`, `78f8a415`)
+### 5.2 PC32 x86 (`8f560d5e`, `90ec5014`, `78f8a415`)
 - `8f560d5e` + `78f8a415`: alineación 16B para `DG_dynarr`/HandmadeMath en
   GL3 → N/A.
 - `90ec5014`: añade `-mstackrealign` a `i386` en el Makefile upstream. En
   Makroncast PC32 (`-m32`) no hay GL3, pero es una salvaguarda barata si se
   quiere paridad para builds x86 32-bit.
 
-### 5.4 No aplicables / ya cubiertos
+### 5.3 No aplicables / ya cubiertos
 - **UI/menú**: `4426c84d`, `eb9484bc` (`M_PushMenu`/`M_PopMenu`), `6a26bcef`
   (video menu refactor) → Makroncast usa `ui_main.c`/`ui_script.c`.
 - **GL3**: `42c5f9c5`, `edc7a3a2`, `99070e83`, `68c7ee73`, `8f560d5e`,
@@ -251,16 +274,22 @@ investigación.
 | `src/game/g_spawn.c` | `Q_clamp` de `skill_level` |
 | `src/server/sv_main.c` | `GAMEMODE_SP`/`GAMEMODE_DM` + typo |
 | `src/backends/video/gl/gl_buffer.c` | flags de batch + `GL_TRIANGLE_STRIP` desenrollado |
+| `src/backends/filesystem/unzip/**` | sync vendor miniz 3.1.2 + minizip + `ints.h` (§2.6) |
+| `objs_common.mk`, `objs_pc.mk` | PK3/unzip/miniz solo en PC; fuera de DC |
+| `src/backends/filesystem/header/local.h` | campos/enum/include/prototipo PK3 tras `#ifndef PLATFORM_DC` |
+| `src/backends/filesystem/files/pak.c` | `pack->pk3` solo en PC |
+| `src/backends/filesystem/fs_api.c` | ramas PK3/zip compiladas solo en PC |
+| `Makefile` | `-DNOUNCRYPT` en `PLAT_CFLAGS` de PC |
 
-Verificación: `./mkdc pc`, `./mkdc dc`, `./mkdc lint` OK; sin prueba runtime/HW
-de los cambios de GL/guardado.
+Verificación: `./mkdc pc`, `./mkdc pc --release`, `./mkdc dc`,
+`./mkdc dc --release`, `./mkdc lint` OK; sin prueba runtime/HW de los cambios
+de GL/guardado.
 
 ---
 
 ## 7. Próximos pasos sugeridos
 
-1. Commitear los fixes de §2 (p. ej. `yq2: port post-8.81 fixes and GL1 strip batching`).
-2. Decidir si se actualiza miniz/minizip (§5.1) como commit vendor separado.
-3. Opcional: `-mstackrealign` en PC32 y/o limpieza de logging GL con `Word_Count`.
-4. Opcional: auditar código muerto (`7fbd2e4d`) o habilitar
+1. Commitear §2.6 (miniz/minizip + exclusión DC) como cambio separado.
+2. Opcional: `-mstackrealign` en PC32 y/o limpieza de logging GL con `Word_Count`.
+3. Opcional: auditar código muerto (`7fbd2e4d`) o habilitar
    `-ffunction-sections`/`--gc-sections` midiendo tamaño del `.elf/.bin`.
