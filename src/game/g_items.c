@@ -1915,7 +1915,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_CHAINGUN,
 		NULL,
 		0,
-		"weapons/chngnu1a.wav weapons/chngnl1a.wav weapons/machgf3b.wav` weapons/chngnd1a.wav"
+		"weapons/chngnu1a.wav weapons/chngnl1a.wav weapons/machgf3b.wav weapons/chngnd1a.wav"
 	},
 
 	/* QUAKED ammo_grenades (.3 .3 1) (-16 -16 -16) (16 16 16) */
@@ -1937,7 +1937,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_GRENADES,
 		NULL,
 		AMMO_GRENADES,
-		"weapons/hgrent1a.wav weapons/hgrena1b.wav weapons/hgrenc1b.wav weapons/hgrenb1a.wav weapons/hgrenb2a.wav "
+		"models/objects/grenade2/tris.md2 weapons/hgrent1a.wav weapons/hgrena1b.wav weapons/hgrenc1b.wav weapons/hgrenb1a.wav weapons/hgrenb2a.wav "
 	},
 
 	/* QUAKED weapon_grenadelauncher (.3 .3 1) (-16 -16 -16) (16 16 16) */
@@ -2025,7 +2025,7 @@ static const gitem_t gameitemlist[] = {
 		WEAP_RAILGUN,
 		NULL,
 		0,
-		"weapons/rg_hum.wav"
+		"weapons/rg_hum.wav weapons/railgr1a.wav"
 	},
 
 	/* QUAKED weapon_bfg (.3 .3 1) (-16 -16 -16) (16 16 16) */

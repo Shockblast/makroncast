@@ -567,6 +567,8 @@ extern cvar_t *g_quick_weap;
 extern cvar_t *g_swap_speed;
 extern cvar_t *g_old_earthquake;
 extern cvar_t *g_earthquake_shake_intensity;
+extern cvar_t *g_land_sound;           /* 0=off, 1=land1+bump1, 2=sequential */
+extern cvar_t *g_railgun_reload_sound; /* play railgr1a after rail shot */
 
 #define world (&g_edicts[0])
 

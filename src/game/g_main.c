@@ -94,6 +94,8 @@ cvar_t *g_quick_weap;
 cvar_t *g_swap_speed;
 cvar_t *g_old_earthquake;
 cvar_t *g_earthquake_shake_intensity;
+cvar_t *g_land_sound;
+cvar_t *g_railgun_reload_sound;
 
 /* =================================================================== */
 

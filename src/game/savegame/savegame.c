@@ -463,6 +463,8 @@ InitGame(void)
 	g_swap_speed = Cvar_Get("g_swap_speed", "1", CVAR_ARCHIVE);
 	g_old_earthquake = Cvar_Get("g_old_earthquake", "0", CVAR_ARCHIVE);
 	g_earthquake_shake_intensity = Cvar_Get("g_earthquake_shake_intensity", "1", CVAR_ARCHIVE);
+	g_land_sound = Cvar_Get("g_land_sound", "1", CVAR_ARCHIVE);
+	g_railgun_reload_sound = Cvar_Get("g_railgun_reload_sound", "1", CVAR_ARCHIVE);
 
 	Mem_Zero(&game, sizeof(game));
 

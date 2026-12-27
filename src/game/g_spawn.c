@@ -791,6 +791,8 @@ SP_worldspawn(edict_t *ent)
 	SV_SoundIndex("*gurp1.wav"); /* drowning damage */
 	SV_SoundIndex("*gurp2.wav");
 	SV_SoundIndex("*jump1.wav"); /* player jump */
+	SV_SoundIndex("*bump1.wav"); /* landing bump (g_land_sound) */
+	SV_SoundIndex("*drown1.wav"); /* drowning death */
 	SV_SoundIndex("*pain25_1.wav");
 	SV_SoundIndex("*pain25_2.wav");
 	SV_SoundIndex("*pain50_1.wav");

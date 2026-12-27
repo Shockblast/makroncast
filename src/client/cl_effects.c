@@ -2118,6 +2118,9 @@ CL_TeleportParticles(vec3_t org)
 void
 CL_EntityEvent(entity_state_t *ent)
 {
+	int land_sound;
+	float bump_ofs;
+
 	switch (ent->event)
 	{
 		case EV_ITEM_RESPAWN:
@@ -2151,6 +2154,14 @@ CL_EntityEvent(entity_state_t *ent)
 		case EV_FALLSHORT:
 			S_StartSound(NULL, ent->number, CHAN_AUTO,
 				S_RegisterSound("player/land1.wav"), 1, ATTN_NORM, 0);
+			land_sound = (int)Cvar_VariableValue("g_land_sound");
+			if (land_sound)
+			{
+				bump_ofs = (land_sound >= 2) ? 0.12f : 0.0f;
+				S_StartSound(NULL, ent->number, CHAN_VOICE,
+					S_RegisterSound("*bump1.wav"), 1, ATTN_NORM,
+					bump_ofs);
+			}
 			break;
 		case EV_FALL:
 			S_StartSound(NULL, ent->number, CHAN_AUTO,

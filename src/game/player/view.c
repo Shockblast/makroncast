@@ -877,11 +877,13 @@ P_WorldEffects(void)
 					current_player->dmg = 15;
 				}
 
-				/* play a gurp sound instead of a normal pain sound */
+				/* play a gurp sound instead of a normal pain sound;
+				 * on the lethal tick queue drown1 through the death
+				 * aggregation slot so player_die/P_DamageFeedback does
+				 * not replace it with *deathN on CHAN_VOICE. */
 				if (current_player->health <= current_player->dmg)
 				{
-					GAME_StartSound(current_player, CHAN_VOICE,
-							SV_SoundIndex("player/drown1.wav"), 1, ATTN_NORM, 0);
+					current_player->sounds = SV_SoundIndex("*drown1.wav");
 				}
 				else if (randk() & 1)
 				{

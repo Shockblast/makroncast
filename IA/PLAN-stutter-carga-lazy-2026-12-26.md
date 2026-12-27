@@ -623,3 +623,59 @@ Logs temporales de la prueba guardados fuera del árbol:
 `/tmp/opencode/qconsole-model-pool-enabled-vidrestart.log` (el
 `qconsole.log` original se restauró desde
 `/tmp/opencode/qconsole-before-model-pool.log`).
+
+---
+
+## 10. Sonido: pools persistentes, fix de ahogo y cvars (2026-12-27)
+
+Decisiones aplicadas:
+
+- **Permanentes:** menú/VMU (`misc/menu1/2/3`), hazards fijos
+  (`player/lava_in`, `player/burn1`, `player/burn2`), sonidos sexed del
+  **modelo de jugador activo** (19: death/fall/gurp/jump/pain/bump1/drown1),
+  40 sonidos de armas (todo `sound/weapons/` menos `sshotr1b`) y 12 de
+  items (`sound/items/` menos `respawn1` de multijugador y `protect3`
+  sin referencia). Total medido: **77 ficheros**, ~391.904 B alineados
+  a 32 B (**382,7 KiB** de SRAM); `drown1` sale de `players/male`, no del
+  `player/drown1` genérico.
+- **No permanentes:** monstruos, ambiente, mapas, `items/respawn1`,
+  `items/protect3`, `weapons/sshotr1b`, sonidos de expansión ausentes
+  (`disint2`, `nail1`, `plasshot`, `rippfire`, `shotg2`).
+- **Cadena sexed corregida** (`S_RegisterSexedSound`): modelo activo →
+  `players/male/<mismo sonido>` → copias legacy `sound/player/male` →
+  fallback genérico `sound/player`. Un modelo mod sin sonidos (ej. `alien`)
+  usa el male de cada sonido y no se queda mudo en jump/fall/bump/drown.
+- **Pin de sonido:** `sfx_t.persistent`; precarga fija en `S_Init()`;
+  conjunto sexed del modelo activo al inicio de `CL_RegisterSounds()`
+  (antes de los sonidos del mapa, solo si el modelo cambió); `S_FreeAllSounds`,
+  `S_EndRegistration` y `AICA_EvictOldestStatic` los respetan; `S_Shutdown`
+  los libera. `S_FreeAllSounds` recorta `num_sfx` sin perder los pinned.
+- **Fix de ahogo:** `*drown1.wav` añadido al precache sexed de `g_spawn.c`;
+  la rama mortal de `P_WorldEffects` encola `current_player->sounds =
+  SV_SoundIndex("*drown1.wav")` antes de `T_Damage`, de modo que
+  `player_die()` no lo sustituye por `*deathN` y `P_DamageFeedback`
+  reproduce drown1 en `CHAN_VOICE` al final del frame.
+- **Nuevos cvars:** `g_land_sound` (`0` off, `1` land1+bump1 simultáneo,
+  `2` bump1 retardado ~120 ms; default 1) en `CL_EntityEvent(EV_FALLSHORT)`;
+  `g_railgun_reload_sound` (default 1) reproduce `weapons/railgr1a.wav`
+  200 ms después del disparo de railgun.
+- **Precache:** `*bump1.wav`/`*drown1.wav` en `g_spawn.c`;
+  `weapons/railgr1a.wav` en la lista de `weapon_railgun`; corregido el
+  typo ``weapons/machgf3b.wav` `` de chaingun y añadido
+  `models/objects/grenade2/tris.md2` a `ammo_grenades`.
+
+Verificación PC 32 debug con sonido activo (OpenAL null driver):
+`Sound pool: 58 fixed persistent sounds loaded` al iniciar; primer mapa
+`Sound pool: 19 persistent player sounds for model 'male'`; `base1`/`base2`
+con `MLOAD-SUMMARY KIND=SND-LAZY count=0` y sin errores de carga; los
+sonidos fijos/sexed no vuelven a aparecer en `SND-LOAD` al cambiar de mapa.
+Pruebas runtime con gdb en `base1` (PC debug 32):
+`player_die` conserva `sounds` en la rama mortal de ahogo y el cliente
+recibe `*drown1.wav` por `CHAN_VOICE` (sin `*deathN`); `EV_FALLSHORT`
+dispara `player/land1.wav` (`CHAN_AUTO`) + `*bump1.wav` (`CHAN_VOICE`) con
+`g_land_sound 1`; un disparo de railgun con `g_railgun_reload_sound 1`
+emite `GAME_StartSound` con `timeofs=0.2` y el cliente recibe
+`weapons/railgr1a.wav` (además de `weapons/railgf1a.wav`).
+Pendiente validar en DC: presupuesto SRAM real tras streams/AICA y el
+comportamiento de audio en hardware (compilación PC debug/release y lint OK;
+no hay toolchain SH-4 local para comprobar `aica_dc.c`/DC-only).

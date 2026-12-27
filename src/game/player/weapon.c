@@ -1816,6 +1816,12 @@ weapon_railgun_fire(edict_t *ent)
 	ent->client->ps.gunframe++;
 	PlayerNoise(ent, start, PNOISE_WEAPON);
 
+	if (g_railgun_reload_sound->value)
+	{
+		GAME_StartSound(ent, CHAN_WEAPON,
+			SV_SoundIndex("weapons/railgr1a.wav"), 1, ATTN_NORM, 0.2f);
+	}
+
 	if (!((int)dmflags->value & DF_INFINITE_AMMO))
 	{
 		ent->client->pers.inventory[ent->client->ammo_index]--;
