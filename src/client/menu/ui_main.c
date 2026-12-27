@@ -1563,6 +1563,10 @@ void SpinControl_Draw(menuCommon_t *item) {
 				break;
 			}
 		}
+	} else if (s->generic.type == MTYPE_TOGGLE) {
+		/* Toggles are boolean even if a config/cvar holds a
+		   fractional or >1 value (e.g. r_flare 0.75). */
+		cur_idx = (v != 0.0f) ? 1 : 0;
 	} else {
 		cur_idx = (int)v;
 	}
@@ -2191,6 +2195,8 @@ menuSound_t SpinControl_Keydown(menuCommon_t *item, int key) {
 								break;
 							}
 						}
+					} else if (item->type == MTYPE_TOGGLE) {
+						cur_idx = (v != 0.0f) ? 1 : 0;
 					} else {
 						cur_idx = (int)v;
 					}
