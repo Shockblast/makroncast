@@ -2248,7 +2248,8 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	/* Close open files for game dir. */
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
-		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
+		if (strstr(fs_handles[i].name, dir) &&
+			((fs_handles[i].file != NULL) || (fs_handles[i].zip != NULL)))
 		{
 			FS_FCloseFile(i + 1);
 		}
