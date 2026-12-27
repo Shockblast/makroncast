@@ -334,6 +334,8 @@ R_FlareLoadSlot(int variant)
 	{
 		if (variant != 0)
 		{
+			Com_Printf("[FLARE] Missing %s, falling back to variant 0\n",
+				name);
 			img = R_FlareLoadSlot(0);
 		}
 		else
@@ -368,6 +370,8 @@ R_LensLoadSlot(int variant)
 	{
 		if (variant != 0)
 		{
+			Com_Printf("[FLARE] Missing %s, falling back to variant 0\n",
+				name);
 			img = R_LensLoadSlot(0);
 		}
 		else
