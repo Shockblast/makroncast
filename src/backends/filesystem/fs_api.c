@@ -40,10 +40,12 @@ fsSearchPath_t *fs_baseSearchPaths = NULL;
 
 fsPackTypes_t fs_packtypes[] = {
 	{"pak", PAK},
+#ifndef PLATFORM_DC
 	{"pk2", PK3},
 	{"pk3", PK3},
 	{"pkz", PK3},
 	{"zip", PK3}
+#endif
 };
 
 char datadir[MAX_OSPATH];
@@ -221,7 +223,11 @@ FS_HandleForFile(const char *path, fileHandle_t *f)
 
 	for (i = 0; i < MAX_HANDLES; i++, handle++)
 	{
+#ifdef PLATFORM_DC
+		if (handle->file == NULL)
+#else
 		if ((handle->file == NULL) && (handle->zip == NULL))
+#endif
 		{
 			Q_strlcpy(handle->name, path, sizeof(handle->name));
 			*f = i + 1;
@@ -273,11 +279,13 @@ FS_FCloseFile(fileHandle_t f)
 			IO_FClose(handle->file);
 		}
 	}
+#ifndef PLATFORM_DC
 	else if (handle->zip)
 	{
 		unzCloseCurrentFile(handle->zip);
 		unzClose(handle->zip);
 	}
+#endif
 	else
 	{
 		Mem_Zero(handle, sizeof(*handle));
@@ -452,6 +460,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 					handle->pack_shared = true;
 					return pack->files[i].size;
 				}
+#ifndef PLATFORM_DC
 				else if (pack->pk3)
 				{
 					/* PK3 */
@@ -481,6 +490,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 						unzClose(handle->zip);
 					}
 				}
+#endif
 
 				Com_Error(ERR_FATAL, "Couldn't reopen '%s'", pack->name);
 				return 0;
@@ -572,7 +582,11 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 
 	handle = FS_GetFileByHandle(f);
 
+#ifdef PLATFORM_DC
+	if (!handle || !handle->file)
+#else
 	if (!handle || (!handle->file && !handle->zip))
+#endif
 	{
 		return 0;
 	}
@@ -598,10 +612,12 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 			}
 			r = IO_FRead(buf, 1, remaining, handle->file);
 		}
+#ifndef PLATFORM_DC
 		else if (handle->zip)
 		{
 			r = unzReadCurrentFile(handle->zip, buf, remaining);
 		}
+#endif
 		else
 		{
 			break;
@@ -629,10 +645,12 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 				break; 
 			}
 			
+#ifndef PLATFORM_DC
 			if (handle->zip && r == 0)
 			{
 				break;
 			}
+#endif
 
 			/* No data and no EOF: transient stall, not a real error
 			 * yet. Re-issue a few times; the pending DMA usually lands
@@ -699,10 +717,12 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 				}
 				r = IO_FRead(buf, 1, remaining, handle->file);
 			}
+#ifndef PLATFORM_DC
 			else if (handle->zip)
 			{
 				r = unzReadCurrentFile(handle->zip, buf, remaining);
 			}
+#endif
 			else
 			{
 				return 0;
@@ -757,8 +777,10 @@ int
 FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 {
 	fsHandle_t *handle;
+#ifndef PLATFORM_DC
 	byte discard[4096];
 	long remaining;
+#endif
 
 	handle = FS_GetFileByHandle(f);
 
@@ -811,6 +833,7 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 		return (IO_FSeek(handle->file, offset, whence) == 0) ? 0 : -1;
 	}
 
+#ifndef PLATFORM_DC
 	if (handle->zip)
 	{
 		if ((origin != FS_SEEK_SET) || (offset < 0))
@@ -851,6 +874,7 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 
 		return 0;
 	}
+#endif
 
 	return -1;
 }
@@ -1174,10 +1198,12 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 				IO_FClose(cur->pack->pak);
 			}
 
+#ifndef PLATFORM_DC
 			if (cur->pack->pk3)
 			{
 				unzClose(cur->pack->pk3);
 			}
+#endif
 
 			Z_Free(cur->pack->files);
 			Z_Free(cur->pack);
@@ -1271,7 +1297,11 @@ FS_Path_f(void)
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
 		handle = &fs_handles[i];
+#ifdef PLATFORM_DC
+		if (handle->file != NULL)
+#else
 		if (handle->file != NULL || handle->zip != NULL)
+#endif
 		{
 			Com_Printf("Handle %i: '%s'.\n", i + 1, handle->name);
 		}
@@ -1284,7 +1314,11 @@ FS_Path_f(void)
 
 	Com_Printf("----------------------\n");
 
+#ifdef PLATFORM_DC
+	Com_Printf("%i files in PAK files.\n", totalFiles);
+#else
 	Com_Printf("%i files in PAK/PK2/PK3/ZIP files.\n", totalFiles);
+#endif
 }
 
 /*
@@ -1911,9 +1945,11 @@ FS_AddPAKFromGamedir(const char *pak)
 			case PAK:
 				pakfile = FS_LoadPAK(path);
 				break;
+#ifndef PLATFORM_DC
 			case PK3:
 				pakfile = FS_LoadPK3(path);
 				break;
+#endif
 		}
 
 		if (pakfile == NULL)
@@ -2043,6 +2079,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 						}
 
 						break;
+#ifndef PLATFORM_DC
 					case PK3:
 						pack = FS_LoadPK3(path);
 
@@ -2052,6 +2089,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 						}
 
 						break;
+#endif
 				}
 
 				if (pack == NULL)
@@ -2115,9 +2153,11 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 				case PAK:
 					pack = FS_LoadPAK(list[j]);
 					break;
+#ifndef PLATFORM_DC
 				case PK3:
 					pack = FS_LoadPK3(list[j]);
 					break;
+#endif
 			}
 
 			if (pack == NULL)
@@ -2248,8 +2288,12 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	/* Close open files for game dir. */
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
+#ifdef PLATFORM_DC
+		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
+#else
 		if (strstr(fs_handles[i].name, dir) &&
 			((fs_handles[i].file != NULL) || (fs_handles[i].zip != NULL)))
+#endif
 		{
 			FS_FCloseFile(i + 1);
 		}

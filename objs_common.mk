@@ -16,15 +16,12 @@ WRAP_LDFLAGS :=
 endif
 
 # Backend infrastructure (always-linked)
+# PK3/ZIP support (files/pk3 + bundled unzip/miniz) is PC-only:
+# Dreamcast ships the cooked baseq2 data as PAK only, so objs_pc.mk
+# adds those objects and objs_dreamcast.mk leaves them out.
 BACKEND_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/filesystem/fs_api.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/files/pak.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/files/pk3.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/unzip/unzip.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/unzip/ioapi.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tdef.o \
-	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tinfl.o \
 	$(MAKRONCAST_SRC)/backends/system/sys_main.o \
 	$(MAKRONCAST_SRC)/backends/ram/ram_main.o
 

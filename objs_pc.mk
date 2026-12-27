@@ -44,6 +44,16 @@ CLIENT_PLATFORM_OBJS_ += \
 	$(MAKRONCAST_SRC)/backends/filesystem/curl/qcurl.o \
 	$(MAKRONCAST_SRC)/backends/filesystem/curl/download.o
 
+# PK3/ZIP support: PC-only (Dreamcast ships PAK only; see objs_common.mk).
+PK3_OBJS_ := \
+	$(MAKRONCAST_SRC)/backends/filesystem/files/pk3.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/unzip.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/ioapi.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tdef.o \
+	$(MAKRONCAST_SRC)/backends/filesystem/unzip/miniz/miniz_tinfl.o
+BACKEND_OBJS_ += $(PK3_OBJS_)
+
 # In-game flare editor (PC-only, linked when make EDITOR=1)
 EDITOR_OBJS_ := \
 	$(MAKRONCAST_SRC)/editor/ed_main.o \

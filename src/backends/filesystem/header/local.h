@@ -2,7 +2,9 @@
 #define FILESYSTEM_LOCAL_H
 
 #include "../../../common/header/common.h"
+#ifndef PLATFORM_DC
 #include "../unzip/unzip.h"
+#endif
 
 #ifdef PLATFORM_DC
 #define MAX_HANDLES 128	/* DC: pak search paths + a few open files; 512 is the PC download-era margin (was 38 KiB of BSS) */
@@ -20,7 +22,9 @@ typedef struct
 	char name[MAX_QPATH];
 	fsMode_t mode;
 	FILE *file;
+#ifndef PLATFORM_DC
 	unzFile *zip;
+#endif
 	int base_offset; /* PAK member start in pack file; 0 for loose files */
 	int file_size;   /* PAK member/file size for SEEK_END on PAK members */
 	int file_pos;    /* logical read offset inside a PAK member */
@@ -47,7 +51,9 @@ typedef struct
 	char name[MAX_OSPATH];
 	int numFiles;
 	FILE *pak;
+#ifndef PLATFORM_DC
 	unzFile *pk3;
+#endif
 	qboolean isProtectedPak;
 	fsPackFile_t *files;
 	char *names;       /* NUL-terminated names, allocated with files */
@@ -69,7 +75,9 @@ typedef struct fsSearchPath_s
 typedef enum
 {
 	PAK,
+#ifndef PLATFORM_DC
 	PK3
+#endif
 } fsPackFormat_t;
 
 typedef struct
@@ -104,6 +112,8 @@ fsHandle_t *FS_GetFileByHandle(fileHandle_t f);
 
 /* Pack loading (implemented in files/pak.c / files/pk3.c) */
 fsPack_t *FS_LoadPAK(const char *pakname);
+#ifndef PLATFORM_DC
 fsPack_t *FS_LoadPK3(const char *pakname);
+#endif
 
 #endif /* FILESYSTEM_LOCAL_H */

@@ -77,6 +77,8 @@ ifeq ($(PLATFORM), pc)
   PLAT_CFLAGS   := -DPLATFORM_PC -DPLATFORM_LINUX -DPC_RAM_MB=$(PC_RAM_MB)
   PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
+  # unzip/miniz (PK3/ZIP, PC-only) built without legacy ZipCrypto.
+  PLAT_CFLAGS   += -DNOUNCRYPT
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
 ifeq ($(PC_ARCH), 32)
