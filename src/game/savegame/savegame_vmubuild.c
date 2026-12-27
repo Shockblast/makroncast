@@ -24,9 +24,10 @@ extern void train_next(edict_t *self);
 extern void Think_Delay(edict_t *self);
 extern void target_lightramp_think(edict_t *self);
 
-/* Per-call scratch, zone-allocated by G_BuildVMUSave (was a permanent
-   24 KiB static): build/save are non-reentrant, so one allocation per
-   build, freed before returning. */
+/* Build scratch (permanent BSS). It must not live in the managed heap:
+   Zone runs near-full on DC during map loads (power2 peak ~2543/2560 KiB),
+   so a 24 KiB transient allocation failed there and silently turned every
+   transition stash / manual save into "build failed" (lost backtrack). */
 typedef struct
 {
 	uint8_t mask[(2048 + 7) / 8];
@@ -42,8 +43,7 @@ typedef struct
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
-/* Live only inside G_BuildVMUSave/VMU_BuildInner; NULL when idle. */
-static vmubuild_t *vmub;
+static vmubuild_t vmub;
 
 static qboolean
 door_moved(const edict_t *ent)
@@ -108,7 +108,7 @@ VMU_MoverBit(edict_t *ent, int sidx)
 
 	if (moved)
 	{
-		vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+		vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 	}
 
 	if (VMU_Debug())
@@ -167,20 +167,20 @@ VMU_MoverK7(edict_t *ent, int sidx, int *nk7)
 		return false;
 	}
 
-	vmub->k7[*nk7].spawn_idx = (uint16_t)sidx;
-	vmub->k7[*nk7].dest = (uint8_t)dest;
+	vmub.k7[*nk7].spawn_idx = (uint16_t)sidx;
+	vmub.k7[*nk7].dest = (uint8_t)dest;
 
 	if (is_rot)
 	{
-		vmub->k7[*nk7].origin[0] = ent->s.angles[0];
-		vmub->k7[*nk7].origin[1] = ent->s.angles[1];
-		vmub->k7[*nk7].origin[2] = ent->s.angles[2];
+		vmub.k7[*nk7].origin[0] = ent->s.angles[0];
+		vmub.k7[*nk7].origin[1] = ent->s.angles[1];
+		vmub.k7[*nk7].origin[2] = ent->s.angles[2];
 	}
 	else
 	{
-		vmub->k7[*nk7].origin[0] = ent->s.origin[0];
-		vmub->k7[*nk7].origin[1] = ent->s.origin[1];
-		vmub->k7[*nk7].origin[2] = ent->s.origin[2];
+		vmub.k7[*nk7].origin[0] = ent->s.origin[0];
+		vmub.k7[*nk7].origin[1] = ent->s.origin[1];
+		vmub.k7[*nk7].origin[2] = ent->s.origin[2];
 	}
 
 	(*nk7)++;
@@ -189,9 +189,9 @@ VMU_MoverK7(edict_t *ent, int sidx, int *nk7)
 	{
 		Com_Printf("VMU dbg build: k7 lump %d %s st %d dest %d pos %.0f %.0f %.0f\n",
 			sidx, ent->classname, st, dest,
-			vmub->k7[*nk7 - 1].origin[0],
-			vmub->k7[*nk7 - 1].origin[1],
-			vmub->k7[*nk7 - 1].origin[2]);
+			vmub.k7[*nk7 - 1].origin[0],
+			vmub.k7[*nk7 - 1].origin[1],
+			vmub.k7[*nk7 - 1].origin[2]);
 	}
 
 	return true;
@@ -241,11 +241,13 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 	if ((lumpcount <= 0) || (lumpcount > 2048))
 	{
+		Com_Printf("VMU build abort: bad lumpcount %d on %s\n",
+			lumpcount, level.mapname[0] ? level.mapname : "?");
 		return 0;
 	}
 
 	Mem_Zero(&s, sizeof(s));
-	Mem_Zero(vmub, sizeof(*vmub));
+	Mem_Zero(&vmub, sizeof(vmub));
 
 	s.skill = (uint8_t)Cvar_VariableValue("skill");
 	s.map_id = (uint8_t)mkvl_map_id(level.mapname);
@@ -274,6 +276,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 	if ((itemcount <= 0) || (itemcount > MKVL_MAX_INVENTORY))
 	{
+		Com_Printf("VMU build abort: bad itemcount %d on %s\n",
+			itemcount, level.mapname[0] ? level.mapname : "?");
 		return 0;
 	}
 
@@ -294,6 +298,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 	if (strlen(game.spawnpoint) >= MKVL_SPAWNPOINT_LEN)
 	{
+		Com_Printf("VMU build abort: spawnpoint too long on %s\n",
+			level.mapname[0] ? level.mapname : "?");
 		return 0;
 	}
 
@@ -307,7 +313,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	/* --- census: lump -> edictnum --- */
 	for (i = 0; i < lumpcount; i++)
 	{
-		vmub->seen[i] = -1;
+		vmub.seen[i] = -1;
 	}
 
 	nmon = 0;
@@ -337,7 +343,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		{
 			if (sidx < lumpcount)
 			{
-				vmub->seen[sidx] = (int16_t)i;
+				vmub.seen[sidx] = (int16_t)i;
 			}
 
 			cls = VMU_Classify(ent->classname);
@@ -385,7 +391,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				   otherwise re-wake at full health. */
 				if (sidx >= 0)
 				{
-					vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+					vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				}
 
 				break;
@@ -397,9 +403,9 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				return 0;
 			}
 
-			vmub->mons[nmon].spawn_idx = (sidx >= 0) ?
+			vmub.mons[nmon].spawn_idx = (sidx >= 0) ?
 				(uint16_t)sidx : MKVL_SPAWN_NONE;
-			vmub->mons[nmon].cls = (sidx >= 0) ? 0 :
+			vmub.mons[nmon].cls = (sidx >= 0) ? 0 :
 				(uint8_t)(mkvl_monster_id(ent->classname) + 1);
 
 			if (ent->health <= 0)
@@ -418,7 +424,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					   copies gone as before. */
 					if (sidx >= 0)
 					{
-						vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+						vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 					}
 
 					break;
@@ -426,14 +432,14 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 				/* corpse, not gib (gibbed leave no record:
 				   the cull keeps them gone) */
-				vmub->mons[nmon].health = 0;
+				vmub.mons[nmon].health = 0;
 
 				/* MIDDEATH only while the death move is still
 				   running (frame < lastframe of currentmove):
 				   a settled corpse keeps a stale think/
 				   nextthink forever, which would replay the
 				   death anim on EVERY load instead of once. */
-				vmub->mons[nmon].mflags = (uint8_t)(MKVL_MFLAG_DEAD |
+				vmub.mons[nmon].mflags = (uint8_t)(MKVL_MFLAG_DEAD |
 					(((MI(ent)->currentmove != NULL) &&
 					(ent->s.frame <
 						MI(ent)->currentmove->lastframe)) ?
@@ -441,18 +447,18 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			}
 			else
 			{
-				vmub->mons[nmon].health = (uint16_t)(ent->health > 0xFFFF ?
+				vmub.mons[nmon].health = (uint16_t)(ent->health > 0xFFFF ?
 					0xFFFF : ent->health);
-				vmub->mons[nmon].mflags =
+				vmub.mons[nmon].mflags =
 					(uint8_t)((ent->enemy == player) ? MKVL_MFLAG_AGGRO : 0);
 			}
 
-			vmub->mons[nmon].origin[0] = ent->s.origin[0];
-			vmub->mons[nmon].origin[1] = ent->s.origin[1];
-			vmub->mons[nmon].origin[2] = ent->s.origin[2];
-			vmub->mons[nmon].yaw = ent->s.angles[YAW];
-			vmub->mons[nmon].frame = (uint16_t)ent->s.frame;
-			vmub->mons[nmon].skin = (uint16_t)ent->s.skinnum;
+			vmub.mons[nmon].origin[0] = ent->s.origin[0];
+			vmub.mons[nmon].origin[1] = ent->s.origin[1];
+			vmub.mons[nmon].origin[2] = ent->s.origin[2];
+			vmub.mons[nmon].yaw = ent->s.angles[YAW];
+			vmub.mons[nmon].frame = (uint16_t)ent->s.frame;
+			vmub.mons[nmon].skin = (uint16_t)ent->s.skinnum;
 			nmon++;
 			break;
 
@@ -478,7 +484,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 				if (live_on != spawn_on)
 				{
-					vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+					vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				}
 
 				if (VMU_Debug())
@@ -562,22 +568,22 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				return 0;
 			}
 
-			vmub->k6[nk6].spawn_idx = (uint16_t)sidx;
-			vmub->k6[nk6].flags =
+			vmub.k6[nk6].spawn_idx = (uint16_t)sidx;
+			vmub.k6[nk6].flags =
 				(uint8_t)((waiting ? 1 : 0) |
 					(finished ? 2 : 0));
-			vmub->k6[nk6].corner = (uint16_t)tidx;
-			vmub->k6[nk6].origin[0] = ent->s.origin[0];
-			vmub->k6[nk6].origin[1] = ent->s.origin[1];
-			vmub->k6[nk6].origin[2] = ent->s.origin[2];
-			vmub->k6[nk6].waitleft = 0.0f;
+			vmub.k6[nk6].corner = (uint16_t)tidx;
+			vmub.k6[nk6].origin[0] = ent->s.origin[0];
+			vmub.k6[nk6].origin[1] = ent->s.origin[1];
+			vmub.k6[nk6].origin[2] = ent->s.origin[2];
+			vmub.k6[nk6].waitleft = 0.0f;
 
 			if (waiting)
 			{
 				float left =
 					(float)(ent->nextthink - level.time);
 
-				vmub->k6[nk6].waitleft =
+				vmub.k6[nk6].waitleft =
 					left > 0.0f ? left : 0.0f;
 			}
 
@@ -616,13 +622,13 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				return 0;
 			}
 
-			vmub->k6[nk6].spawn_idx = (uint16_t)sidx;
-			vmub->k6[nk6].flags = 4;
-			vmub->k6[nk6].corner = 0xFFFF;
-			vmub->k6[nk6].origin[0] = ent->s.origin[0];
-			vmub->k6[nk6].origin[1] = ent->s.origin[1];
-			vmub->k6[nk6].origin[2] = ent->s.origin[2];
-			vmub->k6[nk6].waitleft = 0.0f;
+			vmub.k6[nk6].spawn_idx = (uint16_t)sidx;
+			vmub.k6[nk6].flags = 4;
+			vmub.k6[nk6].corner = 0xFFFF;
+			vmub.k6[nk6].origin[0] = ent->s.origin[0];
+			vmub.k6[nk6].origin[1] = ent->s.origin[1];
+			vmub.k6[nk6].origin[2] = ent->s.origin[2];
+			vmub.k6[nk6].waitleft = 0.0f;
 			nk6++;
 
 			if (VMU_Debug())
@@ -658,7 +664,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   intact barrels/breaches on every load. */
 			if (ent->think == barrel_explode)
 			{
-				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				break;
 			}
 
@@ -668,7 +674,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			if ((spawn_flags & 1) && (ent->solid != SOLID_NOT) &&
 				(!is_wall || !(spawn_flags & 4)))
 			{
-				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				break;
 			}
 
@@ -687,7 +693,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				if ((ent->solid == SOLID_NOT) ||
 					(ent->use == NULL))
 				{
-					vmub->mask[sidx / 8] |=
+					vmub.mask[sidx / 8] |=
 						(uint8_t)(1u << (sidx % 8));
 					break;
 				}
@@ -705,8 +711,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					return 0;
 				}
 
-				vmub->k2[nk2].spawn_idx = (uint16_t)sidx;
-				vmub->k2[nk2].health = (uint16_t)ent->health;
+				vmub.k2[nk2].spawn_idx = (uint16_t)sidx;
+				vmub.k2[nk2].health = (uint16_t)ent->health;
 				nk2++;
 			}
 			/* destroyed = missing: covered by the absentee
@@ -729,7 +735,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				((strcmp(ent->classname, "trigger_key") == 0) &&
 				(ent->use == NULL)))
 			{
-				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 				break;
 			}
 
@@ -751,8 +757,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					return 0;
 				}
 
-				vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-				vmub->k10[nk10].state = 1;
+				vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+				vmub.k10[nk10].state = 1;
 				nk10++;
 
 				if (VMU_Debug())
@@ -771,7 +777,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 				if (live_on != spawn_on)
 				{
-					vmub->mask[sidx / 8] |=
+					vmub.mask[sidx / 8] |=
 						(uint8_t)(1u << (sidx % 8));
 				}
 			}
@@ -790,7 +796,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   cool1 t157 black window. */
 			if (ent->count)
 			{
-				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 			}
 			break;
 
@@ -817,8 +823,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					return 0;
 				}
 
-				vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-				vmub->k10[nk10].state = 1;
+				vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+				vmub.k10[nk10].state = 1;
 				nk10++;
 
 				if (VMU_Debug())
@@ -846,7 +852,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			if ((strcmp(ent->classname, "misc_deadsoldier") == 0) &&
 				(ent->health <= -80))
 			{
-				vmub->mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
+				vmub.mask[sidx / 8] |= (uint8_t)(1u << (sidx % 8));
 			}
 			break;
 
@@ -871,7 +877,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					return 0;
 				}
 
-				vmub->k8[nk8].spawn_idx = (uint16_t)sidx;
+				vmub.k8[nk8].spawn_idx = (uint16_t)sidx;
 				nk8++;
 			}
 			break;
@@ -901,8 +907,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 						return 0;
 					}
 
-					vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-					vmub->k10[nk10].state = (uint8_t)running;
+					vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+					vmub.k10[nk10].state = (uint8_t)running;
 					nk10++;
 
 					if (VMU_Debug())
@@ -928,8 +934,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 							return 0;
 						}
 
-						vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-						vmub->k10[nk10].state = (uint8_t)sounding;
+						vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+						vmub.k10[nk10].state = (uint8_t)sounding;
 						nk10++;
 
 						if (VMU_Debug())
@@ -964,8 +970,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 							return 0;
 						}
 
-						vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-						vmub->k10[nk10].state = (uint8_t)live_on;
+						vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+						vmub.k10[nk10].state = (uint8_t)live_on;
 						nk10++;
 
 						if (VMU_Debug())
@@ -994,8 +1000,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 						return 0;
 					}
 
-					vmub->k10[nk10].spawn_idx = (uint16_t)sidx;
-					vmub->k10[nk10].state = (uint8_t)(ent->count & 0xFF);
+					vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+					vmub.k10[nk10].state = (uint8_t)(ent->count & 0xFF);
 					nk10++;
 
 					if (VMU_Debug())
@@ -1013,7 +1019,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	{
 		const char *cn;
 
-		if (vmub->seen[i] >= 0)
+		if (vmub.seen[i] >= 0)
 		{
 			continue;
 		}
@@ -1034,7 +1040,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		case VMUCLS_BUTTON:
 		case VMUCLS_OBJECT:
 		case VMUCLS_TRIG:
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			break;
 
 		case VMUCLS_TRAIN:
@@ -1042,7 +1048,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   its relay): trains never unspawn themselves,
 			   so missing means removed. Live engaged ones
 			   ride k6, never the mask. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			break;
 
 		case VMUCLS_WALL:
@@ -1058,7 +1064,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   exact old test) */
 			if (!((sflags & 1) && (!is_wall || !(sflags & 4))))
 			{
-				vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+				vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			}
 			break;
 		}
@@ -1073,7 +1079,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   edict into the head gib and freed it, so the lump
 			   is absent. No corpse ever remains: mark it gone
 			   (a dormant one is present, never absent). */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "func_timer") == 0)
@@ -1083,7 +1089,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   resurrected running on load otherwise. Timers
 			   never unspawn themselves, so missing means
 			   removed. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "trigger_hurt") == 0)
@@ -1093,7 +1099,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   as invisible damage on load otherwise. Hurts
 			   never unspawn themselves, so missing means
 			   removed. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "trigger_push") == 0)
@@ -1103,7 +1109,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   so missing means fired (ware1 t104) or killtarget-
 			   freed. Without the bit every load resurrects the
 			   push. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (VMU_IsMonsterClass(cn) && VMU_WasWoken(i))
@@ -1113,7 +1119,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   load respawns it dormant into a still-armed trigger
 			   zone and the next touch re-fires the whole sequence
 			   (city1 hovers farmed the kill counter this way). */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "misc_blackhole") == 0)
@@ -1121,7 +1127,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			/* one-shot teleporter flash (misc_blackhole_use frees
 			   it on the first teleport through): missing means
 			   consumed. Without the bit every load replays it. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "misc_viper_bomb") == 0)
@@ -1130,7 +1136,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   explodes via BecomeExplosion2 which frees it):
 			   missing means exploded. Without the bit every
 			   load restocks it. */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (strcmp(cn, "misc_viper") == 0)
@@ -1139,7 +1145,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   its relay): vipers never unspawn themselves, so
 			   missing means removed. Live engaged ones ride k6
 			   (shared train path via the cls override above). */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
 		if (VMU_Classify(cn) == VMUCLS_DOOR)
@@ -1157,7 +1163,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				return 0;
 			}
 
-			vmub->k8[nk8].spawn_idx = (uint16_t)i;
+			vmub.k8[nk8].spawn_idx = (uint16_t)i;
 			nk8++;
 		}
 
@@ -1175,7 +1181,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			   targets stay), so missing means removed. The
 			   TRIG1/LASER targets keep their own rules
 			   (excluded via the NONE test above). */
-			vmub->mask[i / 8] |= (uint8_t)(1u << (i % 8));
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 	}
 
@@ -1217,10 +1223,10 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			return 0;
 		}
 
-		vmub->k5[nk5].item = (uint8_t)ITEM_INDEX(it);
-		vmub->k5[nk5].origin[0] = ent->s.origin[0];
-		vmub->k5[nk5].origin[1] = ent->s.origin[1];
-		vmub->k5[nk5].origin[2] = ent->s.origin[2];
+		vmub.k5[nk5].item = (uint8_t)ITEM_INDEX(it);
+		vmub.k5[nk5].origin[0] = ent->s.origin[0];
+		vmub.k5[nk5].origin[1] = ent->s.origin[1];
+		vmub.k5[nk5].origin[2] = ent->s.origin[2];
 		nk5++;
 	}
 
@@ -1267,19 +1273,19 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 		wl = (float)(ent->nextthink - level.time);
 
-		Mem_Zero(&vmub->k9[nk9], sizeof(vmub->k9[nk9]));
-		vmub->k9[nk9].actplayer = (uint8_t)((ent->activator &&
+		Mem_Zero(&vmub.k9[nk9], sizeof(vmub.k9[nk9]));
+		vmub.k9[nk9].actplayer = (uint8_t)((ent->activator &&
 			ent->activator->inuse && ent->activator->client) ?
 			1 : 0);
-		Q_strlcpy(vmub->k9[nk9].target, ent->target,
-			sizeof(vmub->k9[nk9].target));
-		Q_strlcpy(vmub->k9[nk9].killtarget,
+		Q_strlcpy(vmub.k9[nk9].target, ent->target,
+			sizeof(vmub.k9[nk9].target));
+		Q_strlcpy(vmub.k9[nk9].killtarget,
 			ent->killtarget ? ent->killtarget : "",
-			sizeof(vmub->k9[nk9].killtarget));
-		Q_strlcpy(vmub->k9[nk9].message,
+			sizeof(vmub.k9[nk9].killtarget));
+		Q_strlcpy(vmub.k9[nk9].message,
 			ent->message ? ent->message : "",
-			sizeof(vmub->k9[nk9].message));
-		vmub->k9[nk9].waitleft = wl > 0.0f ? wl : 0.0f;
+			sizeof(vmub.k9[nk9].message));
+		vmub.k9[nk9].waitleft = wl > 0.0f ? wl : 0.0f;
 		nk9++;
 	}
 
@@ -1360,13 +1366,13 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			return 0;
 		}
 
-		vmub->k11[nk11].style = (uint8_t)i;
-		vmub->k11[nk11].len = (uint8_t)slen;
-		Mem_Zero(vmub->k11[nk11].text, sizeof(vmub->k11[nk11].text));
+		vmub.k11[nk11].style = (uint8_t)i;
+		vmub.k11[nk11].len = (uint8_t)slen;
+		Mem_Zero(vmub.k11[nk11].text, sizeof(vmub.k11[nk11].text));
 
 		if (slen > 0)
 		{
-			memcpy(vmub->k11[nk11].text, live, slen);
+			memcpy(vmub.k11[nk11].text, live, slen);
 		}
 
 		nk11++;
@@ -1379,25 +1385,25 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	}
 
 	s.moncount = (uint16_t)nmon;
-	s.mons = vmub->mons;
+	s.mons = vmub.mons;
 	s.entcount = (uint16_t)lumpcount;
-	s.mask = vmub->mask;
+	s.mask = vmub.mask;
 	s.k2count = (uint16_t)nk2;
-	s.k2 = vmub->k2;
+	s.k2 = vmub.k2;
 	s.k5count = (uint16_t)nk5;
-	s.k5 = vmub->k5;
+	s.k5 = vmub.k5;
 	s.k6count = (uint16_t)nk6;
-	s.k6 = vmub->k6;
+	s.k6 = vmub.k6;
 	s.k7count = (uint16_t)nk7;
-	s.k7 = vmub->k7;
+	s.k7 = vmub.k7;
 	s.k8count = (uint16_t)nk8;
-	s.k8 = vmub->k8;
+	s.k8 = vmub.k8;
 	s.k9count = (uint16_t)nk9;
-	s.k9 = vmub->k9;
+	s.k9 = vmub.k9;
 	s.k10count = (uint16_t)nk10;
-	s.k10 = vmub->k10;
+	s.k10 = vmub.k10;
 	s.k11count = (uint16_t)nk11;
-	s.k11 = vmub->k11;
+	s.k11 = vmub.k11;
 
 	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];
@@ -1417,7 +1423,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	{
 		for (i = 0; i < lumpcount; i++)
 		{
-			if (!(vmub->mask[i / 8] & (uint8_t)(1 << (i % 8))))
+			if (!(vmub.mask[i / 8] & (uint8_t)(1 << (i % 8))))
 			{
 				continue;
 			}
@@ -1441,23 +1447,20 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		return 0;
 	}
 
-	return mkvl_build(buf, cap, &s);
+	if (mkvl_build(buf, cap, &s) == 0)
+	{
+		Com_Printf("VMU build abort: serializer rejected payload %u on %s\n",
+			(unsigned)need, level.mapname[0] ? level.mapname : "?");
+		return 0;
+	}
+
+	return need;
 }
 
-/* Public entry: zone-allocates the builder scratch per build and
-   frees it on return. OOM = build failed (len 0), the same non-fatal
-   contract as every other build abort. */
+/* Public entry: scratch is static (no zone allocation to fail under
+   map-load pressure). Non-reentrant, same non-fatal contract. */
 size_t
 G_BuildVMUSave(uint8_t *buf, size_t cap)
 {
-	size_t len;
-
-	vmub = Z_TagMalloc(sizeof(*vmub), TAG_SAVEGAME);
-	if (!vmub)
-		return 0;
-
-	len = VMU_BuildInner(buf, cap);
-	Z_Free(vmub);
-	vmub = NULL;
-	return len;
+	return VMU_BuildInner(buf, cap);
 }

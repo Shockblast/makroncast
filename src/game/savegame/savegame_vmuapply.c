@@ -56,6 +56,13 @@ extern void hurt_touch(edict_t *self, edict_t *other,
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
 
+/* Apply scratch (BSS, not zone): backtrack applies right after a map load
+   when the DC managed heap is near its peak; a failed zone alloc there
+   would reject the restore and leave the map fresh (enemies revived). */
+#define VMU_APPLY_LUMP_MAX 2048
+static int16_t vmu_apply_byspawn[VMU_APPLY_LUMP_MAX];
+static uint8_t vmu_apply_kept[(VMU_APPLY_LUMP_MAX + 7) / 8];
+
 /* Unchain a turret driver without killing it (cull / DEAD-restore path):
    mirrors the unlink half of turret_driver_die. A culled driver must not
    stay linked: the breach keeps owner -> freed edict (use-after-free on
@@ -555,8 +562,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	char *err, size_t errlen)
 {
 	mkvl_save_t s;
-	int16_t *byspawn = NULL;
-	uint8_t *kept = NULL;
+	int16_t *byspawn = vmu_apply_byspawn;
+	uint8_t *kept = vmu_apply_kept;
 	int i, e, lumpcount, culled = 0, maskfreed = 0;
 
 	if (!buf || !VMU_SpawnReady())
@@ -602,7 +609,8 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 	lumpcount = VMU_SpawnLumpCount();
 
-	if ((s.entcount != lumpcount) || (lumpcount <= 0))
+	if ((s.entcount != lumpcount) || (lumpcount <= 0) ||
+		(lumpcount > VMU_APPLY_LUMP_MAX))
 	{
 		if (err && errlen)
 		{
@@ -610,14 +618,6 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		}
 
 		return false;
-	}
-
-	byspawn = Z_TagMalloc(sizeof(int16_t) * lumpcount, TAG_LEVEL);
-	kept = Z_TagMalloc((lumpcount + 7) / 8, TAG_LEVEL);
-
-	if (!byspawn || !kept)
-	{
-		goto applyfail;
 	}
 
 	for (i = 0; i < lumpcount; i++)
@@ -2315,29 +2315,9 @@ done:
 		__func__, world_only, g_edicts[1].s.origin[0],
 		g_edicts[1].s.origin[1], g_edicts[1].s.origin[2]);
 
-	if (byspawn)
-	{
-		Z_Free(byspawn);
-	}
-
-	if (kept)
-	{
-		Z_Free(kept);
-	}
-
 	return true;
 
 applyfail:
-	if (byspawn)
-	{
-		Z_Free(byspawn);
-	}
-
-	if (kept)
-	{
-		Z_Free(kept);
-	}
-
 	if (err && errlen && !err[0])
 	{
 		Q_strlcpy(err, "payload truncated", errlen);

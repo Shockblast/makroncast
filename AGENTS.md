@@ -617,8 +617,13 @@ on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
   onto a fresh map (incl. `world_only` for backtrack). `G_VMU_RepairAfterLoad`
   re-points the class table after a classic `ReadLevel` (which bypasses SpawnEntities
   and frees the string arena, dangling every tracked pointer).
-- `src/server/sv_savevmu.c` — server transport: unit stash in zone (≤8 maps, evict-oldest),
-  VMU file I/O, console commands; never fatal on missing VMU/blocks/errors.
+- `src/server/sv_savevmu.c` — server transport: unit stash in fixed BSS slots
+  (≤8 maps, evict-oldest; not zone — the DC managed heap is near-full at
+  map-load), transient unit serialization in a hunk-high block sized to the
+  unit; `vmub` build scratch and `vmuapply` temp arrays are static BSS too
+  (payload scratch/stash/apply/unit stay off Zone). Only fs_vmu's transient
+  VMS package copy still uses Zone. VMU file I/O, console commands; never
+  fatal on missing VMU/blocks/errors.
   DC card names are `Q2_SLOT0..7`, `Q2_AUTO`, `Q2_SYS`; legacy unprefixed
   names stay readable and are removed on overwrite. Writes and menu scans
   run on a 16 KiB-stack worker thread (`fs_vmu.c`, mailbox, 4-write queue)

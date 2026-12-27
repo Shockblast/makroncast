@@ -19,33 +19,64 @@
    read and are deleted on overwrite. */
 #define VMU_AUTO_SLOT FS_VMU_AUTO_SLOT
 
-/* Unit stash: per-map payloads in zone (cap 8, evict-oldest). */
+/* Unit stash: per-map payloads in fixed BSS slots (cap 8, evict-oldest).
+   Not zone: the DC managed heap sits near its cap during map loads
+   (power2 peak ~2543/2560 KiB), so allocating stash payloads or the
+   builder scratch from it failed and silently reset saved maps/saves. */
 typedef struct
 {
 	int nmaps;
 	uint8_t map_ids[MKLU_MAX_MAPS];
+	uint8_t slot[MKLU_MAX_MAPS];
 	uint8_t *pay[MKLU_MAX_MAPS];
 	uint16_t lens[MKLU_MAX_MAPS];
 	int skill;
 	int serverflags;
 } vmu_stash_t;
 
+static uint8_t vmu_pay_pool[MKLU_MAX_MAPS][MKVL_MAX_PAYLOAD];
+static uint8_t vmu_pay_used[MKLU_MAX_MAPS];
+static uint8_t vmu_pending_buf[MKVL_MAX_PAYLOAD];
+
 static vmu_stash_t vmu_stash;
 static uint8_t *vmu_pending = NULL;	/* payload curmap pendiente */
 static size_t vmu_pending_len = 0;
 static int vmu_pending_world = 1;	/* 0 = full, 1 = world-only */
 
-/* Shared serialization scratch (was 3x unit + tmp + cur = 225 KiB BSS):
-   unit is filled by VMU_BuildUnit and consumed synchronously by the
-   caller (console save/selftest, post-spawn AUTO refresh) on the
-   single server thread, never nested; the payload scratch is copied
-   into the zone stash before returning. One copy of each suffices. */
-static uint8_t vmu_unit[MKLU_MAX_MAPS * MKVL_MAX_PAYLOAD + 512];
-static uint8_t vmu_scratch[MKVL_MAX_PAYLOAD * 2];	/* tmp (stash) + cur (build) */
+/* Payload build scratch. Unit serialization is built into a transient
+   hunk-high block sized to the exact unit (see VMU_BuildUnitAlloc), so
+   payload scratch, stash and unit buffer avoid the scarce zone. */
+static uint8_t vmu_scratch[MKVL_MAX_PAYLOAD];
 
 /* ------------------------------------------------------------------ */
 /* stash                                                               */
 /* ------------------------------------------------------------------ */
+
+static int
+VMU_PaySlotAlloc(void)
+{
+	int i;
+
+	for (i = 0; i < MKLU_MAX_MAPS; i++)
+	{
+		if (!vmu_pay_used[i])
+		{
+			vmu_pay_used[i] = 1;
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+static void
+VMU_PaySlotFree(int slot)
+{
+	if ((slot >= 0) && (slot < MKLU_MAX_MAPS))
+	{
+		vmu_pay_used[slot] = 0;
+	}
+}
 
 void
 SV_VMU_StashWipe(void)
@@ -54,11 +85,7 @@ SV_VMU_StashWipe(void)
 
 	for (i = 0; i < vmu_stash.nmaps; i++)
 	{
-		if (vmu_stash.pay[i])
-		{
-			Z_Free(vmu_stash.pay[i]);
-			vmu_stash.pay[i] = NULL;
-		}
+		VMU_PaySlotFree(vmu_stash.slot[i]);
 	}
 
 	Mem_Zero(&vmu_stash, sizeof(vmu_stash));
@@ -80,12 +107,68 @@ VMU_StashFind(uint8_t map_id)
 	return -1;
 }
 
+/* Copies vmu_scratch[0..len) into the stash slot for map_id, updating
+   the entry in place or evicting the oldest one when full. */
+static int
+VMU_StashPut(uint8_t map_id, size_t len)
+{
+	int idx, slot;
+
+	if ((len == 0) || (len > MKVL_MAX_PAYLOAD))
+	{
+		return -1;
+	}
+
+	idx = VMU_StashFind(map_id);
+
+	if (idx < 0)
+	{
+		if (vmu_stash.nmaps >= MKLU_MAX_MAPS)
+		{
+			/* evict-oldest: the real max unit is 7 */
+			VMU_PaySlotFree(vmu_stash.slot[0]);
+			memmove(&vmu_stash.pay[0], &vmu_stash.pay[1],
+				sizeof(vmu_stash.pay[0]) * (MKLU_MAX_MAPS - 1));
+			memmove(&vmu_stash.slot[0], &vmu_stash.slot[1],
+				sizeof(vmu_stash.slot[0]) * (MKLU_MAX_MAPS - 1));
+			memmove(&vmu_stash.map_ids[0], &vmu_stash.map_ids[1],
+				MKLU_MAX_MAPS - 1);
+			memmove(&vmu_stash.lens[0], &vmu_stash.lens[1],
+				sizeof(vmu_stash.lens[0]) * (MKLU_MAX_MAPS - 1));
+			vmu_stash.nmaps = MKLU_MAX_MAPS - 1;
+		}
+
+		slot = VMU_PaySlotAlloc();
+
+		if (slot < 0)
+		{
+			return -1;
+		}
+
+		idx = vmu_stash.nmaps++;
+		vmu_stash.slot[idx] = (uint8_t)slot;
+	}
+	else
+	{
+		slot = vmu_stash.slot[idx];
+	}
+
+	memcpy(vmu_pay_pool[slot], vmu_scratch, len);
+	vmu_stash.pay[idx] = vmu_pay_pool[slot];
+	vmu_stash.map_ids[idx] = map_id;
+	vmu_stash.lens[idx] = (uint16_t)len;
+	vmu_stash.skill = (int)Cvar_VariableValue("skill");
+	vmu_stash.serverflags = G_VMU_ServerFlags() & 0xFF;
+
+	return idx;
+}
+
 /* Stashes the current map (transitions and savevmu). */
 static qboolean
 VMU_StashCurrent(void)
 {
 	size_t len;
-	int id, idx;
+	int id;
 
 	if (!VMU_SpawnReady())
 	{
@@ -106,46 +189,7 @@ VMU_StashCurrent(void)
 		return false;
 	}
 
-	idx = VMU_StashFind((uint8_t)id);
-
-	if (idx < 0)
-	{
-		if (vmu_stash.nmaps >= MKLU_MAX_MAPS)
-		{
-			/* evict-oldest: the real max unit is 7 */
-			Z_Free(vmu_stash.pay[0]);
-			memmove(&vmu_stash.pay[0], &vmu_stash.pay[1],
-				sizeof(vmu_stash.pay[0]) * (MKLU_MAX_MAPS - 1));
-			memmove(&vmu_stash.map_ids[0], &vmu_stash.map_ids[1],
-				MKLU_MAX_MAPS - 1);
-			memmove(&vmu_stash.lens[0], &vmu_stash.lens[1],
-				sizeof(vmu_stash.lens[0]) * (MKLU_MAX_MAPS - 1));
-			vmu_stash.nmaps = MKLU_MAX_MAPS - 1;
-		}
-
-		idx = vmu_stash.nmaps++;
-		vmu_stash.pay[idx] = NULL;
-	}
-
-	if (vmu_stash.pay[idx])
-	{
-		Z_Free(vmu_stash.pay[idx]);
-	}
-
-	vmu_stash.pay[idx] = Z_TagMalloc(len, TAG_SAVEGAME);
-
-	if (!vmu_stash.pay[idx])
-	{
-		return false;
-	}
-
-	memcpy(vmu_stash.pay[idx], vmu_scratch, len);
-	vmu_stash.map_ids[idx] = (uint8_t)id;
-	vmu_stash.lens[idx] = (uint16_t)len;
-	vmu_stash.skill = (int)Cvar_VariableValue("skill");
-	vmu_stash.serverflags = G_VMU_ServerFlags() & 0xFF;
-
-	return true;
+	return (VMU_StashPut((uint8_t)id, len) >= 0) ? true : false;
 }
 
 static const uint8_t *
@@ -450,19 +494,29 @@ VMU_DirFiles(void)
 /* unit: stash + current map                                         */
 /* ------------------------------------------------------------------ */
 
-static size_t
-VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
+/* Builds the unit in a transient hunk-high block (32-byte aligned, exact
+   unit length). The caller must Hunk_HighRelease(*mark_out) after the
+   write call returns: fs_vmu copies the data synchronously (async job
+   keeps its own packed VMS copy). */
+static uint8_t *
+VMU_BuildUnitAlloc(size_t *ulen_out, size_t *mark_out, int *curmap_out)
 {
 	mkvl_unit_t u;
-	size_t curlen;
+	uint8_t *out;
+	size_t curlen, need, ulen, mark;
 	int id, idx, i;
+
+	if (!ulen_out || !mark_out)
+	{
+		return NULL;
+	}
 
 	Mem_Zero(&u, sizeof(u));
 
 	if (!VMU_SpawnReady() || (maxclients->value != 1) ||
 		Cvar_VariableValue("deathmatch"))
 	{
-		return 0;
+		return NULL;
 	}
 
 	id = mkvl_map_id(sv.name);
@@ -470,7 +524,7 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 	if (id < 0)
 	{
 		Com_Printf("VMU: unknown map %s.\n", sv.name);
-		return 0;
+		return NULL;
 	}
 
 	curlen = G_BuildVMUSave(vmu_scratch, sizeof(vmu_scratch));
@@ -478,42 +532,18 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 	if (curlen == 0)
 	{
 		Com_DPrintf("VMU: can't build save (dead? new map?).\n");
-		return 0;
+		return NULL;
 	}
 
 	/* the stash already holds the current map if a transition happened;
 	   here the live state rules */
-	idx = VMU_StashFind((uint8_t)id);
+	idx = VMU_StashPut((uint8_t)id, curlen);
 
 	if (idx < 0)
 	{
-		if (vmu_stash.nmaps >= MKLU_MAX_MAPS)
-		{
-			Com_Printf("VMU: unit full.\n");
-			return 0;
-		}
-
-		idx = vmu_stash.nmaps++;
-		vmu_stash.pay[idx] = NULL;
+		Com_Printf("VMU: unit full.\n");
+		return NULL;
 	}
-
-	if (vmu_stash.pay[idx])
-	{
-		Z_Free(vmu_stash.pay[idx]);
-	}
-
-	vmu_stash.pay[idx] = Z_TagMalloc(curlen, TAG_SAVEGAME);
-
-	if (!vmu_stash.pay[idx])
-	{
-		return 0;
-	}
-
-	memcpy(vmu_stash.pay[idx], vmu_scratch, curlen);
-	vmu_stash.map_ids[idx] = (uint8_t)id;
-	vmu_stash.lens[idx] = (uint16_t)curlen;
-	vmu_stash.skill = (int)Cvar_VariableValue("skill");
-	vmu_stash.serverflags = G_VMU_ServerFlags() & 0xFF;
 
 	u.skill = (uint8_t)vmu_stash.skill;
 	u.serverflags = (uint8_t)vmu_stash.serverflags;
@@ -527,12 +557,40 @@ VMU_BuildUnit(uint8_t *out, size_t cap, int *curmap_out)
 		u.payloads[i] = vmu_stash.pay[i];
 	}
 
+	need = mkvl_unit_len(&u);
+
+	if (need == 0)
+	{
+		return NULL;
+	}
+
+	mark = Hunk_HighMark();
+	out = Hunk_HighAlloc(need);
+
+	if (!out)
+	{
+		Com_Printf("VMU: out of memory building unit.\n");
+		Hunk_HighRelease(mark);
+		return NULL;
+	}
+
+	ulen = mkvl_unit_build(out, need, &u);
+
+	if (ulen == 0)
+	{
+		Hunk_HighRelease(mark);
+		return NULL;
+	}
+
+	*ulen_out = ulen;
+	*mark_out = mark;
+
 	if (curmap_out)
 	{
 		*curmap_out = idx;
 	}
 
-	return mkvl_unit_build(out, cap, &u);
+	return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -543,7 +601,8 @@ void
 SV_SaveVMU_f(void)
 {
 	char *slot;
-	size_t ulen;
+	size_t ulen, mark;
+	uint8_t *unit;
 
 	if ((sv.state != ss_game) || sv.attractloop)
 	{
@@ -591,19 +650,22 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
+	unit = VMU_BuildUnitAlloc(&ulen, &mark, NULL);
 
-	if (ulen == 0)
+	if (!unit)
 	{
 		Com_Printf("VMU: build failed.\n");
 		VMU_ClientResult("save", 0);
 		return;
 	}
 
-	if (!VMU_WriteFileAsync(slot, vmu_unit, ulen, VMU_TAG_MANUAL))
+	if (!VMU_WriteFileAsync(slot, unit, ulen, VMU_TAG_MANUAL))
 	{
+		Hunk_HighRelease(mark);
 		return;
 	}
+
+	Hunk_HighRelease(mark);
 }
 
 /* Load: post-spawn (from CheckForSavegame) applies the pending. */
@@ -613,7 +675,7 @@ VMU_DoLoad(const char *slot, int isauto)
 	uint8_t *file = NULL;
 	size_t flen = 0;
 	mkvl_unit_t u;
-	int i;
+	int i, pslot;
 	char mapcmd[MAX_QPATH];
 	char spot[MKVL_SPAWNPOINT_LEN];
 
@@ -647,10 +709,19 @@ VMU_DoLoad(const char *slot, int isauto)
 		}
 	}
 
+	if ((u.nmaps == 0) || (u.nmaps > MKLU_MAX_MAPS) ||
+		(u.curmap >= u.nmaps))
+	{
+		Com_Printf("VMU: corrupt save.\n");
+		Cbuf_AddText("ui_vmu_result load 0\n");
+		goto freeret;
+	}
+
 	/* gates before touching anything live */
 	for (i = 0; i < u.nmaps; i++)
 	{
-		if (mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0)
+		if ((mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0) ||
+			(u.lens[i] == 0) || (u.lens[i] > MKVL_MAX_PAYLOAD))
 		{
 			Com_Printf("VMU: unknown map id %d.\n", u.map_ids[i]);
 			Cbuf_AddText("ui_vmu_result load 0\n");
@@ -678,16 +749,16 @@ VMU_DoLoad(const char *slot, int isauto)
 			break;
 		}
 
-		vmu_stash.pay[vmu_stash.nmaps] = Z_TagMalloc(u.lens[i],
-			TAG_SAVEGAME);
+		pslot = VMU_PaySlotAlloc();
 
-		if (!vmu_stash.pay[vmu_stash.nmaps])
+		if (pslot < 0)
 		{
 			break;
 		}
 
-		memcpy(vmu_stash.pay[vmu_stash.nmaps], u.payloads[i],
-			u.lens[i]);
+		memcpy(vmu_pay_pool[pslot], u.payloads[i], u.lens[i]);
+		vmu_stash.pay[vmu_stash.nmaps] = vmu_pay_pool[pslot];
+		vmu_stash.slot[vmu_stash.nmaps] = (uint8_t)pslot;
 		vmu_stash.map_ids[vmu_stash.nmaps] = u.map_ids[i];
 		vmu_stash.lens[vmu_stash.nmaps] = u.lens[i];
 		vmu_stash.nmaps++;
@@ -696,21 +767,7 @@ VMU_DoLoad(const char *slot, int isauto)
 	vmu_stash.skill = u.skill;
 	vmu_stash.serverflags = u.serverflags;
 
-	if (vmu_pending)
-	{
-		Z_Free(vmu_pending);
-		vmu_pending = NULL;
-	}
-
-	vmu_pending = Z_TagMalloc(u.lens[u.curmap], TAG_SAVEGAME);
-
-	if (!vmu_pending)
-	{
-		Com_Printf("VMU: out of memory.\n");
-		Cbuf_AddText("ui_vmu_result load 0\n");
-		goto freeret;
-	}
-
+	vmu_pending = vmu_pending_buf;
 	memcpy(vmu_pending, u.payloads[u.curmap], u.lens[u.curmap]);
 	vmu_pending_len = u.lens[u.curmap];
 	vmu_pending_world = 0;	/* explicit load: full */
@@ -1025,7 +1082,8 @@ static struct {
 void
 SV_SelfTestVMU_f(void)
 {
-	size_t ulen;
+	size_t ulen, mark;
+	uint8_t *unit;
 	float q[3];
 	int tl, sl, si, k5n, k10n, k11n;
 	char stext[64];
@@ -1062,13 +1120,22 @@ SV_SelfTestVMU_f(void)
 		return;
 	}
 
-	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
+	unit = VMU_BuildUnitAlloc(&ulen, &mark, NULL);
 
-	if (!ulen || !VMU_WriteFileSync(VMU_TEST_SLOT, vmu_unit, ulen))
+	if (!unit)
 	{
 		Com_Printf("VMU selftest: save failed.\n");
 		return;
 	}
+
+	if (!VMU_WriteFileSync(VMU_TEST_SLOT, unit, ulen))
+	{
+		Hunk_HighRelease(mark);
+		Com_Printf("VMU selftest: save failed.\n");
+		return;
+	}
+
+	Hunk_HighRelease(mark);
 
 	vmu_test.active = 1;
 	vmu_test.qx = q[0];
@@ -1232,7 +1299,8 @@ SV_VMU_OnFreshMap(void)
 qboolean
 SV_VMU_PostSpawn(void)
 {
-	size_t ulen;
+	size_t ulen, mark;
+	uint8_t *unit;
 	int id;
 	qboolean handled = false;
 
@@ -1274,7 +1342,6 @@ SV_VMU_PostSpawn(void)
 				err[0] ? err : "bad payload");
 		}
 
-		Z_Free(vmu_pending);
 		vmu_pending = NULL;
 		vmu_pending_len = 0;
 	}
@@ -1336,11 +1403,12 @@ SV_VMU_PostSpawn(void)
 		return handled;
 	}
 
-	ulen = VMU_BuildUnit(vmu_unit, sizeof(vmu_unit), NULL);
+	unit = VMU_BuildUnitAlloc(&ulen, &mark, NULL);
 
-	if (ulen > 0)
+	if (unit)
 	{
-		VMU_WriteFileAsync(VMU_AUTO_SLOT, vmu_unit, ulen, VMU_TAG_AUTO);
+		VMU_WriteFileAsync(VMU_AUTO_SLOT, unit, ulen, VMU_TAG_AUTO);
+		Hunk_HighRelease(mark);
 	}
 
 	return handled;
@@ -1354,11 +1422,6 @@ SV_VMU_ResetLive(void)
 {
 	SV_VMU_StashWipe();
 
-	if (vmu_pending)
-	{
-		Z_Free(vmu_pending);
-		vmu_pending = NULL;
-	}
-
+	vmu_pending = NULL;
 	vmu_pending_len = 0;
 }
