@@ -91,6 +91,7 @@ typedef struct sfx_s
 	int registration_sequence;
 	sfxcache_t *cache;
 	char *truename;
+	qboolean persistent;	/* pinned pool: survives map sound purge/free */
 	qboolean is_silenced_muzzle_flash;
 	qboolean load_failed;	/* fail-fast: upload failed, don't retry this map */
 } sfx_t;

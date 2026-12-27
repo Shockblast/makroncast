@@ -188,6 +188,9 @@ AICA_EvictOldestStatic(sfx_t *except)
 		if (!cand || cand == except)
 			continue;
 
+		if (cand->persistent)
+			continue;
+
 		csc = cand->cache;
 		if (!csc || csc->is_stream)
 			continue;

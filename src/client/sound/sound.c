@@ -82,7 +82,55 @@ static mem_buffer_t known_sfx_buf = NULL;
 sndstarted_t sound_started = SS_NOT;
 sound_t sound;
 static qboolean s_registering;
+static qboolean s_preloading_persistent;
 qboolean s_active;
+
+/* Permanent sound pool: loaded once and never freed on map transitions.
+ * Fixed list covers UI/menu, fixed hazards, all first-person weapon sounds
+ * and baseq2 item sounds (excluding unused/multiplayer-only ones). The
+ * active player model's sexed set is registered at map precache time. */
+static const char *const s_persistent_fixed[] = {
+	"misc/menu1.wav",
+	"misc/menu2.wav",
+	"misc/menu3.wav",
+	"player/lava_in.wav",
+	"player/burn1.wav",
+	"player/burn2.wav",
+	"weapons/bfg__f1y.wav", "weapons/bfg__l1a.wav", "weapons/bfg__x1b.wav",
+	"weapons/bfg_hum.wav", "weapons/blastf1a.wav", "weapons/chngnd1a.wav",
+	"weapons/chngnl1a.wav", "weapons/chngnu1a.wav", "weapons/grenlb1b.wav",
+	"weapons/grenlf1a.wav", "weapons/grenlr1b.wav", "weapons/grenlx1a.wav",
+	"weapons/hgrena1b.wav", "weapons/hgrenb1a.wav", "weapons/hgrenb2a.wav",
+	"weapons/hgrenc1b.wav", "weapons/hgrent1a.wav", "weapons/hyprbd1a.wav",
+	"weapons/hyprbf1a.wav", "weapons/hyprbl1a.wav", "weapons/hyprbu1a.wav",
+	"weapons/laser2.wav", "weapons/lashit.wav", "weapons/machgf1b.wav",
+	"weapons/machgf2b.wav", "weapons/machgf3b.wav", "weapons/machgf4b.wav",
+	"weapons/machgf5b.wav", "weapons/noammo.wav", "weapons/railgf1a.wav",
+	"weapons/railgr1a.wav", "weapons/rg_hum.wav", "weapons/rockfly.wav",
+	"weapons/rocklf1a.wav", "weapons/rocklr1b.wav", "weapons/rocklx1a.wav",
+	"weapons/shotgf1b.wav", "weapons/shotgr1b.wav", "weapons/sshotf1b.wav",
+	"weapons/xpld_wat.wav",
+	"items/airout.wav", "items/damage.wav", "items/damage2.wav",
+	"items/damage3.wav", "items/l_health.wav", "items/m_health.wav",
+	"items/n_health.wav", "items/pkup.wav", "items/protect.wav",
+	"items/protect2.wav", "items/protect4.wav", "items/s_health.wav",
+};
+
+/* Player sexed sounds preloaded for the active model only. bump1 is used
+ * by g_land_sound, drown1 by the drowning death path. */
+static const char *const s_persistent_sexed[] = {
+	"*death1.wav", "*death2.wav", "*death3.wav", "*death4.wav",
+	"*fall1.wav", "*fall2.wav",
+	"*gurp1.wav", "*gurp2.wav",
+	"*jump1.wav",
+	"*pain25_1.wav", "*pain25_2.wav",
+	"*pain50_1.wav", "*pain50_2.wav",
+	"*pain75_1.wav", "*pain75_2.wav",
+	"*pain100_1.wav", "*pain100_2.wav",
+	"*bump1.wav", "*drown1.wav",
+};
+static qboolean s_persistent_player_registered;
+static char s_persistent_player_model[MAX_QPATH];
 
 qboolean snd_is_underwater;
 /* ----------------------------------------------------------------- */
@@ -587,7 +635,7 @@ S_LoadSound(sfx_t *s)
 
 			FS_FreeFile(data);
 #if ENABLE_METRICS
-			if (!s_registering && sc)
+			if (!s_registering && !s_preloading_persistent && sc)
 			{
 				unsigned mload_bytes = 0;
 #if USE_OPENAL
@@ -636,7 +684,7 @@ S_LoadSound(sfx_t *s)
 
 	FS_FreeFile(data);
 #if ENABLE_METRICS
-	if (!s_registering && sc)
+	if (!s_registering && !s_preloading_persistent && sc)
 	{
 		unsigned mload_bytes = 0;
 #if USE_OPENAL
@@ -726,6 +774,7 @@ S_FindOrCreateSfx(const char *name)
 	sfx->truename = NULL;
 	Q_strlcpy(sfx->name, name, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
+	sfx->persistent = false;
 	sfx->is_silenced_muzzle_flash = false;
 	sfx->load_failed = false;
 
@@ -756,6 +805,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	}
 
 	sfx->cache = NULL;
+	sfx->persistent = false;
 	sfx->load_failed = false;
 	Q_strlcpy(sfx->name, aliasname, sizeof(sfx->name));
 	sfx->registration_sequence = s_registration_sequence;
@@ -773,7 +823,17 @@ S_AliasName(const char *aliasname, const char *truename)
 void
 S_BeginRegistration(void)
 {
+	sfx_t *sfx;
+	int i;
+
 	s_registration_sequence++;
+	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
+	{
+		if (sfx->name[0] && sfx->persistent)
+		{
+			sfx->registration_sequence = s_registration_sequence;
+		}
+	}
 	s_registering = true;
 }
 
@@ -851,6 +911,10 @@ S_RegisterSexedSound(int entnum, const char *base)
 	sfx_t *sfx;
 	char model[MAX_QPATH];
 	char sexedFilename[MAX_QPATH];
+	char maleSexedFilename[MAX_QPATH];
+	char legacyFilename[MAX_QPATH];
+	char genericFilename[MAX_QPATH];
+	char checkPath[MAX_QPATH];
 	char *cs;
 
 	/* determine what model the client is using */
@@ -877,27 +941,145 @@ S_RegisterSexedSound(int entnum, const char *base)
 
 	sfx = S_GetSfxByName(sexedFilename);
 
-	if (!sfx)
+	if (sfx)
 	{
-		/* see if it exists */
-		if (FS_FileExists(&sexedFilename[1]))
-		{
-			/* yes, close the file and register it */
-			sfx = S_RegisterSound(sexedFilename);
-		}
-		else
-		{
-			char maleFilename[MAX_QPATH];
+		return sfx;
+	}
 
-			/* no, revert to the male sound in the pak0.pak */
-			Com_sprintf(maleFilename, sizeof(maleFilename),
-					"player/male/%s", base + 1);
+	/* see if it exists */
+	if (FS_FileExists(&sexedFilename[1]))
+	{
+		/* yes, register it */
+		return S_RegisterSound(sexedFilename);
+	}
 
-			sfx = S_AliasName(sexedFilename, maleFilename);
+	/* Per-sound male fallback: prefer the full male model set over the
+	 * legacy player/male subset (which lacks jump/fall/drown/bump). */
+	if (strcmp(model, "male") != 0)
+	{
+		Com_sprintf(maleSexedFilename, sizeof(maleSexedFilename),
+				"#players/male/%s", base + 1);
+
+		if (FS_FileExists(&maleSexedFilename[1]))
+		{
+			sfx = S_GetSfxByName(maleSexedFilename);
+			if (!sfx)
+			{
+				sfx = S_RegisterSound(maleSexedFilename);
+			}
+			if (sfx)
+			{
+				return sfx;
+			}
 		}
 	}
 
-	return sfx;
+	/* Legacy sound/player/male copies (same audio as the male model). */
+	Com_sprintf(legacyFilename, sizeof(legacyFilename),
+			"player/male/%s", base + 1);
+	Com_sprintf(checkPath, sizeof(checkPath), "sound/%s", legacyFilename);
+	if (FS_FileExists(checkPath))
+	{
+		return S_AliasName(sexedFilename, legacyFilename);
+	}
+
+	/* Generic sound/player fallback for models with no sexed variant. */
+	Com_sprintf(genericFilename, sizeof(genericFilename),
+			"player/%s", base + 1);
+	Com_sprintf(checkPath, sizeof(checkPath), "sound/%s", genericFilename);
+	if (FS_FileExists(checkPath))
+	{
+		return S_AliasName(sexedFilename, genericFilename);
+	}
+
+	/* Preserve old fallback behavior for missing assets. */
+	return S_AliasName(sexedFilename, legacyFilename);
+}
+
+static void
+S_LoadPersistentFixedSounds(void)
+{
+	sfx_t *sfx;
+	int i;
+	int loaded = 0;
+
+	s_preloading_persistent = true;
+	for (i = 0; i < (int)(sizeof(s_persistent_fixed) /
+			sizeof(s_persistent_fixed[0])); i++)
+	{
+		sfx = S_RegisterSound(s_persistent_fixed[i]);
+
+		if (!sfx)
+		{
+			continue;
+		}
+		sfx->persistent = true;
+		if (!sfx->cache)
+		{
+			S_LoadSound(sfx);
+		}
+		loaded++;
+	}
+	s_preloading_persistent = false;
+
+	Com_DPrintf("Sound pool: %d fixed persistent sounds loaded\n", loaded);
+}
+
+void
+S_PreloadPersistentPlayerSounds(int entnum)
+{
+	sfx_t *sfx;
+	char model[MAX_QPATH];
+	char *cs = NULL;
+	int i;
+	int loaded = 0;
+
+	if (sound_started == SS_NOT)
+	{
+		return;
+	}
+
+	if (entnum > 0 && entnum <= CL_MaxClients())
+	{
+		cs = cl.configstrings[CS_PLAYERSKINS + entnum - 1];
+	}
+
+	GetModelName(cs, model, sizeof(model));
+	if (!model[0])
+	{
+		strcpy(model, "male");
+	}
+
+	if (s_persistent_player_registered &&
+		!strcmp(model, s_persistent_player_model))
+	{
+		return;
+	}
+
+	s_preloading_persistent = true;
+	for (i = 0; i < (int)(sizeof(s_persistent_sexed) /
+			sizeof(s_persistent_sexed[0])); i++)
+	{
+		sfx = S_RegisterSexedSound(entnum, s_persistent_sexed[i]);
+
+		if (!sfx)
+		{
+			continue;
+		}
+		sfx->persistent = true;
+		if (!sfx->cache)
+		{
+			S_LoadSound(sfx);
+		}
+		loaded++;
+	}
+	s_preloading_persistent = false;
+
+	s_persistent_player_registered = true;
+	Q_strlcpy(s_persistent_player_model, model,
+		sizeof(s_persistent_player_model));
+	Com_DPrintf("Sound pool: %d persistent player sounds for model '%s'\n",
+		loaded, model);
 }
 
 static qboolean
@@ -953,7 +1135,7 @@ S_EndRegistration(void)
 	/* free any sounds not from this registration sequence */
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
 	{
-		if (!sfx->name[0])
+		if (!sfx->name[0] || sfx->persistent)
 			continue;
 
 		if (sfx->registration_sequence != s_registration_sequence)
@@ -1958,11 +2140,14 @@ S_Init(void)
 	paintedtime = 0;
 	sound_max = 0;
 	s_active = true;
+	s_persistent_player_registered = false;
+	s_persistent_player_model[0] = 0;
 
 	Music_Init();
 
 	Com_Printf("Sound sampling rate: %i\n", sound.speed);
 	S_StopAllSounds();
+	S_LoadPersistentFixedSounds();
 
 	Com_Printf("------------------------------------\n\n");
 }
@@ -1980,6 +2165,9 @@ S_FreeAllSounds(void)
 	for (i = 0, sfx = known_sfx; i < num_sfx; i++, sfx++)
 	{
 		if (!sfx->name[0])
+			continue;
+
+		if (sfx->persistent)
 			continue;
 
 #if USE_OPENAL
@@ -2002,7 +2190,10 @@ S_FreeAllSounds(void)
 		sfx->load_failed = false;
 		sfx->name[0] = 0;
 	}
-	num_sfx = 0;
+	while (num_sfx > 0 && !known_sfx[num_sfx - 1].name[0])
+	{
+		num_sfx--;
+	}
 
 #ifdef PLATFORM_DC
 	/* Map change: the Hunk wipe reclaims the stream arena; drop voices
@@ -2057,6 +2248,8 @@ S_Shutdown(void)
 
 	Mem_Zero(known_sfx, MAX_SFX * sizeof(sfx_t));
 	num_sfx = 0;
+	s_persistent_player_registered = false;
+	s_persistent_player_model[0] = 0;
 
 	Backend_Snd_Shutdown();
 

@@ -64,6 +64,11 @@ CL_RegisterSounds(void)
 	int i;
 
 	S_BeginRegistration();
+
+	/* Pin the active player's sexed sounds before map sounds are
+	 * registered/allocated (only the active model, not all skins). */
+	S_PreloadPersistentPlayerSounds(cl.playernum + 1);
+
 	CL_RegisterTEntSounds();
 
 	for (i = 1; i < MAX_SOUNDS; i++)
