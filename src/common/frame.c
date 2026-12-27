@@ -248,11 +248,12 @@ Qcommon_Mainloop(void)
 
 void Qcommon_ExecConfigs(qboolean gameStartUp)
 {
-	/* Precedence: engine defaults, saved user config, Makroncast
-	   defaults, then autoexec. */
+	/* Precedence: engine/package defaults, then the Makroncast defaults,
+	   then the user's saved config and finally autoexec. config.cfg must
+	   stay last so menu changes survive the next boot. */
 	Cbuf_AddText("exec default.cfg\n");
-	Cbuf_AddText("exec config.cfg\n");
 	Cbuf_AddText("exec mkq2.cfg\n");
+	Cbuf_AddText("exec config.cfg\n");
 	Cbuf_AddText("exec autoexec.cfg\n");
 
 	if (gameStartUp)
