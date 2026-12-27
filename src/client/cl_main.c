@@ -831,6 +831,10 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 	static int audio_acc = 0;
 	float audio_rate;
 	float ts;
+#ifdef PLATFORM_DC
+	qboolean vmu_lcd_session;
+	qboolean vmu_lcd_show;
+#endif
 
 	// Dedicated?
 	if (dedicated->value)
@@ -957,6 +961,21 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		}
 
 		SCR_UpdateScreen();
+
+#ifdef PLATFORM_DC
+		/* VMU LCD: scrolling Quake II wordmark during gameplay/demos;
+		 * the default cursor animation plays whenever no other VMU
+		 * screen is active (menus, console, loading, other cinematics).
+		 * Assets are loaded on demand, never embedded. */
+		vmu_lcd_session = (cls.state == ca_active) &&
+			cl.refresh_prepped &&
+			(cl.cinematictime <= 0) &&
+			!SCR_RoqPlaying();
+		vmu_lcd_show = vmu_lcd_session &&
+			(cls.key_dest == key_game) &&
+			!cls.disable_screen;
+		FS_VMU_LCDUpdate(vmu_lcd_session, vmu_lcd_show, cls.realtime);
+#endif
 
 #ifdef DEBUG_BUILD
 		Cvar_CheckIntegrity();

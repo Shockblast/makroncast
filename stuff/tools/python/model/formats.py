@@ -79,12 +79,48 @@ STANDALONE_PICS = frozenset({
     "quit", "conback", "victory", "colormap", "inventory", "conchars", "help",
 })
 
-# Animated VMU save icon frames (cook/vmuicon.py bakes raw .vmi from these
-# pics; shipped loose on DC so fs_vmu.c builds the VMS header at runtime
-# without embedding bitmaps in the executable).
-VMU_ICON_PICS = ("m_cursor0", "m_cursor2", "m_cursor5")
+# Animated VMU save icon frames: cook/vmuicon.py restyles the menu cursor
+# PNGs (VMU_ICON_SRC_PICS) into raw .vmi frames shipped loose on DC so
+# fs_vmu.c builds the VMS header at runtime without embedding bitmaps in
+# the executable.
+VMU_ICON_SRC_PICS = ("m_cursor0", "m_cursor2", "m_cursor5")
+VMU_ICON_PICS = ("vmu_save_icon0", "vmu_save_icon1", "vmu_save_icon2")
 VMU_ICON_EXT = ".vmi"
 VMU_ICON_SIZE = 32
+
+# VMU LCD screen icons: 1bpp raw bitmaps in .lcd files, each with an
+# 8-byte header: magic "VLCD" + u16 LE width + u16 LE height, followed by
+# height rows of ceil(width/8) bytes (row-major, MSB-left, top-left
+# origin, 1 = lit pixel). cook/vmuicon.py resizes curated sources from
+# stuff/q2stuff/vmu_icons/ into pics/<out><ext>; shipped loose on DC and
+# loaded on demand (never embedded in the executable).
+#   VMU_LCD_ICONS        static icons fit/centered in the 48x32 screen
+#   VMU_LCD_SCROLL_ICONS wide strips scrolled horizontally (UV wrap) on
+#                         the 48x32 screen, with VMU_LCD_SCROLL_GAP blank
+#                         columns before the next repeat
+VMU_LCD_MAGIC = b"VLCD"
+VMU_LCD_HEADER_BYTES = 8
+VMU_LCD_W = 48
+VMU_LCD_H = 32
+VMU_LCD_BYTES = (VMU_LCD_W // 8) * VMU_LCD_H
+VMU_LCD_EXT = ".lcd"
+VMU_LCD_ICONS = (
+    # (stuff/q2stuff/vmu_icons source stem, pics output stem)
+    ("idlogo", "vmu_idlogo"),
+)
+VMU_LCD_SCROLL_ICONS = (
+    ("q2logo", "vmu_q2logo"),
+)
+VMU_LCD_SCROLL_GAP = 16
+
+# Default idle VMU LCD animation: every m_cursor frame packed side by side
+# (48x32 each) into one .lcd atlas (pics/vmu_default.lcd); played when no
+# other VMU screen (idlog icon / q2logo scroll) is active.
+VMU_LCD_DEFAULT_SRC_PREFIX = "m_cursor"
+VMU_LCD_DEFAULT_FRAMES = 15
+VMU_LCD_DEFAULT_OUT = "vmu_default"
+VMU_LCD_ALL = (VMU_LCD_ICONS + VMU_LCD_SCROLL_ICONS
+               + ((None, VMU_LCD_DEFAULT_OUT),))
 
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 

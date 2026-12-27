@@ -81,6 +81,9 @@ static int roq_entry_servercount = -1;
  * loop's d2, which would hijack back to idlog) while the deferred chain
  * carries its own nextserver (e.g. gamemap base1 after ntro). */
 static int roq_unwound = 0;
+/* True while a dedicated static VMU LCD icon (idlog) owns the VMU screen;
+ * the render callback then skips the default idle animation. */
+static int roq_vmu_static = 0;
 
 /* Pace-wait yield following the engine busywait knob, so one menu toggle
    A/Bs gameplay spin and cinematic pacing together (the ROQ loops used
@@ -216,6 +219,13 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 #ifdef PLATFORM_DC
 	if (roq_paused)
 		return ROQ_SUCCESS; /* menu/console open: leave its frame on screen */
+
+	/* No dedicated cinematic VMU icon: keep the idle default animation
+	 * running while the movie blocks the client loop. */
+	if (!roq_vmu_static)
+	{
+		FS_VMU_LCDUpdate(false, false, Sys_Milliseconds());
+	}
 
 	/* Nominal clock: our ROQs are cooked at 14fps (cook/vid.py -r 14). */
 	const float frame_dur = 1.0f / 14.0f;
@@ -614,6 +624,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 	const char *ns;
 	const char *basedir;
 	qboolean chained;
+	qboolean lcd_shown;
 
 	Com_sprintf(roq_name, sizeof(roq_name), "video/%.*s.roq", base_len, arg);
 
@@ -693,9 +704,30 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		 * malloc: divert large blocks to the hunk arena, which is
 		 * nearly empty during cinematic servers, instead of the
 		 * fragmented 2.5 MB managed heap (see MEM_CinemaArena). */
+		lcd_shown = false;
+		roq_vmu_static = 0;
+		FS_VMU_LCDScrollStop();
+		if (!Q_stricmp(roq_name, "video/idlog.roq"))
+		{
+			if (FS_VMU_LCDShowFile("pics/vmu_idlogo.lcd") == 0)
+			{
+				lcd_shown = true;
+				roq_vmu_static = 1;
+			}
+			else
+			{
+				FS_VMU_LCDClear();
+				Com_DPrintf("ROQ: VMU LCD icon pics/vmu_idlogo.lcd missing\n");
+			}
+		}
 		MEM_CinemaArena(true);
 		roq_rc = roq_play(os_path, 0, cl_roq_render_cb, cl_roq_audio_cb, cl_roq_quit_cb);
 		MEM_CinemaArena(false);
+		if (lcd_shown)
+		{
+			FS_VMU_LCDClear();
+		}
+		roq_vmu_static = 0;
 		Com_DPrintf("ROQ: finished %s (rc=%d, %d frames, %d audio samples)\n",
 			os_path, roq_rc, roq_frame_count, roq_audio_samples);
 		Com_DPrintf("ROQ timing: decode avg %d ms max %d (%d frames), wait avg %d max %d, present avg %d max %d (budget 71 ms), late %d frames max %d (vbl PVR / ms GL)\n",

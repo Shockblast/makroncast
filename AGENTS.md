@@ -629,12 +629,33 @@ on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
   run on a 16 KiB-stack worker thread (`fs_vmu.c`, mailbox, 4-write queue)
   so the menu/runtime stay responsive; `SV_Frame` drains completions and
   `FS_VMU_WaitWrites()` flushes before loads/quit.
-- Animated VMS icon: `cook/vmuicon.py` bakes `pics/m_cursor{0,2,5}.vmi`
-  (32 B ARGB4444 palette + 512 B 4bpp bitmap) from the m_cursor PNGs;
-  the DC `pics` view ships them loose and `fs_vmu.c` loads them with
-  `FS_LoadFile` when writing a save (3 frames, `icon_cnt=3`). No icon
-  bitmaps embedded in the executable.
+- Animated VMS icon: `cook/vmuicon.py` restyles the m_cursor PNGs into
+  `pics/vmu_save_icon{0,1,2}.vmi` (32 B ARGB4444 palette + 512 B 4bpp bitmap;
+  green classic-cover emblem on black, `VMU_ICON_SRC_PICS`/`VMU_ICON_PICS`
+  in `model/formats.py`); the DC `pics` view ships them loose and `fs_vmu.c`
+  loads them with `FS_LoadFile` when writing a save (3 frames, `icon_cnt=3`).
+  No icon bitmaps embedded in the executable.
 - `src/client/vmu_q2.xbm` — 48×32 1-bit save icon art.
+- VMU LCD screen icons: `cook/vmuicon.py` resizes curated
+  `stuff/q2stuff/vmu_icons/*.png` to loose `.lcd` files (`VLCD` 8-byte
+  header: u16 LE width/height, then 1bpp rows row-major MSB-left top-left,
+  1 = lit; `VMU_LCD_ICONS`/`VMU_LCD_SCROLL_ICONS`/`VMU_LCD_ALL` in
+  `model/formats.py`). `idlogo.png` → 48x32 `pics/vmu_idlogo.lcd`, loaded on
+  demand by `SCR_PlayRoq` for `video/idlog.roq` (`FS_VMU_LCDShowFile`),
+  drawn on every VMU LCD with `vmu_draw_lcd_rotated` and freed immediately;
+  `q2logo.png` → wide 32-row `pics/vmu_q2logo.lcd` (trailing blank gap) held
+  in RAM only for the active gameplay/demo session
+  (`FS_VMU_LCDUpdate(scroll_session, scroll_show, ms)`), scrolled
+  left→right with UV wrap at 10 px/s; when scroll is hidden/off (menus,
+  console, loading, other cinematics) the default idle animation plays
+  instead, and the scroll strip is freed with the session
+  (`FS_VMU_LCDScrollStop`). Default animation: all `m_cursor0..14` frames
+  packed side by side into one 48x32-per-frame atlas `pics/vmu_default.lcd`
+  (720x32, 2888 B, `VMU_LCD_DEFAULT_*`), played at 100 ms/frame when no
+  other VMU screen is active; loaded lazily once from disc (not embedded).
+  `roq_dc` keeps it running via its render callback during non-idlog
+  movies and suppresses it while the static idlog icon owns the screen
+  (`roq_vmu_static`). Never embedded in the executable.
 - Reference lab outside the hot path: `stuff/experiments/vmulab/` (SPEC, codec, KOS VMS
   simulator, world simulator, `dump.py` inspector against real `MKQ2U` + `.bsp`).
 

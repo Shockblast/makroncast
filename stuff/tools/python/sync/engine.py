@@ -11,6 +11,7 @@ from sync.cfg import cmd_sync_cfg
 from model.formats import (
     SKIP_EXTS, PROTECTED_PATTERNS, STANDALONE_PICS,
     VMU_ICON_PICS, VMU_ICON_EXT,
+    VMU_LCD_ALL, VMU_LCD_EXT,
     MIRROR_AUDIO_SUBDIRS, MIRROR_VIDEO_SUBDIRS,
 )
 from sync.views import (
@@ -255,9 +256,14 @@ def _view_resolve_pics(view, out_dir: Path, staging_dir: str, dry: bool,
         keep.add(rel)
         add(rel)
     if view.name == "dc":
-        # Raw VMU save icon frames (fs_vmu.c loads them when writing a save).
+        # Raw VMU save icon frames (fs_vmu.c loads them when writing a save)
+        # and VMU LCD screen icons (loaded on demand by the engine).
         for name in VMU_ICON_PICS:
             rel = f"pics/{name}{VMU_ICON_EXT}"
+            keep.add(rel)
+            add(rel, required=True)
+        for _src, name in VMU_LCD_ALL:
+            rel = f"pics/{name}{VMU_LCD_EXT}"
             keep.add(rel)
             add(rel, required=True)
     _view_copy_pairs(pairs, "PICS", dry)
@@ -265,6 +271,7 @@ def _view_resolve_pics(view, out_dir: Path, staging_dir: str, dry: bool,
         exts = {ext}
         if view.name == "dc":
             exts.add(VMU_ICON_EXT)
+            exts.add(VMU_LCD_EXT)
         if prune_other:
             exts.add(other_view(view).texture_ext)
         _view_prune(out_dir, "PICS", keep, exts, dry=dry, subdirs=["pics"])

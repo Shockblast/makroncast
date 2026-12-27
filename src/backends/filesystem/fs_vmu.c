@@ -1,8 +1,9 @@
 /*
  * Makroncast - fs_vmu.c
  *
- * VMU save storage: VMS package build/parse, CRC, slot naming and
- * transport. Saves only; independent from the diagnostic subsystem.
+ * VMU save storage and LCD screen icons: VMS package build/parse, CRC,
+ * slot naming and transport. Saves only; independent from the diagnostic
+ * subsystem.
  *
  * PC: one raw MKQ2U sidecar per slot under <gamedir>/save/<slot>/.
  * DC: VMS package through vmufs; the VMS CRC is computed with
@@ -209,6 +210,7 @@ FS_VMU_ScanEntry(void *user, const fs_vmu_entry_t *e)
 
 #include <kos.h>
 #include <dc/maple.h>
+#include <dc/maple/vmu.h>
 #include <dc/vmufs.h>
 
 #define FS_VMU_ICON_COUNT 3
@@ -219,9 +221,9 @@ FS_VMU_ScanEntry(void *user, const fs_vmu_entry_t *e)
 /* Animated VMS icon frames baked by cook (raw palette+bitmap .vmi files).
    Loaded from the disc at save time; never embedded in the executable. */
 static const char *const fs_vmu_icon_paths[FS_VMU_ICON_COUNT] = {
-	"pics/m_cursor0.vmi",
-	"pics/m_cursor2.vmi",
-	"pics/m_cursor5.vmi"
+	"pics/vmu_save_icon0.vmi",
+	"pics/vmu_save_icon1.vmi",
+	"pics/vmu_save_icon2.vmi"
 };
 
 #define FS_VMU_DC_PREFIX "Q2_"
@@ -447,6 +449,410 @@ FS_VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
 
 	*paylen = (size_t)dlen;
 	return 0;
+}
+
+/* VMU LCD screen: cooked .lcd bitmaps (8-byte "VLCD" header + u16 LE width
+   and height, then 1bpp rows MSB-left top-left). vmu_draw_lcd_rotated()
+   needs 4-byte aligned input, so compose into a stack buffer. */
+#define FS_VMU_LCD_HEADER_BYTES 8
+#define FS_VMU_LCD_SCROLL_MS 100
+#define FS_VMU_LCD_DEFAULT_MS 100
+#define FS_VMU_LCD_KIND_NONE 0
+#define FS_VMU_LCD_KIND_SCROLL 1
+#define FS_VMU_LCD_KIND_DEFAULT 2
+
+static void
+FS_VMU_LCDDrawAll(const uint32_t *bitmap)
+{
+	int i = 0;
+	maple_device_t *dev;
+	int tries;
+	int rc;
+
+	while ((dev = maple_enum_type(i++, MAPLE_FUNC_LCD)) != NULL)
+	{
+		tries = 0;
+		rc = MAPLE_EAGAIN;
+		while ((rc == MAPLE_EAGAIN) && (tries++ < 16))
+		{
+			rc = vmu_draw_lcd_rotated(dev, bitmap);
+			if (rc == MAPLE_EAGAIN)
+			{
+				thd_pass();
+			}
+		}
+	}
+}
+
+static int
+FS_VMU_LCDParse(const uint8_t *buf, int len, int *w, int *h, int *stride)
+{
+	int iw, ih, is;
+
+	if (!buf || (len < FS_VMU_LCD_HEADER_BYTES) ||
+		(memcmp(buf, "VLCD", 4) != 0))
+	{
+		return -1;
+	}
+	iw = (int)buf[4] | ((int)buf[5] << 8);
+	ih = (int)buf[6] | ((int)buf[7] << 8);
+	if ((iw <= 0) || (ih <= 0) || (iw > 4096) || (ih > FS_VMU_LCD_H))
+	{
+		return -1;
+	}
+	is = (iw + 7) >> 3;
+	if (len != FS_VMU_LCD_HEADER_BYTES + is * ih)
+	{
+		return -1;
+	}
+	*w = iw;
+	*h = ih;
+	*stride = is;
+	return 0;
+}
+
+static void
+FS_VMU_LCDComposeStatic(const uint8_t *bits, int w, int h, int stride,
+	uint8_t *out)
+{
+	int x, y, tx, ty;
+	int ox = (FS_VMU_LCD_W - w) / 2;
+	int oy = (FS_VMU_LCD_H - h) / 2;
+
+	memset(out, 0, FS_VMU_LCD_BYTES);
+	for (y = 0; y < h; y++)
+	{
+		for (x = 0; x < w; x++)
+		{
+			tx = ox + x;
+			ty = oy + y;
+
+			if ((bits[y * stride + (x >> 3)] & (0x80 >> (x & 7))) &&
+				(tx >= 0) && (tx < FS_VMU_LCD_W) &&
+				(ty >= 0) && (ty < FS_VMU_LCD_H))
+			{
+				out[ty * (FS_VMU_LCD_W / 8) + (tx >> 3)] |=
+					0x80 >> (tx & 7);
+			}
+		}
+	}
+}
+
+static void
+FS_VMU_LCDComposeScroll(const uint8_t *bits, int w, int h, int stride,
+	int scroll, uint8_t *out)
+{
+	int cols[FS_VMU_LCD_W];
+	const uint8_t *row;
+	int x, y, sx;
+
+	memset(out, 0, FS_VMU_LCD_BYTES);
+
+	/* Map screen x -> wrapped source column once (no per-pixel modulo:
+	 * SH-4 has no hardware divide). Increasing scroll moves the image
+	 * to the right on the VMU LCD. */
+	sx = scroll;
+	if ((sx < 0) || (sx >= w))
+	{
+		sx = 0;
+	}
+	for (x = 0; x < FS_VMU_LCD_W; x++)
+	{
+		cols[x] = sx;
+		sx++;
+		if (sx >= w)
+		{
+			sx = 0;
+		}
+	}
+
+	for (y = 0; y < h; y++)
+	{
+		row = bits + y * stride;
+
+		for (x = 0; x < FS_VMU_LCD_W; x++)
+		{
+			sx = cols[x];
+			if (row[sx >> 3] & (0x80 >> (sx & 7)))
+			{
+				out[y * (FS_VMU_LCD_W / 8) + (x >> 3)] |=
+					0x80 >> (x & 7);
+			}
+		}
+	}
+}
+
+static uint8_t *fs_vmu_lcd_scroll_bits = NULL;
+static int fs_vmu_lcd_scroll_w = 0;
+static int fs_vmu_lcd_scroll_h = 0;
+static int fs_vmu_lcd_scroll_stride = 0;
+static int fs_vmu_lcd_scroll_offset = 0;
+static int fs_vmu_lcd_scroll_next_ms = 0;
+static qboolean fs_vmu_lcd_scroll_tried = false;
+
+static uint8_t *fs_vmu_lcd_default_bits = NULL;
+static int fs_vmu_lcd_default_h = 0;
+static int fs_vmu_lcd_default_stride = 0;
+static int fs_vmu_lcd_default_frames = 0;
+static int fs_vmu_lcd_default_frame = -1;
+static qboolean fs_vmu_lcd_default_tried = false;
+
+/* What is physically on the VMU LCD right now (so we know when it must be
+   redrawn after switching between default/scroll/static/blank). */
+static int fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_NONE;
+
+int
+FS_VMU_LCDShowFile(const char *path)
+{
+	void *ibuf = NULL;
+	int ilen;
+	int w, h, stride;
+	uint32_t bmp[FS_VMU_LCD_BYTES / sizeof(uint32_t)];
+	uint8_t *out = (uint8_t *)bmp;
+
+	if (!path || !path[0])
+	{
+		return -1;
+	}
+	ilen = FS_LoadFile(path, &ibuf);
+	if ((ilen <= 0) || !ibuf)
+	{
+		if (ibuf)
+		{
+			FS_FreeFile(ibuf);
+		}
+		return -1;
+	}
+	if ((FS_VMU_LCDParse((const uint8_t *)ibuf, ilen, &w, &h, &stride) != 0) ||
+		(w > FS_VMU_LCD_W) || (h > FS_VMU_LCD_H))
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	FS_VMU_LCDComposeStatic(
+		(const uint8_t *)ibuf + FS_VMU_LCD_HEADER_BYTES, w, h, stride, out);
+	FS_FreeFile(ibuf);
+	FS_VMU_LCDDrawAll(bmp);
+	fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_NONE;
+	return 0;
+}
+
+void
+FS_VMU_LCDClear(void)
+{
+	uint32_t bmp[FS_VMU_LCD_BYTES / sizeof(uint32_t)];
+
+	memset(bmp, 0, sizeof(bmp));
+	FS_VMU_LCDDrawAll(bmp);
+	fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_NONE;
+}
+
+void
+FS_VMU_LCDScrollStop(void)
+{
+	if (fs_vmu_lcd_scroll_bits)
+	{
+		Z_Free(fs_vmu_lcd_scroll_bits);
+	}
+	fs_vmu_lcd_scroll_bits = NULL;
+	fs_vmu_lcd_scroll_w = 0;
+	fs_vmu_lcd_scroll_h = 0;
+	fs_vmu_lcd_scroll_stride = 0;
+	fs_vmu_lcd_scroll_offset = 0;
+	fs_vmu_lcd_scroll_next_ms = 0;
+	fs_vmu_lcd_scroll_tried = false;
+}
+
+static int
+FS_VMU_LCDScrollLoad(const char *path)
+{
+	void *ibuf = NULL;
+	int ilen;
+	int w, h, stride;
+	uint8_t *copy;
+
+	ilen = FS_LoadFile(path, &ibuf);
+	if ((ilen <= 0) || !ibuf)
+	{
+		if (ibuf)
+		{
+			FS_FreeFile(ibuf);
+		}
+		return -1;
+	}
+	if (FS_VMU_LCDParse((const uint8_t *)ibuf, ilen, &w, &h, &stride) != 0)
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	copy = Z_TagMalloc((size_t)stride * (size_t)h, TAG_UI);
+	if (!copy)
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	memcpy(copy, (const uint8_t *)ibuf + FS_VMU_LCD_HEADER_BYTES,
+		(size_t)stride * (size_t)h);
+	FS_FreeFile(ibuf);
+	fs_vmu_lcd_scroll_bits = copy;
+	fs_vmu_lcd_scroll_w = w;
+	fs_vmu_lcd_scroll_h = h;
+	fs_vmu_lcd_scroll_stride = stride;
+	return 0;
+}
+
+static int
+FS_VMU_LCDDefaultLoad(void)
+{
+	void *ibuf = NULL;
+	int ilen;
+	int w, h, stride;
+	int frames;
+	uint8_t *copy;
+
+	ilen = FS_LoadFile("pics/vmu_default.lcd", &ibuf);
+	if ((ilen <= 0) || !ibuf)
+	{
+		if (ibuf)
+		{
+			FS_FreeFile(ibuf);
+		}
+		return -1;
+	}
+	if ((FS_VMU_LCDParse((const uint8_t *)ibuf, ilen, &w, &h, &stride) != 0) ||
+		((w % FS_VMU_LCD_W) != 0))
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	frames = w / FS_VMU_LCD_W;
+	if ((frames <= 0) || (frames > 256))
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	copy = Z_TagMalloc((size_t)stride * (size_t)h, TAG_UI);
+	if (!copy)
+	{
+		FS_FreeFile(ibuf);
+		return -1;
+	}
+	memcpy(copy, (const uint8_t *)ibuf + FS_VMU_LCD_HEADER_BYTES,
+		(size_t)stride * (size_t)h);
+	FS_FreeFile(ibuf);
+	fs_vmu_lcd_default_bits = copy;
+	fs_vmu_lcd_default_h = h;
+	fs_vmu_lcd_default_stride = stride;
+	fs_vmu_lcd_default_frames = frames;
+	fs_vmu_lcd_default_frame = -1;
+	return 0;
+}
+
+static void
+FS_VMU_LCDComposeDefault(int frame, uint8_t *out)
+{
+	uint8_t *dst;
+	const uint8_t *src;
+	int y;
+	int frame_bytes = FS_VMU_LCD_W / 8;
+
+	memset(out, 0, FS_VMU_LCD_BYTES);
+	if (!fs_vmu_lcd_default_bits || (frame < 0) ||
+		(frame >= fs_vmu_lcd_default_frames))
+	{
+		return;
+	}
+	for (y = 0; y < fs_vmu_lcd_default_h; y++)
+	{
+		dst = out + (size_t)y * frame_bytes;
+		src = fs_vmu_lcd_default_bits +
+			(size_t)y * fs_vmu_lcd_default_stride +
+			(size_t)frame * frame_bytes;
+		memcpy(dst, src, frame_bytes);
+	}
+}
+
+void
+FS_VMU_LCDUpdate(qboolean scroll_session, qboolean scroll_show, int now_ms)
+{
+	uint32_t bmp[FS_VMU_LCD_BYTES / sizeof(uint32_t)];
+	uint8_t *out = (uint8_t *)bmp;
+	int frame;
+
+	/* Keep/free the gameplay scroll strip with the active session. */
+	if (!scroll_session)
+	{
+		if (fs_vmu_lcd_scroll_bits || fs_vmu_lcd_scroll_tried)
+		{
+			FS_VMU_LCDScrollStop();
+		}
+	}
+	else if (!fs_vmu_lcd_scroll_tried)
+	{
+		fs_vmu_lcd_scroll_tried = true;
+		if (FS_VMU_LCDScrollLoad("pics/vmu_q2logo.lcd") == 0)
+		{
+			fs_vmu_lcd_scroll_offset = 0;
+			fs_vmu_lcd_scroll_next_ms = now_ms;
+		}
+	}
+
+	if (scroll_session && scroll_show && fs_vmu_lcd_scroll_bits)
+	{
+		if (fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_SCROLL)
+		{
+			FS_VMU_LCDComposeScroll(fs_vmu_lcd_scroll_bits,
+				fs_vmu_lcd_scroll_w, fs_vmu_lcd_scroll_h,
+				fs_vmu_lcd_scroll_stride, fs_vmu_lcd_scroll_offset, out);
+			FS_VMU_LCDDrawAll(bmp);
+			fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_SCROLL;
+			fs_vmu_lcd_scroll_next_ms = now_ms + FS_VMU_LCD_SCROLL_MS;
+			return;
+		}
+		if ((now_ms - fs_vmu_lcd_scroll_next_ms) >= 0)
+		{
+			fs_vmu_lcd_scroll_offset++;
+			if (fs_vmu_lcd_scroll_offset >= fs_vmu_lcd_scroll_w)
+			{
+				fs_vmu_lcd_scroll_offset = 0;
+			}
+			FS_VMU_LCDComposeScroll(fs_vmu_lcd_scroll_bits,
+				fs_vmu_lcd_scroll_w, fs_vmu_lcd_scroll_h,
+				fs_vmu_lcd_scroll_stride, fs_vmu_lcd_scroll_offset, out);
+			FS_VMU_LCDDrawAll(bmp);
+			fs_vmu_lcd_scroll_next_ms = now_ms + FS_VMU_LCD_SCROLL_MS;
+		}
+		return;
+	}
+
+	/* No gameplay scroll (or static cinematic icon): idle default cursor
+	 * animation from the m_cursor atlas. */
+	if (!fs_vmu_lcd_default_tried)
+	{
+		fs_vmu_lcd_default_tried = true;
+		FS_VMU_LCDDefaultLoad();
+	}
+	if (!fs_vmu_lcd_default_bits)
+	{
+		if (fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_NONE)
+		{
+			FS_VMU_LCDClear();
+		}
+		return;
+	}
+	frame = (now_ms / FS_VMU_LCD_DEFAULT_MS) % fs_vmu_lcd_default_frames;
+	if (frame < 0)
+	{
+		frame += fs_vmu_lcd_default_frames;
+	}
+	if ((fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_DEFAULT) ||
+		(frame != fs_vmu_lcd_default_frame))
+	{
+		FS_VMU_LCDComposeDefault(frame, out);
+		FS_VMU_LCDDrawAll(bmp);
+		fs_vmu_lcd_default_frame = frame;
+		fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_DEFAULT;
+	}
 }
 
 /* Cached cooked .vmi icon frames: loaded once from the disc on the main

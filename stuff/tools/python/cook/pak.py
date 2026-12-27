@@ -10,7 +10,8 @@ dynamically, so all entries ship in one archive. Excluded from the pack:
 
 Included extensions are the cooked DC runtime products: .pvr, .mcmd2/.md2/
 .sp2, .glowmask, .adpcm (sound only; music dir excluded), .mcbsp maps,
-.flare, textures/glow.list, UI atlas metadata and the two core .pcx files.
+.flare, .vmi/.lcd VMU icons and screen bitmaps, textures/glow.list, UI
+atlas metadata and the two core .pcx files.
 
 This is a measurement/packaging helper for the cooked mirror; it does not
 touch staging. Use `./mkdc cook --pak`, `./mkdc cook --pak --remove` to
@@ -51,6 +52,8 @@ ALLOWED_EXTS = {
     ".adpcm",
     ".mcbsp",
     ".flare",
+    ".vmi",
+    ".lcd",
     ".list",
     ".def",
     ".dat",

@@ -9,7 +9,7 @@ from lib import wal2png, pcx2png, tga2png, report
 from lib.pvrconv import batch_convert as pvr_batch_convert
 from model.formats import (
     TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite, is_blob_shadow,
-    VMU_ICON_EXT,
+    VMU_ICON_EXT, VMU_LCD_EXT,
 )
 
 
@@ -639,7 +639,7 @@ def cmd_cook_tex(flags: dict):
         if dxt:
             targets["DDS"] = {".dds"}
         if png or pvr:
-            targets["VMU-ICON"] = {VMU_ICON_EXT}
+            targets["VMU-ICON"] = {VMU_ICON_EXT, VMU_LCD_EXT}
         if targets:
             for label, exts in targets.items():
                 _remove_by_ext(staging_dir, exts, label)
