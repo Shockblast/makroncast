@@ -15,6 +15,37 @@ static int mod_max = 0;
 static byte *mod_novis;
 static mem_buffer_t mod_novis_buf = NULL;
 
+/* Persistent low-hunk model pools. Loaded once before the first map and
+ * preserved across map resets (Hunk_ResetMap rewinds to pool mark). */
+#define MODEL_POOL_MAX 32
+static const char *const model_pool_monster_paths[] = {
+	"models/monsters/soldier/tris.md2",
+	"models/monsters/gunner/tris.md2",
+	"models/monsters/berserk/tris.md2",
+	"models/monsters/flyer/tris.md2",
+	"models/monsters/infantry/tris.md2",
+};
+static const char *const model_pool_weapon_paths[] = {
+	"models/weapons/v_blast/tris.md2",
+	"models/weapons/v_shotg/tris.md2",
+	"models/weapons/v_shotg2/tris.md2",
+	"models/weapons/v_machn/tris.md2",
+	"models/weapons/v_chain/tris.md2",
+	"models/weapons/v_handgr/tris.md2",
+	"models/weapons/v_launch/tris.md2",
+	"models/weapons/v_rocket/tris.md2",
+	"models/weapons/v_hyperb/tris.md2",
+	"models/weapons/v_rail/tris.md2",
+	"models/weapons/v_bfg/tris.md2",
+};
+static model_t *model_pool_models[MODEL_POOL_MAX];
+static int model_pool_count;
+static int model_pool_monster_count;
+static int model_pool_weapon_count;
+static size_t model_pool_mark;
+static int model_pool_image_gen = -1;
+static qboolean model_pool_inited;
+
 extern void R_LoadMapFlares(const char *mapname);
 
 /* Internal loaders implemented in renderers */
@@ -75,9 +106,11 @@ void Mod_Init(void)
 
 void Mod_Free(model_t *mod)
 {
+	if (!mod || mod->persistent)
+		return;
 	if (mod->extradata)
 		Hunk_Free(mod->extradata);
-	/* lightdata is in hunk - freed on map change via Mem_ClearIsland */
+	/* lightdata is in hunk - freed on map change via Hunk_ResetMap */
 	Mem_Zero(mod, sizeof(*mod));
 }
 
@@ -88,12 +121,22 @@ void Mod_FreeAll(void)
 
 	for (i = 0; i < mod_numknown; i++)
 	{
-		if (mod_known[i].name[0])
+		if (mod_known[i].name[0] && !mod_known[i].persistent)
 		{
 			Mod_Free(&mod_known[i]);
 		}
 	}
-	mod_numknown = 0;
+	/* Keep registry high-water covering surviving persistent models;
+	   trim empty transient slots at the tail so reused holes do not
+	   grow the table across maps. */
+	while (mod_numknown > 0 && !mod_known[mod_numknown - 1].name[0])
+	{
+		mod_numknown--;
+	}
+	if (mod_numknown == 0)
+	{
+		mod_max = 0;
+	}
 
 	/* The world model (and all its hunk-backed surfaces/nodes/planes) has
 	   just been freed. r_worldmodel must be invalidated or the renderer
@@ -102,6 +145,162 @@ void Mod_FreeAll(void)
 	   or issue traces against a half-cleared collision world (R_RenderFlares),
 	   crashing after the map switch. */
 	r_worldmodel = NULL;
+}
+
+/* Touch persistent model resources with the current registration sequence
+ * before a map's renderer purge: keeps model entries and their skins/glow
+ * images alive, and re-resolves them after a vid_restart image rebuild. */
+static void
+Mod_TouchPersistentModels(void)
+{
+	int i, j;
+
+	if (!model_pool_count)
+		return;
+
+	if (model_pool_image_gen != R_GetImageGeneration())
+	{
+		for (i = 0; i < model_pool_count; i++)
+		{
+			model_t *mod = model_pool_models[i];
+
+			if (!mod || !mod->extradata)
+				continue;
+
+			Mem_Zero(mod->skins, sizeof(mod->skins));
+			Mem_Zero(mod->glowskins, sizeof(mod->glowskins));
+			if (mod->type == mod_alias || mod->type == mod_sprite)
+			{
+				Mod_ReLoadSkins((struct image_s **)mod->skins,
+					(findimage_t)R_FindImage, mod->extradata, mod->type);
+				Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+					mod->extradata, (findimage_t)R_FindImage, mod->type);
+			}
+		}
+		model_pool_image_gen = R_GetImageGeneration();
+	}
+
+	for (i = 0; i < model_pool_count; i++)
+	{
+		model_t *mod = model_pool_models[i];
+
+		if (!mod)
+			continue;
+
+		mod->registration_sequence = registration_sequence;
+		for (j = 0; j < MAX_MD2SKINS; j++)
+		{
+			if (mod->skins[j])
+				mod->skins[j]->registration_sequence = registration_sequence;
+			if (mod->glowskins[j])
+				mod->glowskins[j]->registration_sequence = registration_sequence;
+		}
+	}
+}
+
+static void
+Mod_PoolAdd(const char *path, qboolean monster, int *monster_loaded,
+	int *weapon_loaded, int *failed)
+{
+	model_t *mod = Mod_ForName(path, NULL, false);
+
+	if (!mod || !mod->name[0])
+	{
+		Com_Printf("Model pool: failed to load %s\n", path);
+		(*failed)++;
+		return;
+	}
+	if (model_pool_count >= MODEL_POOL_MAX)
+	{
+		Com_Printf("Model pool: registry full, dropping %s\n", path);
+		(*failed)++;
+		return;
+	}
+	mod->persistent = true;
+	model_pool_models[model_pool_count++] = mod;
+	if (monster)
+		(*monster_loaded)++;
+	else
+		(*weapon_loaded)++;
+}
+
+void Mod_InitPools(void)
+{
+	int i, t0, failed = 0;
+	size_t start_mark, end_mark;
+	int monsters_loaded = 0, weapons_loaded = 0;
+
+	if (model_pool_inited)
+		return;
+	if (!r_model_pool || r_model_pool->value == 0.0f)
+		return;
+	if (!hunk_island)
+	{
+		Com_Printf("Model pool: skipped (hunk not initialized)\n");
+		return;
+	}
+	if (mod_numknown > 0)
+	{
+		Com_Printf("Model pool: skipped (models already resident before init)\n");
+		model_pool_inited = true;
+		return;
+	}
+
+	model_pool_inited = true;
+	t0 = Sys_Milliseconds();
+	start_mark = MEM_IslandMark(hunk_island);
+
+	for (i = 0; i < (int)(sizeof(model_pool_monster_paths) /
+			sizeof(model_pool_monster_paths[0])); i++)
+	{
+		Mod_PoolAdd(model_pool_monster_paths[i], true,
+			&monsters_loaded, &weapons_loaded, &failed);
+	}
+	for (i = 0; i < (int)(sizeof(model_pool_weapon_paths) /
+			sizeof(model_pool_weapon_paths[0])); i++)
+	{
+		Mod_PoolAdd(model_pool_weapon_paths[i], false,
+			&monsters_loaded, &weapons_loaded, &failed);
+	}
+
+	model_pool_monster_count = monsters_loaded;
+	model_pool_weapon_count = weapons_loaded;
+	model_pool_image_gen = R_GetImageGeneration();
+	end_mark = MEM_IslandMark(hunk_island);
+	model_pool_mark = model_pool_count ? end_mark : 0;
+	Hunk_SetPreserveMark(model_pool_mark);
+
+	Com_Printf("Model pools: %d monsters + %d weapons = %d/%d loaded, "
+		"hunk +%zu KB (mark %zu KB), %d ms%s\n",
+		monsters_loaded, weapons_loaded, model_pool_count,
+		monsters_loaded + weapons_loaded + failed,
+		(model_pool_mark > start_mark) ?
+			(model_pool_mark - start_mark) / 1024 : 0,
+		model_pool_mark / 1024,
+		Sys_Milliseconds() - t0,
+		failed ? " [with failures]" : "");
+}
+
+void Mod_ModelPool_f(void)
+{
+	int i;
+	size_t used = hunk_island ? MEM_GetIslandUsed(TAG_MAP) : 0;
+	size_t cap = hunk_island ? MEM_GetIslandCapacity(TAG_MAP) : 0;
+
+	Com_Printf("Model pools: %s, loaded=%d (%d monsters, %d weapons), "
+		"mark=%zu KB, hunk=%zu/%zu KB\n",
+		(r_model_pool && r_model_pool->value != 0.0f) ? "enabled" : "disabled",
+		model_pool_count, model_pool_monster_count,
+		model_pool_weapon_count, Hunk_GetPreserveMark() / 1024,
+		used / 1024, cap / 1024);
+	for (i = 0; i < mod_numknown; i++)
+	{
+		if (mod_known[i].name[0] && mod_known[i].persistent)
+		{
+			Com_Printf("  P %7d B  %s\n", mod_known[i].extradatasize,
+				mod_known[i].name);
+		}
+	}
 }
 
 /*
@@ -658,6 +857,10 @@ void R_BeginRegistration(const char *model)
 	registration_sequence++;
 	r_oldviewcluster = -1; /* force markleafs */
 
+	/* Keep persistent pool models + their skins alive across this map's
+	 * renderer purge (and re-resolve their skins after vid_restart). */
+	Mod_TouchPersistentModels();
+
 	/* Call renderer specific prep (e.g. defrag VRAM) */
 	Mod_BeginRegistrationImplementation(model);
 
@@ -671,13 +874,12 @@ void R_BeginRegistration(const char *model)
 
 	Com_sprintf(fullname, sizeof(fullname), "maps/%s.bsp", model);
 
-	/* Only free the world model if the name changed or flushmap is requested */
-	if (mod_numknown > 0)
+	/* Only free the world model if the name changed or flushmap is requested.
+	 * Do not assume mod_known[0]: persistent pool models occupy low slots. */
+	if (r_worldmodel && r_worldmodel->name[0] &&
+		(strcmp(r_worldmodel->name, fullname) || flushmap->value))
 	{
-		if (strcmp(mod_known[0].name, fullname) || flushmap->value)
-		{
-			Mod_Free(&mod_known[0]);
-		}
+		Mod_Free(r_worldmodel);
 	}
 
 #if ENABLE_METRICS
@@ -750,10 +952,12 @@ void R_EndRegistration(void)
 	int i;
 	model_t *mod;
 
-	/* Free any models that weren't touched this registration sequence */
+	/* Free any models that weren't touched this registration sequence.
+	 * Persistent pool models are kept alive explicitly by
+	 * Mod_TouchPersistentModels() and are never freed here. */
 	for (i = 0, mod = mod_known; i < mod_numknown; i++, mod++)
 	{
-		if (!mod->name[0])
+		if (!mod->name[0] || mod->persistent)
 			continue;
 		
 		if (mod->registration_sequence != registration_sequence)

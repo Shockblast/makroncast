@@ -192,6 +192,14 @@ void Mem_InvalidateHunkBuffers(void);
 void SV_ResetFatPVSBuffer(void);
 void Mod_ResetPVSBuffer(void);
 
+/* Persistent-prefix map reset. Model pools loaded once into the low hunk
+ * mark that prefix with Hunk_SetPreserveMark(); every map transition
+ * rewinds the low bump to it (instead of clearing the whole island) and
+ * resets high-end temporaries. Mark 0 behaves like the old full clear. */
+void Hunk_SetPreserveMark(size_t mark);
+size_t Hunk_GetPreserveMark(void);
+void Hunk_ResetMap(void);
+
 /*
  * Z_Malloc / Z_TagMalloc Wrappers
  * Direct mapping to bridge backend managed heap.

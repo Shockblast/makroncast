@@ -3232,7 +3232,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	 * and starves everything a movie needs (stream ring, decode frames).
 	 */
 	Mem_InvalidateHunkBuffers();
-	Mem_ClearIsland(hunk_island);
+	Hunk_ResetMap();
 
 #ifdef PLATFORM_PC
 	/* Drop stale named regions from the previous map (they pointed into the
@@ -3268,7 +3268,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 			/* reclaim whatever the failed fast-path attempt allocated
 			   before the classic loader starts from a clean island */
 			Mem_InvalidateHunkBuffers();
-			Mem_ClearIsland(hunk_island);
+			Hunk_ResetMap();
 
 #ifdef PLATFORM_PC
 			Mem_RegionClear(hunk_island);

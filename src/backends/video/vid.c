@@ -139,7 +139,7 @@ VID_GetModeInfo(int *width, int *height, int mode)
 	return true;
 }
 
-void 
+void
 VID_LoadRenderer(const char *name)
 {
 	Com_Printf("VID_LoadRenderer: Static linking to %s\n", name);
@@ -148,6 +148,11 @@ VID_LoadRenderer(const char *name)
 	{
 		Com_Error(ERR_FATAL, "Renderer initialization failed.");
 	}
+
+	/* Persistent low-hunk model pools (top 5 monsters + first-person
+	 * weapons) must load before the first map allocates in the hunk. */
+	extern void Mod_InitPools(void);
+	Mod_InitPools();
 }
 
 static ref_restart_t vid_restart_state = RESTART_UNDEF;

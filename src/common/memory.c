@@ -28,6 +28,31 @@
  */
 static size_t hunk_size_at_end = 0;
 static size_t hunk_begin_used = 0;
+static size_t hunk_preserve_mark = 0;
+
+/* Low-end persistent prefix preserved across map transitions. */
+void Hunk_SetPreserveMark(size_t mark) {
+	hunk_preserve_mark = mark;
+}
+
+size_t Hunk_GetPreserveMark(void) {
+	return hunk_preserve_mark;
+}
+
+/* Map transition reset: drop high-end temporaries, then rewind the low
+ * bump to the persistent model-pool mark. Keeps the pool allocations
+ * (and their data) intact; everything above the mark is reusable. */
+void Hunk_ResetMap(void) {
+	if (!hunk_island) return;
+
+	Hunk_HighReset_f();
+	if (MEM_IslandRelease(hunk_island, hunk_preserve_mark) != 0) {
+		Com_Printf("Hunk_ResetMap: release to mark %zu failed; clearing hunk\n",
+			hunk_preserve_mark);
+		MEM_ClearIsland(hunk_island);
+		hunk_preserve_mark = 0;
+	}
+}
 
 
 void *Hunk_Begin_f(size_t maxsize) {

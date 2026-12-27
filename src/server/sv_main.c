@@ -786,7 +786,7 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		   r_worldmodel would make R_DrawWorld walk freed data. */
 		R_InvalidateWorldModel();
 		Mem_InvalidateHunkBuffers();
-		Mem_ClearIsland(hunk_island);
+		Hunk_ResetMap();
 	}
 
 	Mem_Zero(&svs, sizeof(svs));

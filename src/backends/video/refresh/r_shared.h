@@ -675,6 +675,7 @@ typedef struct model_s
 {
 	char name[MAX_QPATH];
 	int registration_sequence;
+	qboolean persistent;	/* model-pool resident: survives map resets */
 
 	modtype_t type;
 	int numframes;
@@ -795,6 +796,8 @@ extern int mod_numknown;
 extern model_t *r_worldmodel;
 
 void Mod_Init(void);
+void Mod_InitPools(void);
+void Mod_ModelPool_f(void);
 void Mod_FreeAll(void);
 void Mod_Free(model_t *mod);
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash);
@@ -836,6 +839,10 @@ extern cvar_t *r_fanstrip;
  * runtime: skip the MCMD probe/load, so no MCMD slots/scratch get allocated.
  * Takes effect on map (re)load (models parse once). */
 extern cvar_t *r_mcmd2;
+/* Persistent model pools in low hunk (top-5 monsters + first-person
+ * weapons). Enabled by default on PC for measurement; opt-in on DC until
+ * its VRAM/hunk budget is validated. */
+extern cvar_t *r_model_pool;
 /* Hunk headroom for ear-clipped triangle polys (reserved per map load;
  * both brush loaders add this to their hunk estimate). */
 #define LM_EARCLIP_SLACK (128 * 1024)
