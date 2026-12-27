@@ -658,7 +658,8 @@ Decisiones aplicadas:
 - **Nuevos cvars:** `g_land_sound` (`0` off, `1` land1+bump1 simultáneo,
   `2` bump1 retardado ~120 ms; default 1) en `CL_EntityEvent(EV_FALLSHORT)`;
   `g_railgun_reload_sound` (default 1) reproduce `weapons/railgr1a.wav`
-  200 ms después del disparo de railgun.
+  200 ms después del disparo de railgun en `CHAN_AUTO`, para no pisar
+  el muzzle flash `railgf1a` del cliente en `CHAN_WEAPON`.
 - **Precache:** `*bump1.wav`/`*drown1.wav` en `g_spawn.c`;
   `weapons/railgr1a.wav` en la lista de `weapon_railgun`; corregido el
   typo ``weapons/machgf3b.wav` `` de chaingun y añadido
@@ -674,8 +675,8 @@ Pruebas runtime con gdb en `base1` (PC debug 32):
 recibe `*drown1.wav` por `CHAN_VOICE` (sin `*deathN`); `EV_FALLSHORT`
 dispara `player/land1.wav` (`CHAN_AUTO`) + `*bump1.wav` (`CHAN_VOICE`) con
 `g_land_sound 1`; un disparo de railgun con `g_railgun_reload_sound 1`
-emite `GAME_StartSound` con `timeofs=0.2` y el cliente recibe
-`weapons/railgr1a.wav` (además de `weapons/railgf1a.wav`).
+emite `GAME_StartSound` con `timeofs=0.2` en `CHAN_AUTO` y el cliente recibe
+`weapons/railgr1a.wav` sin cortar `weapons/railgf1a.wav` (`CHAN_WEAPON`).
 Pendiente validar en DC: presupuesto SRAM real tras streams/AICA y el
 comportamiento de audio en hardware (compilación PC debug/release y lint OK;
 no hay toolchain SH-4 local para comprobar `aica_dc.c`/DC-only).

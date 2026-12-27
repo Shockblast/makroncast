@@ -1818,7 +1818,9 @@ weapon_railgun_fire(edict_t *ent)
 
 	if (g_railgun_reload_sound->value)
 	{
-		GAME_StartSound(ent, CHAN_WEAPON,
+		/* CHAN_AUTO (not CHAN_WEAPON) so the delayed reload does not
+		 * override the client-side railgf1a muzzle flash on CHAN_WEAPON. */
+		GAME_StartSound(ent, CHAN_AUTO,
 			SV_SoundIndex("weapons/railgr1a.wav"), 1, ATTN_NORM, 0.2f);
 	}
 
