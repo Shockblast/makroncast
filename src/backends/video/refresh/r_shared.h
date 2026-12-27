@@ -835,10 +835,12 @@ extern cvar_t *r_fanrotate;
  * (default, identical triangles, ~1/3 fewer TA verts per fan), 0 = keep
  * legacy fans. Takes effect on map (re)load (models parse once). */
 extern cvar_t *r_fanstrip;
+#ifdef WITH_MCMD2
 /* 1 = prefer cooked .mcmd2 over .md2 when present (default); 0 = MD2-only
  * runtime: skip the MCMD probe/load, so no MCMD slots/scratch get allocated.
  * Takes effect on map (re)load (models parse once). */
 extern cvar_t *r_mcmd2;
+#endif
 /* Persistent model pools in low hunk (top-5 monsters + first-person
  * weapons). Enabled by default on PC for measurement; opt-in on DC until
  * its VRAM/hunk budget is validated. */
@@ -1033,11 +1035,13 @@ typedef struct image_s* (*findimage_t)(const char *name, imagetype_t type);
 extern void *Mod_LoadMD2 (const char *mod_name, void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins,
 	findimage_t find_image, modtype_t *type);
+#ifdef WITH_MCMD2
 extern void *Mod_LoadMCMD2 (const char *mod_name, void *buffer, int modfilelen,
 	vec3_t mins, vec3_t maxs, struct image_s **skins,
 	findimage_t find_image, modtype_t *type, int *resident_out);
 /* Phase-2 draw cache: leave decoded oldframe/frame in the model's slots. */
 extern void MCMD_EnsureFrames (void *hdr, int oldframe, int frame);
+#endif
 extern void *Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	struct image_s **skins, findimage_t find_image, modtype_t *type);
 /* Fan -> strip rewrite of an alias glcmd stream (fanstrip.c, r_fanstrip).

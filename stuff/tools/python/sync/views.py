@@ -4,7 +4,8 @@ Sync is product-based, not extension-based: every logical asset family
 resolves to a single preferred artifact per view, matching how the
 engine loads it:
 
-  models : <base>.mcmd2 if present, else <base>.md2 (+ .glowmask sidecar)
+  models : <base>.md2 by default; with --mcmd2 <base>.mcmd2 if present,
+           else <base>.md2 (+ .glowmask sidecar)
   maps   : <map>.mcbsp if present, else <map>.bsp (never both)
   flares : compiled <map>.flare everywhere; curated <map>.json only on PC
            (editor source); <map>.fusemap.json only via an explicit dev flag
@@ -65,7 +66,7 @@ class ViewSpec:
     texture_ext: str
     audio_exts: tuple[str, ...]
     video_exts: tuple[str, ...] = (".roq",)
-    model_order: tuple[str, ...] = (".mcmd2", ".md2")
+    model_order: tuple[str, ...] = (".md2",)
     map_order: tuple[str, ...] = (".mcbsp", ".bsp")
     flare_json: bool = False
     lowercase: bool = True

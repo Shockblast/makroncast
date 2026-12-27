@@ -47,9 +47,11 @@
 #include "../diag/diag.h"
 #include "../diag/diag_report.h"
 
+#ifdef WITH_MCMD2
 /* Implemented in models.c (debug-only per-model MCMD decode accounting). */
 void MCMD_DebugReset(void);
 void MCMD_DebugEmit(void (*emit)(const char *));
+#endif
 
 /* The no-op macros in metrics_load.h collide with the definitions below
  * when (ab)used with ENABLE_METRICS=0. This TU only links in debug, but
@@ -84,8 +86,10 @@ static cvar_t *mload_note_cvar;
 /* Counter names (existing timers) quoted in the report. */
 static const char *mload_watched[] = {
 	"R_ImgLoad", "R_ImgScan",
+#ifdef WITH_MCMD2
 	"MCMD_Anchor", "MCMD_Cold", "MCMD_Resume", "MCMD_PoolHit", "MCMD_Hit",
 	"MCMD_Evict", "MCMD_Steps",
+#endif
 	"FS_Stat",
 	"FS Open Time", "FS Seek Time", "FS Read Time",
 	NULL
@@ -143,7 +147,9 @@ MLOAD_Reset(const char *map)
 	mload_overflow = false;
 	mload_map_ms = 0;
 	mload_map_done = false;
+#ifdef WITH_MCMD2
 	MCMD_DebugReset();
+#endif
 	base = (map && map[0]) ? map : "?";
 	if (!strncmp(base, "maps/", 5))
 	{
@@ -419,7 +425,9 @@ MLOAD_EmitReport(void (*emit)(const char *))
 
 	MLOAD_WorstLines(emit, MLOAD_WORST);
 	MLOAD_CounterLines(emit);
+#ifdef WITH_MCMD2
 	MCMD_DebugEmit(emit);
+#endif
 	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
 	emit(line);
 }

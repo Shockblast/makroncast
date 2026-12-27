@@ -53,6 +53,11 @@ class AssetPipeline:
         cmd_cook_mcbsp(flags)
 
     @staticmethod
+    def cook_fanstrip(flags: dict):
+        from cook.fanstrip import cmd_cook_fanstrip
+        cmd_cook_fanstrip(flags)
+
+    @staticmethod
     def cook_mcmd2(flags: dict):
         from cook.mcmd2 import cmd_cook_mcmd2
         cmd_cook_mcmd2(flags)

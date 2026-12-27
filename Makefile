@@ -40,6 +40,17 @@ BUILD_DIR := build
 BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
                -fdiagnostics-color=always -fcommon -DIOAPI_NO_64
 
+# Optional MCMD2 compressed alias-model support (default off, opt-in
+# make MCMD2=1 / ./mkdc ... --mcmd2). Same binary name either way; the
+# cflags stamp forces a full recompile when toggling, like EDITOR=1.
+MCMD2 ?= no
+ifeq ($(MCMD2),1)
+  BASE_CFLAGS += -DWITH_MCMD2
+  MCMD2_OBJS_ := $(MAKRONCAST_SRC)/backends/video/models/mcmd2.o
+else
+  MCMD2_OBJS_ :=
+endif
+
 # Address Sanitizer (use: make pc ASAN=1)
 
 ifeq ($(ASAN),1)
@@ -273,7 +284,7 @@ endif
 # ------------------------------------------------------ #
 ifeq ($(BUILD_TYPE), gl)
   RENDER_CFLAGS := -DRENDERER_GL
-  OBJS_LIST     := $(CORE_OBJS_LIST) $(GL_OBJS_)
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(MCMD2_OBJS_) $(GL_OBJS_)
   # DC GLdc renombrado a gldc para distinguirlo del GL de escritorio (PC).
   TARGET_NAME   := $(if $(PLATFORM_DC),$(TARGET_PREFIX)_gldc$(SND_SUFFIX)_$(MODE),$(TARGET_PREFIX)_gl_$(MODE))
   ifeq ($(PLATFORM_DC), 1)
@@ -286,7 +297,7 @@ ifeq ($(BUILD_TYPE), gl)
   endif
 else ifeq ($(BUILD_TYPE), pvr)
   RENDER_CFLAGS := -DRENDERER_PVR
-  OBJS_LIST     := $(CORE_OBJS_LIST) $(PVR_OBJS_)
+  OBJS_LIST     := $(CORE_OBJS_LIST) $(MCMD2_OBJS_) $(PVR_OBJS_)
   TARGET_NAME   := $(TARGET_PREFIX)_pvr$(SND_SUFFIX)_$(MODE)
   # The native PVR renderer does NOT link GLdc. SDL2-DC adds -lGL to PLAT_LIBS.
   PLAT_LIBS     := $(filter-out -lGL,$(PLAT_LIBS))

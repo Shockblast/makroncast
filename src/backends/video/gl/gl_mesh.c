@@ -25,7 +25,9 @@
  */
 
 #include "header/local.h"
+#ifdef WITH_MCMD2
 #include "../../../common/header/mcmd.h"
+#endif
 
 /* (r_avertexnormals / r_avertexnormal_dots / shadelight / shadedots /
    shadevector moved to refresh/r_alias.c -- shared with the PVR renderer) */
@@ -269,8 +271,10 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	float an;
 	vec3_t bbox[8];
 	image_t *skin;
+#ifdef WITH_MCMD2
 	int save_frame, save_oldframe;
 	qboolean is_mcmd;
+#endif
 	float minlight;
 	static int warn_count;
 
@@ -301,6 +305,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		return;
 	}
 
+#ifdef WITH_MCMD2
 	/* Resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
 	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
@@ -325,6 +330,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 			currententity->oldframe = 0;
 		}
 	}
+#endif
 
 	/* get lighting information */
 	if (currententity->flags &
@@ -718,11 +724,13 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		glPopMatrix();
 	}
 
+#ifdef WITH_MCMD2
 	if (is_mcmd)
 	{
 		currententity->frame = save_frame;
 		currententity->oldframe = save_oldframe;
 	}
+#endif
 
 	glColor4f(1, 1, 1, 1);
 }

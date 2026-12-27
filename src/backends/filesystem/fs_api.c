@@ -919,7 +919,9 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".pcx",  ".dds",    false},
 			{".wal",  ".dds",    false},
 			{".bsp",  ".mcbsp",   true},
+#ifdef WITH_MCMD2
 			{".md2",  ".mcmd2",   true},
+#endif
 		};
 		#endif
 
@@ -933,7 +935,9 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			{".pcx",  ".pvr",    false},
 			{".wal",  ".pvr",    false},
 			{".bsp",  ".mcbsp",   true},
+#ifdef WITH_MCMD2
 			{".md2",  ".mcmd2",   true},
+#endif
 		};
 		#endif
 
@@ -944,6 +948,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			if (len <= flen || strcmp(path + len - flen, fallbacks[i].from) != 0)
 				continue;
 
+#ifdef WITH_MCMD2
 			/* r_mcmd2 0: MD2-only runtime, never substitute a container
 			 * for a missing .md2 request (the cvar is registered before
 			 * any model load; absent == disabled only in headless paths
@@ -951,6 +956,7 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			if (strcmp(fallbacks[i].to, ".mcmd2") == 0 &&
 				Cvar_VariableValue("r_mcmd2") == 0.0f)
 				continue;
+#endif
 
 			char alt_path[MAX_OSPATH];
 			CPU_Memcpy32(alt_path, path, len - flen);

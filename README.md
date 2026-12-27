@@ -18,8 +18,9 @@ as a reference submodule and is never compiled).
 - **Three sound backends** (`SND_BACKEND`): native AICA (default on DC, KOS `snd_sfx_*`
   + gapless `snd_stream` music/cinema + long-SFX pool), ALDC OpenAL fallback, and `off`.
 - **Cooked assets for 16 MB**: maps ship as streamed `MCB1` `.mcbsp` (seek-per-section,
-  no whole-file buffer), animated models as resident `MCMD` `.mcmd2` (~65% of MD2),
-  textures as PVR (VQ/raw + `MKOO` orig-dims chunk), audio as IMA ADPCM. Duplicated
+  no whole-file buffer), animated models as MD2 by default with optional resident
+  `MCMD` `.mcmd2` containers (`--mcmd2`, ~65% of MD2), textures as PVR
+  (VQ/raw + `MKOO` orig-dims chunk), audio as IMA ADPCM. Duplicated
   textures dedup into `textures/common/`.
 - **VMU checkpoint saves** (`MKQ2U`): compact per-map checkpoints in the `MKVL` v1
   container (~10 KB budget, one VMU block) instead of multi-MB classic `.sav` dumps.
@@ -32,6 +33,9 @@ as a reference submodule and is never compiled).
 ```sh
 # Full Dreamcast disc (binaries + assets + CDI)
 ./mkdc build --release
+
+# Optional MCMD2 build: bake containers, compile support, package them
+./mkdc cook --mcmd2 && ./mkdc build --release --mcmd2
 
 # Quick iteration: compile + run in Flycast
 ./mkdc dc && ./mkdc rundc --minimal

@@ -41,7 +41,7 @@ def _whitelisted(patterns, rel: str) -> bool:
     return included
 
 
-def _build_minimal_tree(force: bool = False) -> Path:
+def _build_minimal_tree(force: bool = False, mcmd2: bool = False) -> Path:
     """Build the persistent minimal tree from a from-sources full stage (B3).
 
     mkdcdisc cannot exclude files from a directory, so a minimal CDI is
@@ -59,7 +59,7 @@ def _build_minimal_tree(force: bool = False) -> Path:
         sys.exit(1)
 
     patterns = parse_manifest(str(manifest))
-    full = build_dc_stage_from_sources()
+    full = build_dc_stage_from_sources(mcmd2=mcmd2)
     try:
         stage = config.cfg.QUAKE2_DIR.parent / "minimal"
 
@@ -201,7 +201,21 @@ def _refresh_minimal_boot_files(stage: Path, patterns) -> int:
     return refreshed
 
 
-def _update_minimal_tree(force: bool = False) -> Path:
+def _tree_has_mcmd2(stage: Path) -> bool:
+    if not stage.is_dir():
+        return False
+    for _root, _dirs, files in os.walk(str(stage)):
+        if any(f.lower().endswith(".mcmd2") for f in files):
+            return True
+    return False
+
+
+def _staging_has_mcmd2() -> bool:
+    staging = Path(config.cfg.ASSETS_DIR)
+    return _tree_has_mcmd2(staging)
+
+
+def _update_minimal_tree(force: bool = False, mcmd2=None) -> Path:
     """Refresh binaries + boot files inside the persistent minimal tree.
 
     After recompiling, a full tree rebuild just to refresh one .bin file
@@ -210,6 +224,10 @@ def _update_minimal_tree(force: bool = False) -> Path:
     it from scratch first if missing) so the quick-test disc can be
     repackaged cheaply. Bulk assets only change on re-cook: pair re-cooks
     with --force.
+
+    mcmd2=None preserves the existing tree's model format (used by the
+    run command); True/False enforce the requested MCMD2/MD2 selection and
+    rebuild from sources when it no longer matches the tree.
     """
     manifest = get_resolver().minimum_manifest()
     if not manifest.exists():
@@ -219,7 +237,13 @@ def _update_minimal_tree(force: bool = False) -> Path:
     stage = config.cfg.QUAKE2_DIR.parent / "minimal"
     if not stage.exists() or force:
         print("[MINIMAL] Tree missing or --force: building fresh instead of updating.")
-        return _build_minimal_tree(force)
+        return _build_minimal_tree(force, bool(mcmd2))
+
+    if mcmd2 is not None:
+        want_mcmd = bool(mcmd2 and _staging_has_mcmd2())
+        if _tree_has_mcmd2(stage) != want_mcmd:
+            print("[MINIMAL] MCMD2 selection changed: rebuilding tree from sources.")
+            return _build_minimal_tree(True, bool(mcmd2))
 
     patterns = parse_manifest(str(manifest))
     build_dir = config.cfg.BUILD_DIR
@@ -419,7 +443,7 @@ def _build_dc_stage() -> Path:
     return stage
 
 
-def build_dc_stage_from_sources() -> Path:
+def build_dc_stage_from_sources(mcmd2: bool = False) -> Path:
     """Assemble a DC-view stage directly from sources (B2), not the mirror.
 
     Layout mirrors the mirror (baseq2/ + root bins) so whitelist manifests
@@ -428,7 +452,8 @@ def build_dc_stage_from_sources() -> Path:
     Sources per class:
       staging/ : canonical DC view (sync/views.py): pvr (pics: atlas +
                  standalone only), adpcm, roq, mcbsp fallback to bsp,
-                 mcmd2 fallback to md2 + glowmask, compiled flare, core.
+                 model product md2 by default (mcmd2 with --mcmd2) + glowmask,
+                 compiled flare, core.
       q2stuff/ : menus/cfgs (via cmd_sync_cfg), bench maps; cook inputs
                  (blob/crosshair/flares/glow/spinner2) are already staged.
       build/   : dc bins (same names as _sync_dc_binaries).
@@ -444,10 +469,12 @@ def build_dc_stage_from_sources() -> Path:
     stage = Path(tempfile.mkdtemp(prefix="mkdc_src_stage_"))
 
     # 1. Canonical DC view (single source of truth in sync/views.py):
-    # one model product (mcmd2 > md2), one map product (mcbsp > bsp),
-    # atlas+standalone pics only, compiled flares only, audio/video/core/
-    # cfg/bench. Lowercase is skipped: cook already lowercases staging.
-    sync_view("dc", out_dir=stage, dry_run=False, lowercase=False)
+    # one model product (MD2 by default; mcmd2 > md2 with --mcmd2), one map
+    # product (mcbsp > bsp), atlas+standalone pics only, compiled flares
+    # only, audio/video/core/cfg/bench. Lowercase is skipped: cook already
+    # lowercases staging.
+    sync_view("dc", out_dir=stage, dry_run=False, lowercase=False,
+              mcmd2=mcmd2)
 
     # 2. Fresh binaries straight out of build/.
     _sync_dc_binaries(stage)
@@ -568,7 +595,7 @@ def _cmd_cdi_dry_run(flags: dict, main_elf: Path, cdi_path: Path) -> None:
     reports tree/cdi state, touches nothing."""
     minimal = flags.get("minimal", False) or flags.get("update_bin", False)
     if not minimal:
-        stage = build_dc_stage_from_sources()
+        stage = build_dc_stage_from_sources(mcmd2=bool(flags.get("mcmd2", False)))
         try:
             total = sum(len(files) for _r, _d, files in os.walk(str(stage)))
             meta_args, layout = _cdi_metadata_args()
@@ -605,6 +632,8 @@ def cmd_cdi(flags: dict = {}):
     rend = _normalize_boot_rend(flags.get("rend"))
     snd = _normalize_boot_snd(flags.get("snd"))
     type_ = "release" if flags.get("release", False) else "debug"
+    mcmd2_opt = flags.get("mcmd2")  # None: internal caller, preserve minimal tree mode
+    mcmd2 = bool(mcmd2_opt)
 
     out_dir = config.cfg.QUAKE2_DIR
     main_elf = _direct_elf(rend, type_, snd)
@@ -632,16 +661,18 @@ def cmd_cdi(flags: dict = {}):
     dc_stage = None
     if minimal:
         if flags.get("update_bin", False):
-            out_dir = _update_minimal_tree(flags.get("force", False))
+            out_dir = _update_minimal_tree(flags.get("force", False),
+                                           mcmd2_opt)
         else:
-            out_dir = _build_minimal_tree(flags.get("force", False))
+            out_dir = _build_minimal_tree(flags.get("force", False),
+                                          mcmd2)
     else:
         # Full disc: assemble from sources (B5). The legacy mirror-copy
         # path stays behind MKDC_CDI_LEGACY_STAGE=1 for one cycle.
         if os.environ.get("MKDC_CDI_LEGACY_STAGE"):
             dc_stage = _build_dc_stage()
         else:
-            dc_stage = build_dc_stage_from_sources()
+            dc_stage = build_dc_stage_from_sources(mcmd2=mcmd2)
         out_dir = dc_stage
 
     cdi_name = str(cdi_path)

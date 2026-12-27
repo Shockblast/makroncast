@@ -28,7 +28,9 @@
 #include "../../../common/header/memory.h"
 #include "../../../common/header/mcbsp.h"
 #include "../../../backends/filesystem/header/filesystem.h"
+#ifdef WITH_MCMD2
 #include "mcmd2.h"
+#endif
 #include "model_validate.h"
 
 #include <string.h>
@@ -279,6 +281,7 @@ Mod_LoadMD2(const char *mod_name, void *buffer, int modfilelen,
 	return extradata;
 }
 
+#ifdef WITH_MCMD2
 /*
 =================
 Resident MCMD model.
@@ -1001,6 +1004,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 		*resident_out = scaf_len + conv;
 	return mm;
 }
+#endif /* WITH_MCMD2 */
 
 /*
 ==============================================================================

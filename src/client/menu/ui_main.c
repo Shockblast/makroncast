@@ -1728,14 +1728,14 @@ void UI_FreeNameList(char **list, int n) {
 	Z_Free(list);
 }
 
-/* Availability probes for the player setup menu. These must not depend
- * on r_mcmd2: the menu is about choosing a player model, while r_mcmd2 is
- * a renderer diagnostic switch that can be toggled at runtime. */
+/* Availability probes for the player setup menu. */
 static qboolean UI_PlayerModelExists(const char *name) {
 	char probe[MAX_QPATH];
 	if (!name || !*name) return false;
+#ifdef WITH_MCMD2
 	Com_sprintf(probe, sizeof(probe), "players/%s/tris.mcmd2", name);
 	if (FS_FileExists(probe)) return true;
+#endif
 	Com_sprintf(probe, sizeof(probe), "players/%s/tris.md2", name);
 	return FS_FileExists(probe) ? true : false;
 }

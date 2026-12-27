@@ -44,6 +44,12 @@ PC_RAM_MB := 32
 # Target architecture: 64 (native) or 32 (32-bit compat).
 PC_ARCH := 32
 
+# Classic savegames (original PC system) and MCMD2 model support are opt-in:
+#   ./mkdc ... --with-q2save / --mcmd2 (or set USE_CLASSIC_SAVES / MCMD2 in config.mk)
+# MCMD2 stays out of the compiled binary by default (MD2-only engine; the
+# MCMD2 source/format remains in the tree for explicit builds).
+MCMD2 := no
+
 # --- Dreamcast Specifics ---
 # Top-of-RAM reserve (KB) for KOS's own raw heap, above the ramcast pool.
 # PVR builds without SDL2/GLdc barely touch it (malloc/memalign are wrapped

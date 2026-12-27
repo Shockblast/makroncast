@@ -271,15 +271,21 @@ def _view_resolve_pics(view, out_dir: Path, staging_dir: str, dry: bool,
 
 
 def _view_resolve_models(view, out_dir: Path, staging_dir: str, dry: bool,
-                         prune: bool = False):
-    """One product per model: mcmd2 if present else md2, plus glowmask/sp2."""
-    model_order = view.model_order
+                         prune: bool = False, mcmd2: bool = False):
+    """One product per model: MD2 by default; with mcmd2, mcmd2 > md2.
+    Plus glowmask/sp2 sidecars."""
+    all_model_exts = (".mcmd2", ".md2")
+    model_order = ((".mcmd2", ".md2") if mcmd2 else view.model_order)
     by_base = {}
     sidecars = {}
     sprites = []
+    ignored_mcmd = 0
     for src, rel in _view_iter_files(staging_dir):
         ext = os.path.splitext(rel)[1].lower()
         if ext in SKIP_EXTS:
+            continue
+        if ext == ".mcmd2" and not mcmd2:
+            ignored_mcmd += 1
             continue
         if ext in model_order:
             base = rel[:-len(ext)]
@@ -289,6 +295,10 @@ def _view_resolve_models(view, out_dir: Path, staging_dir: str, dry: bool,
         elif ext == ".glowmask":
             base = rel[:-len(".glowmask")]
             sidecars[base] = (src, rel)
+
+    if ignored_mcmd:
+        print(f"  [MODELS] Ignoring {ignored_mcmd} .mcmd2 file(s) "
+              f"(MD2-only default; use ./mkdc sync --mcmd2)")
 
     pairs = []
     keep = set()
@@ -321,23 +331,42 @@ def _view_resolve_models(view, out_dir: Path, staging_dir: str, dry: bool,
     # preferred by the engine.
     dropped = 0
     for base, chosen in selected.items():
-        for other in model_order:
+        for other in all_model_exts:
             if other == chosen:
                 continue
+            if other == ".mcmd2" and not mcmd2:
+                continue    # default MD2-only sweep below removes all
             stale_dst = out_dir / "baseq2" / (base + other)
             if stale_dst.exists():
                 if not dry:
                     stale_dst.unlink()
                 dropped += 1
+    if not mcmd2:
+        baseq2 = out_dir / "baseq2"
+        if baseq2.is_dir():
+            for dirpath, _dirs, files in os.walk(str(baseq2)):
+                for f in files:
+                    if not f.lower().endswith(".mcmd2"):
+                        continue
+                    stale_dst = os.path.join(dirpath, f)
+                    if dry:
+                        dropped += 1
+                    else:
+                        try:
+                            os.remove(stale_dst)
+                            dropped += 1
+                        except OSError:
+                            pass
     if dropped:
         print(f"  [MODELS] {'Would drop' if dry else 'Dropped'} {dropped} "
               f"stale sibling model file(s)")
     if prune:
         _view_prune(out_dir, "MODELS", keep,
-                    set(model_order) | {".glowmask", ".sp2"}, dry=dry)
-    for rel in sorted(stale):
-        print(f"  [MODELS] WARN stale .mcmd2 older than its .md2: {rel} "
-              f"(re-bake with ./mkdc cook --mcmd2 --force)")
+                    set(all_model_exts) | {".glowmask", ".sp2"}, dry=dry)
+    if mcmd2:
+        for rel in sorted(stale):
+            print(f"  [MODELS] WARN stale .mcmd2 older than its .md2: {rel} "
+                  f"(re-bake with ./mkdc cook --mcmd2 --force)")
 
 
 def _drop_shadowed_bsp(out_dir: Path, dry: bool = False) -> int:
@@ -527,8 +556,12 @@ def _view_sync_benchmarks(view, out_dir: Path, dry: bool):
 
 def sync_view(view_name: str = DEFAULT_VIEW, out_dir=None, groups=None,
               dry_run: bool = False, include_fusemap: bool = False,
-              lowercase=None, prune: bool = False, prune_other: bool = False):
-    """Sync one canonical asset view (dc/pc) to the mirror or an out_dir."""
+              lowercase=None, prune: bool = False, prune_other: bool = False,
+              mcmd2: bool = False):
+    """Sync one canonical asset view (dc/pc) to the mirror or an out_dir.
+
+    MD2 is the default model product; mcmd2=True opts into .mcmd2 when
+    present (falling back to .md2)."""
     view = get_view(view_name)
     if groups is None:
         selected = set(SYNC_GROUP_ORDER)
@@ -560,7 +593,8 @@ def sync_view(view_name: str = DEFAULT_VIEW, out_dir=None, groups=None,
             _view_resolve_pics(view, out_dir, staging_dir, dry_run,
                                prune=prune, prune_other=prune_other)
         elif group == "models":
-            _view_resolve_models(view, out_dir, staging_dir, dry_run, prune=prune)
+            _view_resolve_models(view, out_dir, staging_dir, dry_run,
+                                 prune=prune, mcmd2=mcmd2)
         elif group == "maps":
             _view_resolve_maps(view, out_dir, staging_dir, dry_run, include_fusemap,
                                prune=prune)
@@ -588,7 +622,8 @@ def sync_view(view_name: str = DEFAULT_VIEW, out_dir=None, groups=None,
 
     if is_mirror and not dry_run:
         _audit_mcbsp(out_dir)
-        _audit_mcmd2(out_dir)
+        if mcmd2:
+            _audit_mcmd2(out_dir)
 
     print("[SYNC] Done.")
 
@@ -597,7 +632,8 @@ def cmd_sync(flags: dict):
     """Flags-dict wrapper for pipeline callers.
 
     {"view": "dc"|"pc", "only": "models,pics"|None, "dry_run": bool,
-     "out_dir": Path|None, "fusemap_json": bool, "lowercase": bool|None}
+     "out_dir": Path|None, "fusemap_json": bool, "lowercase": bool|None,
+     "mcmd2": bool}
     """
     try:
         sync_view(flags.get("view", DEFAULT_VIEW),
@@ -607,7 +643,8 @@ def cmd_sync(flags: dict):
                   include_fusemap=bool(flags.get("fusemap_json", False)),
                   lowercase=flags.get("lowercase"),
                   prune=bool(flags.get("prune", False)),
-                  prune_other=bool(flags.get("prune_other", False)))
+                  prune_other=bool(flags.get("prune_other", False)),
+                  mcmd2=bool(flags.get("mcmd2", False)))
     except ValueError as exc:
         print(f"Error: {exc}")
         sys.exit(1)

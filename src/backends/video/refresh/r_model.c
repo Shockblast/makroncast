@@ -2,7 +2,9 @@
 #include "../../metrics/metrics_load.h"
 #include "../display/metrics_vram.h"
 #include "../../../common/header/mcbsp.h"
+#ifdef WITH_MCMD2
 #include "../../../common/header/mcmd.h"
+#endif
 
 #define MAX_MOD_KNOWN 512
 
@@ -440,6 +442,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		}
 	}
 
+#ifdef WITH_MCMD2
 	/* MCMD models: prefer the cooked x.mcmd2 over x.md2 (cook-kept,
 	   staleness-audited by sync). The container stays hunk-resident and
 	   frames decode on demand; residency ~= the cook ratio.
@@ -543,6 +546,7 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 			return mod;
 		}
 	}
+#endif /* WITH_MCMD2 */
 
 	buf = NULL;
 	modfilelen = FS_LoadFileHunk(mod->name, (void **)&buf);
@@ -647,7 +651,9 @@ void Mod_Modellist_f(void)
 	int i, total, used;
 	int brush_total = 0, alias_total = 0, sprite_total = 0;
 	int brush_count = 0, alias_count = 0, sprite_count = 0;
+#ifdef WITH_MCMD2
 	int mcmd_total = 0, mcmd_count = 0;
+#endif
 	int mask_total = 0, mask_count = 0;
 	char maskbuf[32];
 	model_t *mod;
@@ -700,6 +706,7 @@ void Mod_Modellist_f(void)
 		}
 		case mod_alias:
 		{
+#ifdef WITH_MCMD2
 			dmdl_t *hdr;
 
 			/* Resident MCMD vs classic MD2. */
@@ -711,6 +718,7 @@ void Mod_Modellist_f(void)
 				mcmd_count++;
 			}
 			else
+#endif
 			{
 				tag = "M";
 				alias_total += size;
@@ -746,21 +754,31 @@ void Mod_Modellist_f(void)
 			alias_count, alias_total,
 			(float)alias_total / 1024,
 			(float)alias_total / (1024 * 1024));
+#ifdef WITH_MCMD2
 	if (mcmd_count)
 		Com_Printf("  MCMD: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			mcmd_count, mcmd_total,
 			(float)mcmd_total / 1024,
 			(float)mcmd_total / (1024 * 1024));
+#endif
 	if (mask_count)
 		Com_Printf("  MASK: %d model(s), %d bytes (%.2f KB)\n",
 			mask_count, mask_total,
 			(float)mask_total / 1024);
 	total += mask_total;
+#ifdef WITH_MCMD2
 	if (alias_count + mcmd_count)
 		Com_Printf("  Models (no map/sprites): %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			alias_count + mcmd_count, alias_total + mcmd_total,
 			(float)(alias_total + mcmd_total) / 1024,
 			(float)(alias_total + mcmd_total) / (1024 * 1024));
+#else
+	if (alias_count)
+		Com_Printf("  Models (no map/sprites): %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
+			alias_count, alias_total,
+			(float)alias_total / 1024,
+			(float)alias_total / (1024 * 1024));
+#endif
 	if (sprite_count)
 		Com_Printf("  SPR: %d model(s), %d bytes (%.2f KB, %.2f MB)\n",
 			sprite_count, sprite_total,

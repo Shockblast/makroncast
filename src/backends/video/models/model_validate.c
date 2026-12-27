@@ -152,6 +152,7 @@ Alias_MD2ValidateFile(const byte *buffer, int filelen)
 		num_xyz);
 }
 
+#ifdef WITH_MCMD2
 int
 Alias_MCMDContainerValid(const byte *buffer, long size)
 {
@@ -308,3 +309,4 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 
 	return 1;
 }
+#endif /* WITH_MCMD2 */

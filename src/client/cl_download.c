@@ -26,7 +26,9 @@
 
 #include "header/client.h"
 #include "../backends/metrics/metrics_load.h"
+#ifdef WITH_MCMD2
 #include "../common/header/mcmd.h"
+#endif
 
 extern cvar_t *allow_download;
 extern cvar_t *allow_download_players;
@@ -93,6 +95,7 @@ CL_ParsePrecacheModelSkins(const byte *buf, int len, int *num_skins,
 		return true;
 	}
 
+#ifdef WITH_MCMD2
 	if (magic == MCMD_MAGIC)
 	{
 		const unsigned int *w = (const unsigned int *)buf;
@@ -129,6 +132,7 @@ CL_ParsePrecacheModelSkins(const byte *buf, int len, int *num_skins,
 		*ofs_skins = ofs;
 		return true;
 	}
+#endif /* WITH_MCMD2 */
 
 	return false;
 }

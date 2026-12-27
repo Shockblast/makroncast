@@ -63,6 +63,13 @@ UI_IfdefBuiltin(const char *name)
 		return 0;
 #endif
 	}
+	if (!strcmp(name, "MCMD2")) {
+#ifdef WITH_MCMD2
+		return 1;
+#else
+		return 0;
+#endif
+	}
 	return -1;
 }
 

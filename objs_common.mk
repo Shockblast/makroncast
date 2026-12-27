@@ -187,7 +187,6 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/models/models.o \
 	$(MAKRONCAST_SRC)/backends/video/models/model_validate.o \
 	$(MAKRONCAST_SRC)/backends/video/models/fanstrip.o \
-	$(MAKRONCAST_SRC)/backends/video/models/mcmd2.o \
 	$(MAKRONCAST_SRC)/backends/video/models/particles.o \
 	$(MAKRONCAST_SRC)/backends/video/models/pvs.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/pcx.o \

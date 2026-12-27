@@ -123,7 +123,9 @@ color = disabled #7f7f7f
     toggle "draw particles"      $cl_particles
     toggle "frustum culling"     $r_cull
     toggle "fan-origin rotation"  $r_fanrotate
+#ifdef MCMD2
     toggle "mcmd2 models"         $r_mcmd2
+#endif
     toggle "retexturing (.pvr)"    $r_retexturing
     toggle "fullbright (no light)" $r_fullbright
     toggle "lightmap only (gl)"   $r_lightmap

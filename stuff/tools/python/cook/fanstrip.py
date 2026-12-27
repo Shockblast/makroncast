@@ -319,3 +319,60 @@ def rewrite_md2_file(path):
     with open(path, 'wb') as f:
         f.write(new_data)
     return ('converted', (ngl, len(out)))
+
+
+def strip_md2_files(candidates, staging, tag='FANSTRIP'):
+    """Rewrite glcmd fans -> strips in the given staging .md2 files."""
+    import os
+    from lib import report
+
+    stripped = 0
+    for src in candidates:
+        rel = os.path.relpath(src, staging)
+        try:
+            status, detail = rewrite_md2_file(src)
+        except OSError as e:
+            print(report.conv_error(rel, 'MD2', f'strip pass I/O error: {e}'))
+            continue
+        if status == 'converted':
+            stripped += 1
+            print(report.conv_line(rel, 'MD2', detail[0] * 4,
+                                   'MD2+strip', detail[1] * 4))
+        elif status == 'failed-validation':
+            # internal bug (own output rejected): loud, keep legacy
+            print(report.conv_error(rel, 'MD2',
+                                    f'strip validation failed: {detail}'))
+    if stripped:
+        print(f"[{tag}] Stripped fans in {stripped} model(s).")
+    return stripped
+
+
+def cmd_cook_fanstrip(flags: dict):
+    """Standalone MD2 fan->strip pass (also run by cook --mcmd2)."""
+    import os
+    import sys
+    import config
+
+    staging = flags.get('dir') or str(config.cfg.ASSETS_DIR)
+    if not os.path.isdir(staging):
+        print(f"Error: staging dir not found: {staging}")
+        sys.exit(1)
+    if flags.get('remove'):
+        print("[FANSTRIP] Nothing to remove (in-place MD2 pass).")
+        return
+    name_filter = flags.get('name')
+    candidates = []
+    for dirpath, dirnames, files in os.walk(staging):
+        dirnames.sort()
+        for entry in sorted(files):
+            if not entry.lower().endswith('.md2'):
+                continue
+            src = os.path.join(dirpath, entry)
+            rel = os.path.relpath(src, staging)
+            if name_filter and name_filter.lower() not in rel.lower():
+                continue
+            candidates.append(src)
+    if not candidates:
+        print("[FANSTRIP] Nothing to do.")
+        return
+    strip_md2_files(candidates, staging, 'FANSTRIP')

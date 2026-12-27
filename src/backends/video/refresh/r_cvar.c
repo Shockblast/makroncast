@@ -100,7 +100,9 @@ cvar_t *r_ui_atlas;
 cvar_t *r_subdivide_size; /* warp tessellation step (default 64, Q2 vanilla) */
 cvar_t *r_fanrotate; /* 1=rotate non-fan-valid rings to a valid origin (default) */
 cvar_t *r_fanstrip; /* 1=rewrite alias glcmd fans as strips at load (default) */
+#ifdef WITH_MCMD2
 cvar_t *r_mcmd2; /* 1=prefer MCMD containers over MD2 (default); 0=force MD2 */
+#endif
 cvar_t *r_model_pool; /* 1=persistent low-hunk model pools */
 
 void
@@ -201,7 +203,9 @@ R_RegisterShared(void)
 	r_subdivide_size = Cvar_Get("r_subdivide_size", "64", CVAR_ARCHIVE);
 	r_fanrotate = Cvar_Get("r_fanrotate", "1", CVAR_ARCHIVE);
 	r_fanstrip = Cvar_Get("r_fanstrip", "1", CVAR_ARCHIVE);
+#ifdef WITH_MCMD2
 	r_mcmd2 = Cvar_Get("r_mcmd2", "1", CVAR_ARCHIVE);
+#endif
 #ifdef PLATFORM_DC
 	/* Hunk/VRAM budget on DC pending validation; opt in with +set. */
 	r_model_pool = Cvar_Get("r_model_pool", "0", 0);

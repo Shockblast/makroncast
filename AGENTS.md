@@ -75,6 +75,7 @@ KOS_HEADROOM_KB := 16    # Top-of-RAM reserve for KOS raw heap (DC)
 WITH_SERIAL := yes       # SCIF serial debug (no = safe for DreamShell/SD)
 WITH_RAMCAST_WRAP := yes # Route third-party malloc/free through ramcast (no = Valgrind/ASAN)
 WITH_RAMCAST_DEBUG := yes # libramcast_debug heap canaries/leak detection (debug mode)
+MCMD2 := no              # opt-in MCMD2 model support (./mkdc dc|pc|build --mcmd2 or make MCMD2=1); default MD2-only binary
 ```
 
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
@@ -112,12 +113,15 @@ Recipes:
 ```
 Full flag reference: `./mkdc <command> --help`. Highlights:
 
-- `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--with-q2save]` (default `pvr` + `config.mk` SND_BACKEND)
-- `pc [--release] [--rend gl] [--arch 32|64] [--with-q2save]`
-- `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --mcmd2 | --flares | --atlas | presets --dc/--pc`
-- `sync [dc|pc] --only <groups> --prune [--prune-other] --dry-run` — product-based views (`sync/views.py`):
+- `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--mcmd2] [--with-q2save]` (default `pvr` + `config.mk` SND_BACKEND; `--mcmd2` compiles MCMD2 support)
+- `pc [--release] [--rend gl] [--arch 32|64] [--editor] [--mcmd2] [--with-q2save]`
+- `build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--mcmd2] [--skip-assets] [--with-q2save]` (full DC build; `--mcmd2` compiles support and packages `.mcmd2`)
+- `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --fanstrip | --mcmd2 | --flares | --atlas | presets --dc/--pc`
+  (`--dc`/`--pc` include `--fanstrip`: MD2 glcmd fans are always rewritten to strips; `--mcmd2` is explicit and bakes `.mcmd2` plus that strip pass)
+- `sync [dc|pc] --only <groups> --mcmd2 --prune [--prune-other] --dry-run` — product-based views (`sync/views.py`):
   default `dc`; groups `textures,pics,models,maps,audio,video,core,cfg,bench`.
-  One product per logical asset: models `mcmd2 > md2` + `.glowmask`, maps
+  One product per logical asset: models **MD2 by default**, `.mcmd2` only with
+  `--mcmd2` (`.mcmd2 if present else .md2`), + `.glowmask`; maps
   `mcbsp > bsp`, pics atlas (`ui_atlas.def` entries) + `STANDALONE_PICS` +
   metadata, flares `.flare` only on DC (curated `.json` on PC; `.fusemap.json`
   only with hidden `--with-fusemap`). `sync`, `build` and `cdi` share the view.
@@ -133,7 +137,7 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
   in sync/cook-mcbsp.
   Legacy per-format flags (`--pvr`, `--adpcm`, `--mcbsp`, `--dc/--pc`, `--remove`)
   were removed (no backward compatibility).
-- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--release]` (B5 default; `--update-bin` implies `--minimal` and refreshes only the persistent minimal tree; full disc repacks with plain `cdi`; escape: `MKDC_CDI_LEGACY_STAGE=1`)
+- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--mcmd2] [--release]` (B5 default; `--update-bin` implies `--minimal` and refreshes only the persistent minimal tree; full disc repacks with plain `cdi`; escape: `MKDC_CDI_LEGACY_STAGE=1`; `--mcmd2` packages `.mcmd2` instead of default MD2)
 - `lint` (SH-4 vector-macro operand types), `lint-menu` (menu syntax), `doctor`, `status`
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
@@ -158,7 +162,7 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
 | `SOUND_CORE_OBJS_` | Sound engine + ADPCM/WAV decoders + `kos_stream`/`sfx_stream` (DC) - always except `SND_BACKEND=off` |
 | `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
-| `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `mcmd2`, `particles`, `pvs`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`) |
+| `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `particles`, `pvs`; `mcmd2.o` only when built with `MCMD2=1`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`) |
 | `REFRESH_LOADER_OBJS_` | Renderer-agnostic geometry builders: `r_bsp`, `r_mcbsp`, `r_lightmap` |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (16 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
 | `GL_OBJS_` | GL renderer (`gl_atlas`, `gl_buffer`, `gl_cvar`, `gl_draw`, `gl_flare`, `gl_image`, `gl_light`, `gl_lightmap`, `gl_main`, `gl_mesh`, `gl_misc`, `gl_scrap`, `gl_surf`, `gl_warp`) |
@@ -264,11 +268,18 @@ The shared header `r_shared.h` defines the geometry types used by the GL rendere
 - **`msurface_t`** - surface geometry + `lightmaptexturenum` + `polys`.
 - **`model_t`** - fully shared.
 
-### MCMD Model Loading (resident, phase 2)
+### MCMD Model Loading (resident, phase 2; opt-in build)
 
-Animated models ship ONLY as `MCMD` containers (`players|models/**/*.mcmd2`,
-`cook --mcmd2`, best v1-lossless/Q-lossy per file). The engine
-(`Mod_ForName`) prefers `x.mcmd2` over `x.md2` and keeps the container
+Animated models ship as classic MD2 by default. `MCMD` containers
+(`players|models/**/*.mcmd2`, `cook --mcmd2`, best v1-lossless/Q-lossy per
+file) are opt-in: compile with `./mkdc dc|pc|build --mcmd2` (Make
+`MCMD2=1` -> `-DWITH_MCMD2` + `mcmd2.o`) and package with `sync --mcmd2` /
+`cdi --mcmd2` / `build --mcmd2`. The default binary compiles MCMD2 support
+out (no `mcmd2.o`, no loader/validator/renderer remaps, no `r_mcmd2`, no
+MCMD debug stats; `MCMD2` menu entries are hidden via `#ifdef MCMD2`).
+The engine
+(`Mod_ForName`) prefers `x.mcmd2` over `x.md2` when MCMD2 support is
+compiled in, and keeps the container
 hunk-resident: frames decode on demand into a per-model LRU slot pool
 (`MCMD_EnsureFrames`, `MCMD_POOL_SLOTS` = 12 in `mcmd2.h` (Fase 5 verdict:
 8 thrashed — Cold 161→389, Steps 15k→40.6k, 42.6→34.2fps on base2/demo1):
@@ -441,7 +452,7 @@ The video subsystem has multiple layers:
 | `textures/` | `dds.c` | DDS (DirectDraw Surface) | PC only |
 | `textures/` | `pvr.c` | PVR (PowerVR native,incl. `MKOO` orig-dims chunk + twiddled raw uploads) | DC only |
 | `models/` | `models.c` | MD2/SP2 model loader | Both |
-| `models/` | `mcmd2.c/.h` | MCMD2 compressed-model decoder (resident containers) | Both |
+| `models/` | `mcmd2.c/.h` | MCMD2 compressed-model decoder (opt-in `MCMD2=1` build) | Both |
 | `models/` | `particles.c` | Particle texture management | Both |
 | `models/` | `pvs.c` | PVS (Potentially Visible Set) data | Both |
 | `utils/` | `common.c` / `resize.c` | Shared file I/O utilities, image rescaling | Both |
@@ -649,12 +660,14 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 - **`stuff/dreamcast/` + `stuff/pc/`**: Per-platform homes (manifests, emu, converters).
 
 ## Build Instructions
-- `./mkdc pc` or `./mkdc pc --arch 32` - PC build
-- `./mkdc dc` - Dreamcast build
-- `./mkdc build` - Full Dreamcast build (binaries + assets + CDI)
-- `make pc` or `make pc.gl` - Direct Makefile targets
+- `./mkdc pc` or `./mkdc pc --arch 32` - PC build (`--mcmd2` for MCMD2 support)
+- `./mkdc dc` - Dreamcast build (MD2-only by default; `--mcmd2` enables MCMD2)
+- `./mkdc build` - Full Dreamcast build (binaries + assets + CDI; `--mcmd2` for MCMD2)
+- `make pc` or `make pc.gl` - Direct Makefile targets (`MCMD2=1` opts into MCMD2)
 - `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
-- `./mkdc sync` - Sync DC mirror view (default); `./mkdc sync pc` for PC
+- `./mkdc cook --fanstrip` - MD2 glcmd fan→strip pass (`--dc`/`--pc` include it; `--mcmd2` also runs it)
+- `./mkdc cook --mcmd2` - Explicit MCMD2 bake (not part of default cook/sync)
+- `./mkdc sync` - Sync DC mirror view (default, MD2); `./mkdc sync --mcmd2` selects `.mcmd2`; `./mkdc sync pc` for PC
 
 The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=realloc --wrap=memalign`) to route heap allocations through ramcast. The generic interceptors live in `libramcast_wrap_*` (ramcast repo, `src/wrap/`); Makroncast policy (`TAG_LIBS` + cinema-arena fallback, registered by `MEM_WrapInit()`) lives in `src/common/wrappers.c`.
 

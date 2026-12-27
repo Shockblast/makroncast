@@ -15,6 +15,7 @@ cook_cmd.group("vid",         ["--roq"])
 cook_cmd.group("bsp",         ["--info", "--extract", "--dump-extents"])
 cook_cmd.group("flare",       ["--flare", "--flares"])
 cook_cmd.group("mcbsp",       ["--mcbsp"])
+cook_cmd.group("fanstrip",    ["--fanstrip"])
 cook_cmd.group("mcmd2",       ["--mcmd2"])
 cook_cmd.group("glowmask",    ["--glowmask"])
 cook_cmd.group("glowlist",    ["--glowlist"])
@@ -24,8 +25,8 @@ cook_cmd.group("pak",         ["--pak"])
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
 cook_cmd.group("preset",      ["--dc", "--pc"])
-cook_cmd.flag("--dc",         type="bool",                desc="Preset: full DC cook set (png+pvr+adpcm+roq+mcbsp)")
-cook_cmd.flag("--pc",         type="bool",                desc="Preset: PC cook set (dxt)")
+cook_cmd.flag("--dc",         type="bool",                desc="Preset: full DC cook set (png+pvr+adpcm+roq+mcbsp+fanstrip)")
+cook_cmd.flag("--pc",         type="bool",                desc="Preset: PC cook set (dxt+fanstrip)")
 cook_cmd.flag("--dry-run",    type="bool",                desc="List what would run, convert nothing")
 cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers")
 cook_cmd.flag("--remove",     type="bool",                desc="Remove output instead of converting")
@@ -39,6 +40,7 @@ cook_cmd.flag("--pak-order",  type="value",               desc="PAK: MLOAD repor
 
 sync_cmd = CommandDef("sync", "Sync assets to mirror")
 sync_cmd.flag("--only", type="value", desc="Comma-separated groups: textures,pics,models,maps,audio,video,core,cfg,bench")
+sync_cmd.flag("--mcmd2", type="bool", desc="Use cooked .mcmd2 models when present (default: MD2-only)")
 sync_cmd.flag("--prune", type="bool", desc="Delete mirror files no longer belonging to the selected view/groups")
 sync_cmd.flag("--prune-other", type="bool", desc="Also delete the other platform's asset formats (e.g. .dds on DC)")
 sync_cmd.flag("--dry-run", type="bool", desc="List actions without writing")
@@ -51,6 +53,7 @@ cdi_cmd.flag("--update-bin", type="bool",  desc="Minimal tree only: refresh bins
 cdi_cmd.flag("--dry-run", type="bool", desc="Plan only: assemble temp stage, print mkdcdisc args, pack nothing")
 cdi_cmd.flag("--rend", type="value", desc="Boot renderer: pvr (default) or gldc (game ELF as 1ST_READ.BIN)")
 cdi_cmd.flag("--snd", type="value", desc="Boot sound backend: config.mk SND_BACKEND (default aica), aldc or off")
+cdi_cmd.flag("--mcmd2", type="bool", desc="Package MCMD2 models when present (default: MD2-only)")
 cdi_cmd.flag("--release", type="bool",  desc="Release ELF (default: debug)")
 cdi_cmd.flag("--sort-file", type="value", desc="mkdcdisc -S sort file (load-order placement, see loadreport.py --sort)")
 
@@ -136,13 +139,15 @@ def main():
         _cmd_sync(args)
     elif cmd == "cdi":
         if args and args[0] in ("--help", "-h"):
-            print("Usage: ./mkdc cdi [--minimal] [--force] [--update-bin] [--rend pvr|gldc] [--snd aica|aldc|off] [--release]")
+            print("Usage: ./mkdc cdi [--minimal] [--force] [--update-bin] [--rend pvr|gldc] [--snd aica|aldc|off] [--mcmd2] [--release]")
             print("  Package a direct-boot CDI from sources (game ELF as 1ST_READ.BIN).")
+            print("  --mcmd2 packages .mcmd2 models (requires a --mcmd2 build for runtime support); default MD2-only.")
             print()
             print("Examples:")
             print("  ./mkdc cdi                          Full direct-boot disc (pvr+aica debug)")
             print("  ./mkdc cdi --release                Full direct-boot disc (pvr+aica release)")
             print("  ./mkdc cdi --rend gldc --snd aldc   Full disc, GLdc + ALDC fallback")
+            print("  ./mkdc cdi --mcmd2                  Full disc with MCMD2 models")
             print("  ./mkdc cdi --minimal                Quick-test disc (reuse tree)")
             print("  ./mkdc cdi --minimal --force        Rebuild minimal tree, repack")
             print("  ./mkdc cdi --minimal --update-bin   Refresh minimal tree bins/boot, repack")
@@ -164,6 +169,7 @@ def main():
                            "dry_run": f["--dry-run"],
                            "rend": f["--rend"],
                            "snd": f["--snd"],
+                           "mcmd2": f["--mcmd2"],
                            "release": f["--release"],
                            "sort_file": f["--sort-file"]})
     elif cmd == "strip":
@@ -213,7 +219,8 @@ def _cmd_cook(args: list[str]):
         print("  ./mkdc cook --flares                Compile curated flare JSONs -> maps/*.flare")
         print("  ./mkdc cook --flares --import       Rebuild curated JSONs from staging BSPs")
         print("  ./mkdc cook --mcbsp --force --name base1   Re-bake one map")
-        print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family")
+        print("  ./mkdc cook --fanstrip               Rewrite MD2 glcmd fans -> strips")
+        print("  ./mkdc cook --mcmd2 --force --name male   Re-bake one model family (MCMD2)")
         print("  ./mkdc cook --glowmask                 Bake glow-triangle masks")
         print("  ./mkdc cook --glowlist                 Bake glow/glowmask allowlist (textures/glow.list)")
         print("  ./mkdc cook --roq                   All cinematics")
@@ -247,7 +254,7 @@ def _cmd_cook(args: list[str]):
 
     if f.get("--dry-run"):
         plan = sorted(g for g in
-                      ("atlas", "flare", "bsp", "mcbsp", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid", "pak")
+                      ("atlas", "flare", "bsp", "mcbsp", "fanstrip", "mcmd2", "glowmask", "glowlist", "spinner2", "tex", "snd", "vid", "pak")
                       if g in groups)
         detail = {"tex": "(png={}, pvr={}, dxt={})".format(
                       f["--png"], f["--pvr"], f["--dxt"]),
@@ -304,6 +311,13 @@ def _cmd_cook(args: list[str]):
             "out": f.get("--out"),
         }
         AssetPipeline.cook_mcbsp(flags)
+    if "fanstrip" in groups:
+        flags = {
+            "remove": f["--remove"],
+            "force": f["--force"],
+            "name": f["--name"],
+        }
+        AssetPipeline.cook_fanstrip(flags)
     if "mcmd2" in groups:
         flags = {
             "jobs": int(f["--jobs"]) if f["--jobs"] else None,
@@ -375,10 +389,10 @@ def _apply_cook_preset(f: dict, groups: set) -> None:
     if f.get("--dc"):
         for k in ("--png", "--pvr", "--adpcm", "--roq"):
             f[k] = True
-        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowmask", "glowlist"})
+        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowmask", "glowlist", "fanstrip"})
     if f.get("--pc"):
         f["--dxt"] = True
-        groups.add("tex")
+        groups.update({"tex", "fanstrip"})
 
 
 def _sync_help():
@@ -388,13 +402,14 @@ def _sync_help():
     print("Usage: ./mkdc sync [dc|pc] [options]")
     print()
     print("Views:")
-    print("  dc    (default) DC run mirror: pvr, mcmd2/md2 fallback, adpcm, roq,")
+    print("  dc    (default) DC run mirror: pvr, md2 (mcmd2 with --mcmd2), adpcm, roq,")
     print("        mcbsp/bsp fallback, compiled flares, atlas pics, core/cfg/bench")
     print("  pc    PC run mirror: dds, same model/map selection, wav+ogg+adpcm music, roq,")
     print("        compiled flares + curated JSON for the editor, atlas pics")
     print()
     print("Options:")
     print("  --only GROUPS   Comma-separated subset of: " + ",".join(SYNC_GROUPS))
+    print("  --mcmd2         Select .mcmd2 models when present (default: MD2-only)")
     print("  --prune         Delete mirror files no longer belonging to the view/groups")
     print("  --prune-other   Also delete the other platform's formats (.dds on DC, .pvr on PC)")
     print("  --dry-run       Show the plan without writing")
@@ -447,6 +462,7 @@ def _cmd_sync(args: list[str]):
         "prune": bool(f.get("--prune", False)),
         "prune_other": bool(f.get("--prune-other", False)),
         "fusemap_json": bool(f.get("--with-fusemap", False)),
+        "mcmd2": bool(f.get("--mcmd2", False)),
     })
 
 

@@ -16,7 +16,9 @@
  */
 
 #include "pvr_local.h"
+#ifdef WITH_MCMD2
 #include "../../../common/header/mcmd.h"
+#endif
 #include "../../../common/header/memory.h"
 #ifdef PLATFORM_DC
 #ifdef RENDERER_PVR
@@ -1190,9 +1192,13 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	dtrivertx_t *v, *ov, *verts;
 	float backlerp = currententity->backlerp;
 	uint32_t vtx_alpha = PVR_OPAQUE_BLACK_ARGB;
+#ifdef WITH_MCMD2
 	int save_frame, save_oldframe;
+#endif
 	int masktris;
+#ifdef WITH_MCMD2
 	qboolean is_mcmd;
+#endif
 	qboolean all_front;
 	static int warn_count;
 	vec3_t shedd;
@@ -1238,6 +1244,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		}
 	}
 
+#ifdef WITH_MCMD2
 	/* Resident MCMD: decode oldframe/frame into the model slots
 	   and draw through remapped 0/1 indices (restored at the end). */
 	is_mcmd = (paliashdr->ident == MCMD_MAGIC);
@@ -1262,6 +1269,7 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			currententity->oldframe = 0;
 		}
 	}
+#endif
 
 	/* lighting (timed under R_AliasSetup: per-entity fixed cost) */
 	Metrics_Begin("R_AliasSetup");
@@ -1377,11 +1385,13 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		 * keeps slot indices 1/0 and the bias leaks into later draws. */
 		Metrics_End();   /* R_AliasSetup */
 		PVR_RestoreWorldMatrix();
+#ifdef WITH_MCMD2
 		if (is_mcmd)
 		{
 			currententity->frame = save_frame;
 			currententity->oldframe = save_oldframe;
 		}
+#endif
 		pvr_depth_bias = 0.0f;
 		return;
 	}
@@ -1546,12 +1556,21 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 				masktris = Mod_GlowMaskTris(currentmodel,
 					currententity->skinnum, NULL);
 				if (masktris != 0)
+#ifdef WITH_MCMD2
 					PVR_RecordAliasGlow(currententity,
 						currentmodel, save_frame,
 						save_oldframe,
 						paliashdr->num_xyz,
 						masktris > 0, move,
 						delta_move);
+#else
+					PVR_RecordAliasGlow(currententity,
+						currentmodel, currententity->frame,
+						currententity->oldframe,
+						paliashdr->num_xyz,
+						masktris > 0, move,
+						delta_move);
+#endif
 			}
 		}
 	}
@@ -1567,11 +1586,13 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	PVR_SetCulling(PVR_CULLING_NONE);
 	PVR_RestoreWorldMatrix();
 
+#ifdef WITH_MCMD2
 	if (is_mcmd)
 	{
 		currententity->frame = save_frame;
 		currententity->oldframe = save_oldframe;
 	}
+#endif
 }
 
 /* Masked glow walk: emit only the baked glowing tris instead of the
@@ -1760,8 +1781,12 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
 	float backlerp;
+#ifdef WITH_MCMD2
 	int save_frame, save_oldframe;
+#endif
+#ifdef WITH_MCMD2
 	qboolean is_mcmd;
+#endif
 	qboolean use_snap;
 	qboolean preclip_ok;
 	qboolean all_front = false;
@@ -1855,6 +1880,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	else
 	{
 		/* Fallback (snapshot OOM at record time): legacy re-decode. */
+#ifdef WITH_MCMD2
 		is_mcmd = (paliashdr->ident == MCMD_MAGIC);
 		save_frame = e->frame;
 		save_oldframe = e->oldframe;
@@ -1874,6 +1900,7 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 				e->oldframe = 0;
 			}
 		}
+#endif
 
 		if ((e->frame >= paliashdr->num_frames) || (e->frame < 0))
 		{
@@ -1923,11 +1950,13 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 		PVR_WalkAliasGlcmds(paliashdr, verts, 0, 1, model,
 			all_front);
 
+#ifdef WITH_MCMD2
 		if (is_mcmd)
 		{
 			e->frame = save_frame;
 			e->oldframe = save_oldframe;
 		}
+#endif
 	}
 
 	PVR_SetCulling(PVR_CULLING_NONE);

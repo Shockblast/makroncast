@@ -22,6 +22,9 @@ v3 stores each record bitstream aligned to 2 bytes as byte-swapped
 
 Usage:
     ./mkdc cook --mcmd2 [--jobs N] [--force] [--name SUBSTR] [--remove]
+
+The fan->strip pass alone (also part of --dc/--pc and --mcmd2) is available as:
+    ./mkdc cook --fanstrip [--name SUBSTR]
 """
 
 import argparse
@@ -323,24 +326,7 @@ def cmd_cook_mcmd2(flags: dict):
     # Step 1: strip glcmd fans in the staging .md2 files themselves.
     # Idempotent (no fans -> file untouched, mtime preserved), so the
     # up-to-date checks below stay stable across runs.
-    stripped = 0
-    for src in candidates:
-        rel = os.path.relpath(src, staging)
-        try:
-            status, detail = fanstrip.rewrite_md2_file(src)
-        except OSError as e:
-            print(report.conv_error(rel, 'MD2', f'strip pass I/O error: {e}'))
-            continue
-        if status == 'converted':
-            stripped += 1
-            print(report.conv_line(rel, 'MD2', detail[0] * 4,
-                                   'MD2+strip', detail[1] * 4))
-        elif status == 'failed-validation':
-            # internal bug (own output rejected): loud, keep legacy
-            print(report.conv_error(rel, 'MD2',
-                                    f'strip validation failed: {detail}'))
-    if stripped:
-        print(f"[MCMD2] Stripped fans in {stripped} model(s).")
+    fanstrip.strip_md2_files(candidates, staging, 'MCMD2')
 
     # Step 2: bake containers (reads the stripped files, so glcmds
     # land in the container already as strips).
