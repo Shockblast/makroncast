@@ -143,6 +143,7 @@ loadreport.py`; varias runs PC debug revisadas.
 
 - **`blob_shadow`**: `models/objects/blob_shadow/skin` + `tris.md2` en
   cada mapa a ~20–30 ms del fin del map load (primer draw de sombra).
+  Decisión: no precargar; es lo primero que se ve y el coste es aceptado.
 - **Flare/lens**: `sprites/f_flare1` a `t0=125` (map_ms 102) y
   `sprites/f_lens1` a `t0=2630` en base1; luego persisten como `it_pic`
   y no vuelven a salir. La carga es por variante (`R_FlareLoadSlot`/
@@ -157,9 +158,13 @@ loadreport.py`; varias runs PC debug revisadas.
   Shield) y sus sonidos de disparo/hum.
   En base1/base2/base3/base2-backtrack **sin `give all`** no aparecen
   armas de cheat; base1 limpio solo muestra blob/flares/lens/grenade2.
-- Latentes no vistos en esta run: `models/objects/laser` (solo lo
-  precachea el soldier; mapa sin soldier lo cargaría en el primer
-  disparo de blaster), y otras armas proyectiles si el mapa no las tiene.
+- **`models/objects/laser/tris.md2`**: es el proyectil del Blaster/
+  HyperBlaster del jugador (`fire_blaster` en `g_weapon.c:480`), que
+  siempre se posee; no es un caso latente de mapas sin soldier. Faltaba
+  en la precache de `weapon_blaster` (solo lo registraba el soldier), así
+  que se añadió a `g_items.c` para cargarlo en el precache de todos los
+  mapas. Otras armas proyectiles siguen dependiendo de que el mapa las
+  tenga o del inventario dinámico.
 
 ### 2.3 MCMD por modelo (logs limpios)
 
@@ -249,7 +254,8 @@ Esto es lo que falta afinar aunque no sea “precargar lo que el mapa usa”:
      (carga en primer render del menú);
    - `cl_effects.c`: sonidos de muzzle/impacto que coinciden con
      `CS_SOUNDS` del mapa pero pueden faltar en mapas/cheats;
-   - `models/objects/laser` en mapas sin soldier;
+   - `models/objects/laser/tris.md2`: añadido a `weapon_blaster`
+     (proyectil de Blaster/HyperBlaster, siempre disponible);
    - `g_items.c`: typo `weapons/machgf3b.wav\`` en precache de chaingun;
    - monstruos/items que aparecen dinámicamente tras `ss_loading`.
 
@@ -279,14 +285,17 @@ semántica visual; todo en la ventana de carga del mapa.
      `cl_effects` cuando no vengan por el mapa) en la lista cliente fija
      durante registro.
 3. **Modelos/texturas globales**:
-   - `blob_shadow`: registrarlo en carga/registro (o justo al inicio del
-     mapa) en vez de en `pvr_shadow.c:50`/`gl_main.c:1074`.
+   - `blob_shadow`: descartado para precarga; carga al primer draw de
+     sombra, es lo primero visible y el coste se acepta.
    - flare/lens: precargar las variantes usadas por el `.flare` del mapa
      (o las 4 `f_flare0..3`/`f_lens0..3` si el coste VRAM es aceptable;
      actualmente `f_flare1`/`f_lens1` pesan 32 KB y se cargan en runtime).
-   - `models/objects/grenade2/tris.md2`: añadir a la precache de
-     `ammo_grenades` en `g_items.c` (y/o manifiesto cliente).
-   - arreglar typo de `machgf3b.wav\`` en `g_items.c`.
+   - `models/objects/laser/tris.md2`: añadido a la precache de
+     `weapon_blaster` (proyectil del Blaster/HyperBlaster, siempre
+     disponible); antes solo lo precacheaba el soldier.
+   - `models/objects/grenade2/tris.md2`: añadido a la precache de
+     `ammo_grenades` en `g_items.c`.
+   - typo de `machgf3b.wav\`` en `g_items.c`: corregido.
 4. **Inventario/armas dinámicas**:
    - planificar preload de armas del jugador (view model, skin/glow,
      proyectil, sprites, sonidos de disparo/hum) al cargar mapa; al menos
@@ -296,8 +305,8 @@ semántica visual; todo en la ventana de carga del mapa.
 5. **Criterios de aceptación Fase 1**:
    - `loadreport` en `base1/base2/base3` limpio: `SND-LAZY` no debe
      contener `#players/*`, `player/lava_in`, `drown1`, `burn*`;
-   - sin `blob_shadow`, `f_flare*`, `f_lens*`, `grenade2` en filas
-     posteriores a `MLOAD MAP`;
+   - sin `f_flare*`, `f_lens*`, `grenade2` ni `laser` en filas
+     posteriores a `MLOAD MAP` (blob_shadow queda aceptado como lazy);
    - verificar memoria (PC primero, luego DC hunk/SRAM/VRAM) y que no
      aumente el tiempo de map load de forma inaceptable;
    - A/B visual nulo (geometría/colores/orden de draw).
@@ -466,7 +475,8 @@ Pendiente / decisiones:
 - [ ] Documentar normalización de nombres `#players/...` y si se añade
       filtro/etiqueta adicional al reporte.
 - [ ] Revisar `cl_effects`/`cl_tempentities`/disguise/crosshair/menu
-      previews y `models/objects/laser` como casos globales/latentes.
+      previews como casos globales/latentes (`models/objects/laser` ya
+      está en la precache de `weapon_blaster`; `blob_shadow` se deja lazy).
 - [ ] Confirmar que `s_adpcm`/`developer`/logging no contaminan las runs
       de timing y que los preloads no rompen saves/orden de configstrings.
 
