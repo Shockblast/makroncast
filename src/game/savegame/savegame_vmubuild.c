@@ -214,8 +214,10 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	mkvl_save_t s;
 	gclient_t *cl;
 	edict_t *player;
+	edict_t *target;
 	gitem_t *weap;
 	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, itemcount, lumpcount;
+	int tidx, waiting, finished, spawn_hp, spawn_flags, is_wall, sflags;
 	size_t need;
 	const char *dbgcn;
 
@@ -521,11 +523,9 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			break;
 
 		case VMUCLS_TRAIN:
-		{
-			edict_t *target;
-			int tidx = -1;
-			int waiting = 0;
-			int finished = 0;
+			tidx = -1;
+			waiting = 0;
+			finished = 0;
 
 			if (sidx < 0)
 			{
@@ -595,10 +595,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					sidx, tidx, waiting, finished);
 			}
 			break;
-		}
 
 		case VMUCLS_OBJECT:
-		{
 			/* falling rock (func_object, e.g. mine4 *60): the
 			   engine has no record for it, so a load respawns
 			   it at the ceiling and it falls again. Save the
@@ -638,13 +636,10 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					ent->s.origin[2]);
 			}
 			break;
-		}
 
 		case VMUCLS_WALL:
-		{
-			int spawn_hp = (sidx >= 0) ? VMU_SpawnHealth(sidx) : 0;
-			int spawn_flags = (sidx >= 0) ? VMU_SpawnFlags(sidx) : 0;
-			int is_wall;
+			spawn_hp = (sidx >= 0) ? VMU_SpawnHealth(sidx) : 0;
+			spawn_flags = (sidx >= 0) ? VMU_SpawnFlags(sidx) : 0;
 
 			if (sidx < 0)
 			{
@@ -718,7 +713,6 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			/* destroyed = missing: covered by the absentee
 			   pass below */
 			break;
-		}
 
 		case VMUCLS_TRIG1:
 			if (sidx < 0)
@@ -1052,9 +1046,8 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			break;
 
 		case VMUCLS_WALL:
-		{
-			int sflags = VMU_SpawnFlags(i);
-			int is_wall = (strcmp(cn, "func_wall") == 0);
+			sflags = VMU_SpawnFlags(i);
+			is_wall = (strcmp(cn, "func_wall") == 0);
 
 			/* trigger-spawned walls vanish by design when
 			   untriggered; a missing one here means
@@ -1067,7 +1060,6 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 				vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 			}
 			break;
-		}
 
 		default:
 			break;

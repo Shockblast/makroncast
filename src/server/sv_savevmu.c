@@ -675,7 +675,8 @@ VMU_DoLoad(const char *slot, int isauto)
 	uint8_t *file = NULL;
 	size_t flen = 0;
 	mkvl_unit_t u;
-	int i, pslot;
+	mkvl_save_t cur;
+	int i, pslot, urc;
 	char mapcmd[MAX_QPATH];
 	char spot[MKVL_SPAWNPOINT_LEN];
 
@@ -690,23 +691,21 @@ VMU_DoLoad(const char *slot, int isauto)
 
 	Mem_Zero(&u, sizeof(u));
 
+	urc = mkvl_unit_parse(file, flen, &u);
+
+	if (urc != 0)
 	{
-		int urc = mkvl_unit_parse(file, flen, &u);
-
-		if (urc != 0)
+		if (urc == -3)
 		{
-			if (urc == -3)
-			{
-				Com_Printf("VMU: unsupported unit version.\n");
-			}
-			else
-			{
-				Com_Printf("VMU: corrupt save.\n");
-			}
-			Cbuf_AddText("ui_vmu_result load 0\n");
-
-			goto freeret;
+			Com_Printf("VMU: unsupported unit version.\n");
 		}
+		else
+		{
+			Com_Printf("VMU: corrupt save.\n");
+		}
+		Cbuf_AddText("ui_vmu_result load 0\n");
+
+		goto freeret;
 	}
 
 	if ((u.nmaps == 0) || (u.nmaps > MKLU_MAX_MAPS) ||
@@ -774,21 +773,17 @@ VMU_DoLoad(const char *slot, int isauto)
 
 	/* spawnpoint from the parsed payload (never a raw +15: that
 	   bypasses CRC/length checks) */
+	Mem_Zero(&cur, sizeof(cur));
+	Mem_Zero(spot, sizeof(spot));
+
+	if (mkvl_parse(u.payloads[u.curmap], u.lens[u.curmap],
+		&cur) == 0)
 	{
-		mkvl_save_t cur;
-
-		Mem_Zero(&cur, sizeof(cur));
-		Mem_Zero(spot, sizeof(spot));
-
-		if (mkvl_parse(u.payloads[u.curmap], u.lens[u.curmap],
-			&cur) == 0)
-		{
-			Q_strlcpy(spot, cur.spawnpoint, sizeof(spot));
-		}
-		else
-		{
-			Com_Printf("VMU: current payload corrupt, entry spawn.\n");
-		}
+		Q_strlcpy(spot, cur.spawnpoint, sizeof(spot));
+	}
+	else
+	{
+		Com_Printf("VMU: current payload corrupt, entry spawn.\n");
 	}
 	spot[MKVL_SPAWNPOINT_LEN - 1] = '\0';
 
@@ -856,7 +851,7 @@ SV_CheckVMU_f(void)
 	size_t flen = 0;
 	mkvl_unit_t u;
 	char *slot;
-	int i;
+	int i, urc, prc, b, nbits, same;
 
 	if (Cmd_Argc() != 2)
 	{
@@ -878,20 +873,18 @@ SV_CheckVMU_f(void)
 		return;
 	}
 
+	urc = mkvl_unit_parse(file, flen, &u);
+
+	if (urc == -3)
 	{
-		int urc = mkvl_unit_parse(file, flen, &u);
+		Com_Printf("VMU: %s unsupported unit version.\n", slot);
+		goto done;
+	}
 
-		if (urc == -3)
-		{
-			Com_Printf("VMU: %s unsupported unit version.\n", slot);
-			goto done;
-		}
-
-		if (urc != 0)
-		{
-			Com_Printf("VMU: %s corrupt.\n", slot);
-			goto done;
-		}
+	if (urc != 0)
+	{
+		Com_Printf("VMU: %s corrupt.\n", slot);
+		goto done;
 	}
 
 	Com_Printf("VMU %s (impl v%d): skill %d serverflags %02x maps %d cur %d\n",
@@ -905,20 +898,18 @@ SV_CheckVMU_f(void)
 			mkvl_map_names[u.map_ids[i]], u.lens[i],
 			(i == u.curmap) ? " (cur)" : "");
 
+		prc = mkvl_parse(u.payloads[i], u.lens[i], &s);
+
+		if (prc == -3)
 		{
-			int prc = mkvl_parse(u.payloads[i], u.lens[i], &s);
+			Com_Printf("    (payload version mismatch)\n");
+			continue;
+		}
 
-			if (prc == -3)
-			{
-				Com_Printf("    (payload version mismatch)\n");
-				continue;
-			}
-
-			if (prc != 0)
-			{
-				Com_Printf("    (payload corrupt)\n");
-				continue;
-			}
+		if (prc != 0)
+		{
+			Com_Printf("    (payload corrupt)\n");
+			continue;
 		}
 
 		Com_Printf("    hp %d/%d weapon %d items %d mons %d ents %d k2 %d k5 %d k6 %d%s\n",
@@ -999,38 +990,36 @@ SV_CheckVMU_f(void)
 			}
 		}
 
+		nbits = 0;
+		same = VMU_SpawnReady() &&
+			(mkvl_map_id(sv.name) == u.map_ids[i]);
+
+		for (b = 0; b < s.entcount; b++)
 		{
-			int b, nbits = 0;
-			int same = VMU_SpawnReady() &&
-				(mkvl_map_id(sv.name) == u.map_ids[i]);
-
-			for (b = 0; b < s.entcount; b++)
+			if (!(s.mask[b >> 3] & (uint8_t)(1 << (b & 7))))
 			{
-				if (!(s.mask[b >> 3] & (uint8_t)(1 << (b & 7))))
-				{
-					continue;
-				}
-
-				if (nbits < 40)
-				{
-					if (same)
-					{
-						const char *cn = G_VMU_LumpClass(b);
-
-						Com_Printf("      bit %d: %s\n", b,
-							cn ? cn : "?");
-					}
-					else
-					{
-						Com_Printf("      bit %d\n", b);
-					}
-				}
-
-				nbits++;
+				continue;
 			}
 
-			Com_Printf("    changed bits: %d\n", nbits);
+			if (nbits < 40)
+			{
+				if (same)
+				{
+					const char *cn = G_VMU_LumpClass(b);
+
+					Com_Printf("      bit %d: %s\n", b,
+						cn ? cn : "?");
+				}
+				else
+				{
+					Com_Printf("      bit %d\n", b);
+				}
+			}
+
+			nbits++;
 		}
+
+		Com_Printf("    changed bits: %d\n", nbits);
 	}
 
 done:

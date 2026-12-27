@@ -819,7 +819,10 @@ static void R_DrawDitherScreenAlpha(void)
 	static image_t *dither_img_a = NULL;
 	static int dither_a_gen = -1;
 	float tcw, tch;
+	float xs[4], ys[4], us[4], vs[4];
 	uint32_t dr;
+	pvr_vertex_t *vp;
+	int tri, k;
 
 	/* Generation-guarded: the slot dies with the image array on
 	 * vid_restart (R_ShutdownImages frees it wholesale). A name/strcmp
@@ -873,40 +876,34 @@ static void R_DrawDitherScreenAlpha(void)
 	PVR_FlushState();
 	dr = pvr_dr_addr;
 	/* Fullscreen quad, tiled UVs (same layout as the multiply path). */
-	{
-		pvr_vertex_t *vp;
-		float xs[4], ys[4], us[4], vs[4];
-		int tri, k;
+	xs[0] = 0;                ys[0] = 0;
+	xs[1] = viddef.width;     ys[1] = 0;
+	xs[2] = viddef.width;     ys[2] = viddef.height;
+	xs[3] = 0;                ys[3] = viddef.height;
 
-		xs[0] = 0;                ys[0] = 0;
-		xs[1] = viddef.width;     ys[1] = 0;
-		xs[2] = viddef.width;     ys[2] = viddef.height;
-		xs[3] = 0;                ys[3] = viddef.height;
+	us[0] = 0;   vs[0] = 0;
+	us[1] = tcw; vs[1] = 0;
+	us[2] = tcw; vs[2] = tch;
+	us[3] = 0;   vs[3] = tch;
 
-		us[0] = 0;   vs[0] = 0;
-		us[1] = tcw; vs[1] = 0;
-		us[2] = tcw; vs[2] = tch;
-		us[3] = 0;   vs[3] = tch;
-
-		for (tri = 0; tri < 2; tri++) {
-			for (k = 0; k < 3; k++) {
-				int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
-						    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
-				dr ^= 32;
-				vp = (pvr_vertex_t *)(uintptr_t)dr;
-				vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-				vp->x = xs[vi];
-				vp->y = ys[vi];
-				vp->z = PVR_2D_Z;
-				vp->u = us[vi];
-				vp->v = vs[vi];
-				vp->argb = PVR_WHITE_ARGB;
-				vp->oargb = 0;
-				pvr_dr_commit(vp);
-			}
+	for (tri = 0; tri < 2; tri++) {
+		for (k = 0; k < 3; k++) {
+			int vi = (tri == 0) ? ((k == 0) ? 0 : (k == 1) ? 1 : 2)
+					    : ((k == 0) ? 0 : (k == 1) ? 2 : 3);
+			dr ^= 32;
+			vp = (pvr_vertex_t *)(uintptr_t)dr;
+			vp->flags = (k == 2) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+			vp->x = xs[vi];
+			vp->y = ys[vi];
+			vp->z = PVR_2D_Z;
+			vp->u = us[vi];
+			vp->v = vs[vi];
+			vp->argb = PVR_WHITE_ARGB;
+			vp->oargb = 0;
+			pvr_dr_commit(vp);
 		}
-		pvr_dr_addr = dr;
 	}
+	pvr_dr_addr = dr;
 	PVR_ApplyTextureMode();                  /* restore user pref */
 	PVR_SetDepthTest(PVR_DEPTH_ON);               /* restore GEQUAL */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                    /* restore CLAMP for 0..1 pics */

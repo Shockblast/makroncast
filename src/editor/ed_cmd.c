@@ -167,12 +167,13 @@ ED_FlareAddCenter_f(void)
 void
 ED_FlareAddAll_f(void)
 {
-	vec3_t hit_center, hit_normal, dummy;
+	vec3_t hit_center, hit_normal, dummy, sum;
 	msurface_t *aimed;
 	mleaf_t *leaf;
-	float radius;
+	glpoly_t *p;
+	float radius, area;
 	model_t *world;
-	int i, added, skipped;
+	int i, added, skipped, v, n, asize, kept, removed;
 
 	if (Cmd_Argc() < 2)
 	{
@@ -218,32 +219,26 @@ ED_FlareAddAll_f(void)
 		/* Reuse the aim-face center/collector logic per surface. */
 		VectorClear(center);
 
+		VectorClear(sum);
+		n = 0;
+
+		for (p = surf->polys; p; p = p->next)
 		{
-			glpoly_t *p;
-			int v, n;
-			vec3_t sum;
-
-			VectorClear(sum);
-			n = 0;
-
-			for (p = surf->polys; p; p = p->next)
+			for (v = 0; v < p->numverts; v++)
 			{
-				for (v = 0; v < p->numverts; v++)
-				{
-					sum[0] += p->verts[v][0];
-					sum[1] += p->verts[v][1];
-					sum[2] += p->verts[v][2];
-					n++;
-				}
+				sum[0] += p->verts[v][0];
+				sum[1] += p->verts[v][1];
+				sum[2] += p->verts[v][2];
+				n++;
 			}
-
-			if (n == 0)
-				continue;
-
-			center[0] = sum[0] / n;
-			center[1] = sum[1] / n;
-			center[2] = sum[2] / n;
 		}
+
+		if (n == 0)
+			continue;
+
+		center[0] = sum[0] / n;
+		center[1] = sum[1] / n;
+		center[2] = sum[2] / n;
 
 		VectorSubtract(center, hit_center, delta);
 
@@ -265,39 +260,30 @@ ED_FlareAddAll_f(void)
 		ED_SampleFaceColor(surf, rgb);
 
 		/* Auto size from the face area (see ED_FlareAddCommon). */
+		asize = 20;
+
+		if (surf->extents[0] > 0 && surf->extents[1] > 0)
 		{
-			float area;
-			int asize;
+			area = (float)(surf->extents[0] * surf->extents[1]);
+			asize = (int)(16.0f + sqrtf(area) / 4.0f);
 
-			asize = 20;
-
-			if (surf->extents[0] > 0 && surf->extents[1] > 0)
-			{
-				area = (float)(surf->extents[0] * surf->extents[1]);
-				asize = (int)(16.0f + sqrtf(area) / 4.0f);
-
-				if (asize < 12)
-					asize = 12;
-				if (asize > 40)
-					asize = 40;
-			}
-
-			ED_AddOne(center, normal, rgb, asize, 0, 200,
-					cleaf ? cleaf->cluster : 0);
+			if (asize < 12)
+				asize = 12;
+			if (asize > 40)
+				asize = 40;
 		}
+
+		ED_AddOne(center, normal, rgb, asize, 0, 200,
+				cleaf ? cleaf->cluster : 0);
 		added++;
 	}
 
 	/* Immediate feedback for new maps: merge what the bulk add duplicated. */
-	{
-		int kept, removed;
+	ED_DedupeCore(16.0f, 0.8f, &kept, &removed);
 
-		ED_DedupeCore(16.0f, 0.8f, &kept, &removed);
-
-		Com_Printf("[FLARE-ED] flare_add_all: %d added, %d skipped "
-				"(list full), auto-dedupe removed %d.\n",
-				added, skipped, removed);
-	}
+	Com_Printf("[FLARE-ED] flare_add_all: %d added, %d skipped "
+			"(list full), auto-dedupe removed %d.\n",
+			added, skipped, removed);
 }
 
 void

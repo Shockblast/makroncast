@@ -225,6 +225,7 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	pvr_water_surface_t ws;
 	float w, h;
 	int wd, hd;
+	unsigned v;
 
 	if (!s->polys)
 		return;
@@ -254,15 +255,13 @@ static void PVR_SubmitWaterSurface(msurface_t *s, float alpha)
 	 * defaults. r_intensity is deliberately excluded (PVR texels
 	 * carry no baked boost; dividing darkens water as intensity
 	 * rises) and r_overbrightbits is ignored, like GL. */
-	{
-		unsigned v = (unsigned)(PVR_CHANNEL_MAXF * R_WaterBrightness());
-		if (v < 1)
-			v = 1;
-		if (v > PVR_CHANNEL_MAX)
-			v = PVR_CHANNEL_MAX;
-		argb = (a8 << PVR_ALPHA_SHIFT) | (v << PVR_RED_SHIFT) |
-			(v << PVR_GREEN_SHIFT) | v;
-	}
+	v = (unsigned)(PVR_CHANNEL_MAXF * R_WaterBrightness());
+	if (v < 1)
+		v = 1;
+	if (v > PVR_CHANNEL_MAX)
+		v = PVR_CHANNEL_MAX;
+	argb = (a8 << PVR_ALPHA_SHIFT) | (v << PVR_RED_SHIFT) |
+		(v << PVR_GREEN_SHIFT) | v;
 
 	/* Per-surface constants: hoisted out of the poly loop (2 FDIVs and the
 	 * flow scroll were previously recomputed per subdivided poly). */

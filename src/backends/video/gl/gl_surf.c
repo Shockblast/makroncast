@@ -844,7 +844,7 @@ R_RegenAllLightmaps()
 
 	static qboolean altered[MAX_LIGHTMAPS][MAX_LIGHTMAP_COPIES];
 
-	int i, lmtex;
+	int i, lmtex, df;
 	qboolean pixelstore_set = false;
 
 	if (gl_config.tilerendering)
@@ -927,19 +927,17 @@ dynamic_surf:
 			base = gl_lms.lightmap_buffer[i];
 			base += (current.top * BLOCK_WIDTH + current.left) * gl_lightmap_bytes;
 
+			df = surf->dlightframe;
+			if (r_dynamic->value == 2)
 			{
-				int df = surf->dlightframe;
-				if (r_dynamic->value == 2)
-				{
-					/* Style-only bake: the Q3 pass owns dlights. */
-					surf->dlightframe = 0;
-				}
-
-				R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
-						gl_lightmap_bytes);
-
-				surf->dlightframe = df;
+				/* Style-only bake: the Q3 pass owns dlights. */
+				surf->dlightframe = 0;
 			}
+
+			R_BuildLightMap(surf, base, BLOCK_WIDTH * gl_lightmap_bytes,
+					gl_lightmap_bytes);
+
+			surf->dlightframe = df;
 
 			surf->dirty_lightmap = (surf->dlightframe == r_framecount);
 			if (!surf->dirty_lightmap || gl_config.tilerendering)

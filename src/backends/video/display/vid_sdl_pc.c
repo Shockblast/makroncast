@@ -121,6 +121,7 @@ void Display_SetVSync(qboolean enabled)
 float Display_GetRefreshRate(void)
 {
 	extern cvar_t *vid_displayrefreshrate;
+	SDL_DisplayMode mode;
 
 	if (vid_displayrefreshrate &&
 		(vid_displayrefreshrate->value > -1 || vid_displayrefreshrate->modified))
@@ -131,21 +132,15 @@ float Display_GetRefreshRate(void)
 
 	if (window)
 	{
-		SDL_DisplayMode mode;
-
 		if (SDL_GetWindowDisplayMode(window, &mode) == 0 && mode.refresh_rate > 0)
 		{
 			return (float)mode.refresh_rate;
 		}
 	}
 
+	if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0)
 	{
-		SDL_DisplayMode mode;
-
-		if (SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0)
-		{
-			return (float)mode.refresh_rate;
-		}
+		return (float)mode.refresh_rate;
 	}
 
 	return 60.0f;

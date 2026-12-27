@@ -653,6 +653,7 @@ void Mod_Modellist_f(void)
 	int brush_count = 0, alias_count = 0, sprite_count = 0;
 #ifdef WITH_MCMD2
 	int mcmd_total = 0, mcmd_count = 0;
+	dmdl_t *hdr;
 #endif
 	int mask_total = 0, mask_count = 0;
 	char maskbuf[32];
@@ -705,10 +706,7 @@ void Mod_Modellist_f(void)
 			continue;
 		}
 		case mod_alias:
-		{
 #ifdef WITH_MCMD2
-			dmdl_t *hdr;
-
 			/* Resident MCMD vs classic MD2. */
 			hdr = (dmdl_t *)mod->extradata;
 			if (hdr && hdr->ident == MCMD_MAGIC)
@@ -725,7 +723,6 @@ void Mod_Modellist_f(void)
 				alias_count++;
 			}
 			break;
-		}
 		case mod_sprite: tag = "S"; sprite_total += size; sprite_count++; break;
 		default:         tag = "?"; break;
 		}

@@ -362,7 +362,7 @@ SCR_DrawCenterString(void)
 	int x, y;
 	int remaining;
 	int maxchars, visual_lines;
-	float scale;
+	float scale, pad;
 	const int char_unscaled_width = 8;
 	const int char_unscaled_height = 8;
 
@@ -424,18 +424,16 @@ SCR_DrawCenterString(void)
 		y = 48 / scale;
 	}
 
+	pad = scr_padding_y ? scr_padding_y->value : 0.0f;
+
+	if (pad < 0.0f)
 	{
-		float pad = scr_padding_y ? scr_padding_y->value : 0.0f;
+		pad = 0.0f;
+	}
 
-		if (pad < 0.0f)
-		{
-			pad = 0.0f;
-		}
-
-		if (y < pad)
-		{
-			y = pad;
-		}
+	if (y < pad)
+	{
+		y = pad;
 	}
 
 	do

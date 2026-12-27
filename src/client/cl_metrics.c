@@ -422,6 +422,8 @@ SCR_DrawMemOverlay(void)
 	int y;
 	int any;
 	int drawn;
+	double total;
+	char line[128];
 
 	if (!cl_metrics_mem || cl_metrics_mem->value <= 0)
 	{
@@ -462,18 +464,14 @@ SCR_DrawMemOverlay(void)
 			y, step, scale, &drawn, &any);
 		y += drawn;
 		drawn = 0;
+		if (GaugeValue("RAM_Pool_Total", &total))
 		{
-			double total;
-			if (GaugeValue("RAM_Pool_Total", &total))
+			snprintf(line, sizeof(line), "RAM Total          %6.0f KB",
+				total / 1024.0);
+			if (DrawRow(y, step, scale, line))
 			{
-				char line[128];
-				snprintf(line, sizeof(line), "RAM Total          %6.0f KB",
-					total / 1024.0);
-				if (DrawRow(y, step, scale, line))
-				{
-					y += step;
-					any = 1;
-				}
+				y += step;
+				any = 1;
 			}
 		}
 	}

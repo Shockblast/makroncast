@@ -621,6 +621,11 @@ fsdc_scan_dir(mk_fat_fs_t *fs, uint32_t cluster, fsdc_entry_t *out,
 	uint8_t lfn_next = 0;
 	uint8_t lfn_active = 0;
 	uint8_t lfn_bad = 0;
+	uint32_t h;
+	uint8_t llen, c0, c1;
+	static const uint8_t loff[13] = {
+		1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30
+	};
 
 	if (cluster_size == 0 || (cluster_size % 32) != 0)
 		return 0;
@@ -698,41 +703,36 @@ fsdc_scan_dir(mk_fat_fs_t *fs, uint32_t cluster, fsdc_entry_t *out,
 				}
 
 				pos = (int)(ord - 1) * 13;
+				for (k = 0; k < 13; k++)
 				{
-					static const uint8_t loff[13] = {
-						1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30
-					};
-					for (k = 0; k < 13; k++)
-					{
-						uint16_t v = (uint16_t)fsdc_rd16(raw + loff[k]);
-						int p = pos + k;
+					uint16_t v = (uint16_t)fsdc_rd16(raw + loff[k]);
+					int p = pos + k;
 
-						if (p >= 260)
+					if (p >= 260)
+					{
+						lfn_bad = 1;
+						break;
+					}
+					if (!term)
+					{
+						if (v == 0x0000 || v == 0xFFFF)
+						{
+							term = true;
+							lfn_buf[p] = '\0';
+						}
+						else if (v >= 0x80)
 						{
 							lfn_bad = 1;
-							break;
-						}
-						if (!term)
-						{
-							if (v == 0x0000 || v == 0xFFFF)
-							{
-								term = true;
-								lfn_buf[p] = '\0';
-							}
-							else if (v >= 0x80)
-							{
-								lfn_bad = 1;
-								lfn_buf[p] = '\0';
-							}
-							else
-							{
-								lfn_buf[p] = fsdc_lower((int)v);
-							}
+							lfn_buf[p] = '\0';
 						}
 						else
 						{
-							lfn_buf[p] = '\0';
+							lfn_buf[p] = fsdc_lower((int)v);
 						}
+					}
+					else
+					{
+						lfn_buf[p] = '\0';
 					}
 				}
 				lfn_buf[260] = '\0';
@@ -799,28 +799,23 @@ fsdc_scan_dir(mk_fat_fs_t *fs, uint32_t cluster, fsdc_entry_t *out,
 				continue;
 			}
 
+			if (!fsdc_name_key(name, nlen, &h, &llen, &c0, &c1))
+				return 0;
+			if (count >= (out ? max_out : FSDC_MAX_ENTRIES))
+				return 0;
+			if (out)
 			{
-				uint32_t h;
-				uint8_t llen, c0, c1;
-
-				if (!fsdc_name_key(name, nlen, &h, &llen, &c0, &c1))
-					return 0;
-				if (count >= (out ? max_out : FSDC_MAX_ENTRIES))
-					return 0;
-				if (out)
-				{
-					fsdc_entry_t *e = &out[count];
-					e->hash = h;
-					e->cluster = fsdc_rd16(raw + 26) |
-						(fsdc_rd16(raw + 20) << 16);
-					e->size = fsdc_rd32(raw + 28);
-					e->attr = attr;
-					e->len = llen;
-					e->c0 = c0;
-					e->c1 = c1;
-				}
-				count++;
+				fsdc_entry_t *e = &out[count];
+				e->hash = h;
+				e->cluster = fsdc_rd16(raw + 26) |
+					(fsdc_rd16(raw + 20) << 16);
+				e->size = fsdc_rd32(raw + 28);
+				e->attr = attr;
+				e->len = llen;
+				e->c0 = c0;
+				e->c1 = c1;
 			}
+			count++;
 		}
 
 		if (eod)
@@ -844,6 +839,7 @@ static void
 fsdc_compact(void)
 {
 	uint16_t write = 0;
+	uint16_t old, cnt;
 	uint32_t last_off = 0;
 	qboolean have_last = false;
 
@@ -863,21 +859,19 @@ fsdc_compact(void)
 		if (best < 0)
 			break;
 
-		{
-			uint16_t old = fsdc_slots[best].offset;
-			uint16_t cnt = fsdc_slots[best].count;
+		old = fsdc_slots[best].offset;
+		cnt = fsdc_slots[best].count;
 
-			if (old != write)
-			{
-				memmove(fsdc_pool + (size_t)write * FSDC_ENTRY_SIZE,
-					fsdc_pool + (size_t)old * FSDC_ENTRY_SIZE,
-					(size_t)cnt * FSDC_ENTRY_SIZE);
-			}
-			fsdc_slots[best].offset = write;
-			write = (uint16_t)(write + cnt);
-			last_off = old;
-			have_last = true;
+		if (old != write)
+		{
+			memmove(fsdc_pool + (size_t)write * FSDC_ENTRY_SIZE,
+				fsdc_pool + (size_t)old * FSDC_ENTRY_SIZE,
+				(size_t)cnt * FSDC_ENTRY_SIZE);
 		}
+		fsdc_slots[best].offset = write;
+		write = (uint16_t)(write + cnt);
+		last_off = old;
+		have_last = true;
 	}
 
 	fsdc_used = write;
@@ -954,6 +948,7 @@ __wrap_fat_find_dentry(void *fsv, const char *fn, mk_fat_dentry_t *rv,
 	uint32_t dh1, dh2, lh;
 	uint8_t llen, lc0, lc1;
 	fsdc_slot_t *slot;
+	fsdc_entry_t *ents;
 
 	if (fsdc_bypass || fsdc_disabled || !fs || !fn || !rv ||
 		fs->sb.fs_type != FSDC_MIN_FAT32)
@@ -1073,29 +1068,27 @@ __wrap_fat_find_dentry(void *fsv, const char *fn, mk_fat_dentry_t *rv,
 		slot = &fsdc_slots[si];
 	}
 
+	ents = (fsdc_entry_t *)(fsdc_pool +
+		(size_t)slot->offset * FSDC_ENTRY_SIZE);
+
+	for (i = 0; i < slot->count; i++)
 	{
-		fsdc_entry_t *ents = (fsdc_entry_t *)(fsdc_pool +
-			(size_t)slot->offset * FSDC_ENTRY_SIZE);
+		fsdc_entry_t *e = &ents[i];
 
-		for (i = 0; i < slot->count; i++)
+		if (e->hash == lh && e->len == llen &&
+			e->c0 == lc0 && e->c1 == lc1)
 		{
-			fsdc_entry_t *e = &ents[i];
-
-			if (e->hash == lh && e->len == llen &&
-				e->c0 == lc0 && e->c1 == lc1)
-			{
-				Mem_Zero(rv, sizeof(*rv));
-				rv->attr = e->attr;
-				rv->cluster_low = (uint16_t)(e->cluster & 0xFFFFu);
-				rv->cluster_high = (uint16_t)(e->cluster >> 16);
-				rv->size = e->size;
-				if (rcl) *rcl = 0;
-				if (roff) *roff = 0;
-				if (rlcl) *rlcl = 0;
-				if (rloff) *rloff = 0;
-				slot->lru = ++fsdc_tick;
-				return 0;
-			}
+			Mem_Zero(rv, sizeof(*rv));
+			rv->attr = e->attr;
+			rv->cluster_low = (uint16_t)(e->cluster & 0xFFFFu);
+			rv->cluster_high = (uint16_t)(e->cluster >> 16);
+			rv->size = e->size;
+			if (rcl) *rcl = 0;
+			if (roff) *roff = 0;
+			if (rlcl) *rlcl = 0;
+			if (rloff) *rloff = 0;
+			slot->lru = ++fsdc_tick;
+			return 0;
 		}
 	}
 

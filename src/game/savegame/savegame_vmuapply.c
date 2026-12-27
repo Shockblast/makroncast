@@ -562,36 +562,42 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	char *err, size_t errlen)
 {
 	mkvl_save_t s;
+	gclient_t *shell_cl;
+	client_persistant_t *shell_pers;
+	edict_t *shell_pent;
+	edict_t *k2ent;
+	edict_t *player_pent;
 	int16_t *byspawn = vmu_apply_byspawn;
 	uint8_t *kept = vmu_apply_kept;
 	int i, e, lumpcount, culled = 0, maskfreed = 0;
+	int prc, pfov, to_end, sflags, is_wall;
+	uint8_t k5_iid;
+	float k5_ox, k5_oy, k5_oz;
 
 	if (!buf || !VMU_SpawnReady())
 	{
 		goto applyfail;
 	}
 
+	prc = mkvl_parse(buf, len, &s);
+
+	if (prc != 0)
 	{
-		int prc = mkvl_parse(buf, len, &s);
-
-		if (prc != 0)
+		if (err && errlen && !err[0])
 		{
-			if (err && errlen && !err[0])
+			if (prc == -3)
 			{
-				if (prc == -3)
-				{
-					Q_strlcpy(err, "version mismatch (old save)",
-						errlen);
-				}
-				else
-				{
-					Q_strlcpy(err, "payload truncated",
-						errlen);
-				}
+				Q_strlcpy(err, "version mismatch (old save)",
+					errlen);
 			}
-
-			goto applyfail;
+			else
+			{
+				Q_strlcpy(err, "payload truncated",
+					errlen);
+			}
 		}
+
+		goto applyfail;
 	}
 
 	/* hard gates: skill and itemlist define the lump */
@@ -735,79 +741,75 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	/* --- body shell (always: on backtrack the respawn
 	   left g_edicts[1] without inuse and ClientConnect needs the
 	   body to "take" it. On world-only it uses the live pers. --- */
+	shell_cl = &game.clients[0];
+	shell_pers = &shell_cl->pers;
+
+	if (shell_pers->health <= 0)
 	{
-		gclient_t *cl = &game.clients[0];
-		client_persistant_t *pers = &cl->pers;
-		edict_t *pent;
-		int pfov;
-
-		if (pers->health <= 0)
-		{
-			InitClientPersistant(cl);
-			pers = &cl->pers;
-		}
-
-		/* body shell (mirror of PutClientInServer, SP) */
-		pent = &g_edicts[1];
-		pent->client = cl;
-		pent->inuse = true;
-		pent->classname = "player";
-		pent->takedamage = DAMAGE_AIM;
-		pent->movetype = MOVETYPE_WALK;
-		pent->viewheight = 22;
-		pent->mass = 200;
-		pent->solid = SOLID_BBOX;
-		pent->deadflag = DEAD_NO;
-		pent->air_finished = level.time + 12;
-		pent->clipmask = MASK_PLAYERSOLID;
-		pent->model = "players/male/tris.md2";
-		pent->pain = player_pain;
-		pent->die = player_die;
-		pent->waterlevel = 0;
-		pent->watertype = 0;
-		pent->svflags = 0;
-		pent->flags &= ~FL_NO_KNOCKBACK;
-		pent->groundentity = NULL;
-		VectorSet(pent->mins, -16, -16, -24);
-		VectorSet(pent->maxs, 16, 16, 32);
-		VectorClear(pent->velocity);
-		pent->s.modelindex = 255;
-		pent->s.modelindex2 = 255;
-		pent->s.skinnum = 0;
-		pent->s.frame = 0;
-
-		Mem_Zero(&cl->ps, sizeof(cl->ps));
-		pfov = 90;
-
-		if (cl->pers.userinfo[0])
-		{
-			pfov = (int)strtol(Info_ValueForKey(
-				cl->pers.userinfo, "fov"), (char **)NULL, 10);
-
-			if ((pfov < 1) || (pfov > 160))
-			{
-				pfov = 90;
-			}
-		}
-
-		cl->ps.fov = pfov;
-		cl->ammo_index = 0;
-
-		if (pers->weapon)
-		{
-			cl->ps.gunindex = SV_ModelIndex(pers->weapon->view_model);
-			cl->ammo_index = GetWeaponAmmoIndex(pers->weapon);
-		}
-
-		cl->ps.stats[STAT_HEALTH] = pers->health;
-
-		/* edict vitality from pers (what PutClientInServer
-		   does via FetchClientEntData: without it the shell is
-		   born with 0 hp and the death code runs on the player) */
-		pent->health = pers->health;
-		pent->max_health = pers->max_health;
-		pent->flags |= pers->savedFlags;
+		InitClientPersistant(shell_cl);
+		shell_pers = &shell_cl->pers;
 	}
+
+	/* body shell (mirror of PutClientInServer, SP) */
+	shell_pent = &g_edicts[1];
+	shell_pent->client = shell_cl;
+	shell_pent->inuse = true;
+	shell_pent->classname = "player";
+	shell_pent->takedamage = DAMAGE_AIM;
+	shell_pent->movetype = MOVETYPE_WALK;
+	shell_pent->viewheight = 22;
+	shell_pent->mass = 200;
+	shell_pent->solid = SOLID_BBOX;
+	shell_pent->deadflag = DEAD_NO;
+	shell_pent->air_finished = level.time + 12;
+	shell_pent->clipmask = MASK_PLAYERSOLID;
+	shell_pent->model = "players/male/tris.md2";
+	shell_pent->pain = player_pain;
+	shell_pent->die = player_die;
+	shell_pent->waterlevel = 0;
+	shell_pent->watertype = 0;
+	shell_pent->svflags = 0;
+	shell_pent->flags &= ~FL_NO_KNOCKBACK;
+	shell_pent->groundentity = NULL;
+	VectorSet(shell_pent->mins, -16, -16, -24);
+	VectorSet(shell_pent->maxs, 16, 16, 32);
+	VectorClear(shell_pent->velocity);
+	shell_pent->s.modelindex = 255;
+	shell_pent->s.modelindex2 = 255;
+	shell_pent->s.skinnum = 0;
+	shell_pent->s.frame = 0;
+
+	Mem_Zero(&shell_cl->ps, sizeof(shell_cl->ps));
+	pfov = 90;
+
+	if (shell_cl->pers.userinfo[0])
+	{
+		pfov = (int)strtol(Info_ValueForKey(
+			shell_cl->pers.userinfo, "fov"), (char **)NULL, 10);
+
+		if ((pfov < 1) || (pfov > 160))
+		{
+			pfov = 90;
+		}
+	}
+
+	shell_cl->ps.fov = pfov;
+	shell_cl->ammo_index = 0;
+
+	if (shell_pers->weapon)
+	{
+		shell_cl->ps.gunindex = SV_ModelIndex(shell_pers->weapon->view_model);
+		shell_cl->ammo_index = GetWeaponAmmoIndex(shell_pers->weapon);
+	}
+
+	shell_cl->ps.stats[STAT_HEALTH] = shell_pers->health;
+
+	/* edict vitality from pers (what PutClientInServer
+	   does via FetchClientEntData: without it the shell is
+	   born with 0 hp and the death code runs on the player) */
+	shell_pent->health = shell_pers->health;
+	shell_pent->max_health = shell_pers->max_health;
+	shell_pent->flags |= shell_pers->savedFlags;
 
 	/* --- monsters: pose + cull --- */
 	for (i = 0; i < s.moncount; i++)
@@ -1080,8 +1082,7 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 		   Relaunch lives in snap_door. Backtrack entries leave
 		   lifts at rest (fresh spawn pose): the entry is
 		   authored expecting them there. */
-		{
-			int to_end = 1;
+			to_end = 1;
 
 			if (world_only && VMU_IsLift(ent))
 			{
@@ -1191,7 +1192,6 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 			snap_door(ent, to_end);
 			break;
-		}
 
 		case VMUCLS_ITEM:
 		case VMUCLS_TRIG1:
@@ -1203,7 +1203,6 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			break;
 
 		case VMUCLS_BUTTON:
-		{
 			/* pressed at save: complete the press, then resume
 			   the return (wait -1 holds: stays down, spent, so
 			   a one-shot secret behind it can't be re-earned) */
@@ -1233,17 +1232,15 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			}
 
 			break;
-		}
 
 		case VMUCLS_WALL:
-		{
 			/* trigger-spawned walls marked solid need a
 			   respawn (a fresh copy would be non-solid);
 			   START_ON func_walls marked OFF restore OFF
 			   (fresh spawns solid); plain destroyed ones
 			   stay freed */
-			int sflags = VMU_SpawnFlags(i);
-			int is_wall = (strcmp(ent->classname,
+			sflags = VMU_SpawnFlags(i);
+			is_wall = (strcmp(ent->classname,
 				"func_wall") == 0);
 
 			if ((sflags & 1) && (!is_wall || !(sflags & 4)))
@@ -1291,7 +1288,6 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 				maskfreed++;
 			}
 			break;
-		}
 
 		case VMUCLS_LASER:
 			/* differs from spawn: toggle once (bit 0 only;
@@ -1451,23 +1447,21 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
+		k2ent = &g_edicts[byspawn[idx]];
+
+		if (!k2ent->inuse || !k2ent->classname)
 		{
-			edict_t *ent = &g_edicts[byspawn[idx]];
-
-			if (!ent->inuse || !ent->classname)
-			{
-				continue;
-			}
-
-			/* any destructible wall class (func_wall,
-			   func_explosive, explobox, turret_breach) */
-			if (VMU_Classify(ent->classname) != VMUCLS_WALL)
-			{
-				continue;
-			}
-
-			ent->health = (int)hp;
+			continue;
 		}
+
+		/* any destructible wall class (func_wall,
+		   func_explosive, explobox, turret_breach) */
+		if (VMU_Classify(k2ent->classname) != VMUCLS_WALL)
+		{
+			continue;
+		}
+
+		k2ent->health = (int)hp;
 	}
 
 	/* --- k5: player drops --- */
@@ -1485,46 +1479,44 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
+		k5_iid = mkvl_get_u8(base, &q,
+			MKVL_K5REC_SIZE, &isok);
+		k5_ox = mkvl_get_f32(base, &q,
+			MKVL_K5REC_SIZE, &isok);
+		k5_oy = mkvl_get_f32(base, &q,
+			MKVL_K5REC_SIZE, &isok);
+		k5_oz = mkvl_get_f32(base, &q,
+			MKVL_K5REC_SIZE, &isok);
+
+		if (!isok || (k5_iid == 0) || (k5_iid >= itemlist_len))
 		{
-			uint8_t iid = mkvl_get_u8(base, &q,
-				MKVL_K5REC_SIZE, &isok);
-			float ox = mkvl_get_f32(base, &q,
-				MKVL_K5REC_SIZE, &isok);
-			float oy = mkvl_get_f32(base, &q,
-				MKVL_K5REC_SIZE, &isok);
-			float oz = mkvl_get_f32(base, &q,
-				MKVL_K5REC_SIZE, &isok);
-
-			if (!isok || (iid == 0) || (iid >= itemlist_len))
-			{
-				continue;
-			}
-
-			it = GetItemByIndex(iid);
-
-			if (!it)
-			{
-				continue;
-			}
-
-			dropped = Drop_Item(&g_edicts[1], it);
-
-			if (!dropped)
-			{
-				continue;
-			}
-
-			dropped->s.origin[0] = ox;
-			dropped->s.origin[1] = oy;
-			dropped->s.origin[2] = oz;
-			VectorCopy(dropped->s.origin, dropped->s.old_origin);
-			VectorClear(dropped->velocity);
-			dropped->touch = Touch_Item;
-			dropped->think = NULL;
-			dropped->nextthink = 0.0f;
-			dropped->owner = NULL;
-			SV_LinkEdict(dropped);
+			continue;
 		}
+
+		it = GetItemByIndex(k5_iid);
+
+		if (!it)
+		{
+			continue;
+		}
+
+		dropped = Drop_Item(&g_edicts[1], it);
+
+		if (!dropped)
+		{
+			continue;
+		}
+
+		dropped->s.origin[0] = k5_ox;
+		dropped->s.origin[1] = k5_oy;
+		dropped->s.origin[2] = k5_oz;
+		VectorCopy(dropped->s.origin, dropped->s.old_origin);
+		VectorClear(dropped->velocity);
+		dropped->touch = Touch_Item;
+		dropped->think = NULL;
+		dropped->nextthink = 0.0f;
+		dropped->owner = NULL;
+		SV_LinkEdict(dropped);
 	}
 
 	/* level discoveries (both modes: world state, not player
@@ -2216,94 +2208,92 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 	}
 
 	/* --- player: exact or entry --- */
+	player_pent = &g_edicts[1];
+
+	if (world_only)
 	{
-		edict_t *pent = &g_edicts[1];
+		/* Backtrack re-entry: vanilla transition placement
+		   at the entry spot (game.spawnpoint from the
+		   map$spot). The shell short-circuits
+		   ClientBegin->PutClientInServer (body already
+		   inuse), so without this the player stays at the
+		   shell origin (map origin) instead of the entry. */
+		PutClientInServer(player_pent);
+		VMU_ResolvePlayerEmbedding(player_pent);
+		goto done;
+	}
 
-		if (world_only)
+	if (s.pflags & MKVL_PFLAG_EXACT)
+	{
+		player_pent->s.origin[0] = s.porigin[0];
+		player_pent->s.origin[1] = s.porigin[1];
+		player_pent->s.origin[2] = s.porigin[2];
+		VectorCopy(player_pent->s.origin, player_pent->s.old_origin);
+		player_pent->s.angles[PITCH] = 0.0f;
+		player_pent->s.angles[YAW] = s.yaw;
+		player_pent->s.angles[ROLL] = 0.0f;
+		VectorCopy(player_pent->s.angles, player_pent->client->ps.viewangles);
+		VectorCopy(player_pent->s.angles, player_pent->client->v_angle);
+		player_pent->client->v_angle[PITCH] = s.pitch;
+		player_pent->client->ps.viewangles[PITCH] = s.pitch;
+		player_pent->client->ps.pmove.origin[0] = (short)(s.porigin[0] * 8.0f);
+		player_pent->client->ps.pmove.origin[1] = (short)(s.porigin[1] * 8.0f);
+		player_pent->client->ps.pmove.origin[2] = (short)(s.porigin[2] * 8.0f);
+
+		for (i = 0; i < 3; i++)
 		{
-			/* Backtrack re-entry: vanilla transition placement
-			   at the entry spot (game.spawnpoint from the
-			   map$spot). The shell short-circuits
-			   ClientBegin->PutClientInServer (body already
-			   inuse), so without this the player stays at the
-			   shell origin (map origin) instead of the entry. */
-			PutClientInServer(pent);
-			VMU_ResolvePlayerEmbedding(pent);
-			goto done;
+			player_pent->client->ps.pmove.delta_angles[i] =
+				ANGLE2SHORT(player_pent->client->ps.viewangles[i]);
 		}
+	}
+	else
+	{
+		vec3_t spawn_origin, spawn_angles;
 
-		if (s.pflags & MKVL_PFLAG_EXACT)
+		SelectSpawnPoint(player_pent, spawn_origin, spawn_angles);
+		VectorCopy(spawn_origin, player_pent->s.origin);
+		player_pent->s.origin[2] += 1.0f;
+		VectorCopy(player_pent->s.origin, player_pent->s.old_origin);
+		player_pent->s.angles[PITCH] = 0.0f;
+		player_pent->s.angles[YAW] = spawn_angles[YAW];
+		player_pent->s.angles[ROLL] = 0.0f;
+		VectorCopy(player_pent->s.angles, player_pent->client->ps.viewangles);
+		VectorCopy(player_pent->s.angles, player_pent->client->v_angle);
+		player_pent->client->ps.pmove.origin[0] =
+			(short)(player_pent->s.origin[0] * 8.0f);
+		player_pent->client->ps.pmove.origin[1] =
+			(short)(player_pent->s.origin[1] * 8.0f);
+		player_pent->client->ps.pmove.origin[2] =
+			(short)(player_pent->s.origin[2] * 8.0f);
+
+		for (i = 0; i < 3; i++)
 		{
-			pent->s.origin[0] = s.porigin[0];
-			pent->s.origin[1] = s.porigin[1];
-			pent->s.origin[2] = s.porigin[2];
-			VectorCopy(pent->s.origin, pent->s.old_origin);
-			pent->s.angles[PITCH] = 0.0f;
-			pent->s.angles[YAW] = s.yaw;
-			pent->s.angles[ROLL] = 0.0f;
-			VectorCopy(pent->s.angles, pent->client->ps.viewangles);
-			VectorCopy(pent->s.angles, pent->client->v_angle);
-			pent->client->v_angle[PITCH] = s.pitch;
-			pent->client->ps.viewangles[PITCH] = s.pitch;
-			pent->client->ps.pmove.origin[0] = (short)(s.porigin[0] * 8.0f);
-			pent->client->ps.pmove.origin[1] = (short)(s.porigin[1] * 8.0f);
-			pent->client->ps.pmove.origin[2] = (short)(s.porigin[2] * 8.0f);
-
-			for (i = 0; i < 3; i++)
-			{
-				pent->client->ps.pmove.delta_angles[i] =
-					ANGLE2SHORT(pent->client->ps.viewangles[i]);
-			}
+			player_pent->client->ps.pmove.delta_angles[i] =
+				ANGLE2SHORT(player_pent->client->ps.viewangles[i]);
 		}
-		else
-		{
-			vec3_t spawn_origin, spawn_angles;
+	}
 
-			SelectSpawnPoint(pent, spawn_origin, spawn_angles);
-			VectorCopy(spawn_origin, pent->s.origin);
-			pent->s.origin[2] += 1.0f;
-			VectorCopy(pent->s.origin, pent->s.old_origin);
-			pent->s.angles[PITCH] = 0.0f;
-			pent->s.angles[YAW] = spawn_angles[YAW];
-			pent->s.angles[ROLL] = 0.0f;
-			VectorCopy(pent->s.angles, pent->client->ps.viewangles);
-			VectorCopy(pent->s.angles, pent->client->v_angle);
-			pent->client->ps.pmove.origin[0] =
-				(short)(pent->s.origin[0] * 8.0f);
-			pent->client->ps.pmove.origin[1] =
-				(short)(pent->s.origin[1] * 8.0f);
-			pent->client->ps.pmove.origin[2] =
-				(short)(pent->s.origin[2] * 8.0f);
+	if (s.pflags & MKVL_PFLAG_NOCLIP)
+	{
+		/* testing: keep flying through walls; KillBox
+		   would telefrag the player out of geometry */
+		player_pent->movetype = MOVETYPE_NOCLIP;
+	}
+	else if (!KillBox(player_pent))
+	{
+		Com_DPrintf("%s: spawn spot blocked\n", __func__);
+	}
 
-			for (i = 0; i < 3; i++)
-			{
-				pent->client->ps.pmove.delta_angles[i] =
-					ANGLE2SHORT(pent->client->ps.viewangles[i]);
-			}
-		}
+	SV_LinkEdict(player_pent);
 
-		if (s.pflags & MKVL_PFLAG_NOCLIP)
-		{
-			/* testing: keep flying through walls; KillBox
-			   would telefrag the player out of geometry */
-			pent->movetype = MOVETYPE_NOCLIP;
-		}
-		else if (!KillBox(pent))
-		{
-			Com_DPrintf("%s: spawn spot blocked\n", __func__);
-		}
+	VMU_ResolvePlayerEmbedding(player_pent);
 
-		SV_LinkEdict(pent);
+	player_pent->client->newweapon = player_pent->client->pers.weapon;
+	ChangeWeapon(player_pent);
 
-		VMU_ResolvePlayerEmbedding(pent);
-
-		pent->client->newweapon = pent->client->pers.weapon;
-		ChangeWeapon(pent);
-
-		if (s.pflags & MKVL_PFLAG_DUCKED)
-		{
-			pent->client->ps.pmove.pm_flags |= PMF_DUCKED;
-		}
+	if (s.pflags & MKVL_PFLAG_DUCKED)
+	{
+		player_pent->client->ps.pmove.pm_flags |= PMF_DUCKED;
 	}
 
 done:
