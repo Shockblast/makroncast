@@ -246,6 +246,18 @@ size_t MEM_GameStackPeak(void)
 	return game_stack_peak;
 }
 
+/* Re-baseline the stack/sbrk session peaks for the next measurement window.
+ * The stack fill-pattern high-water cannot be lowered without rewriting
+ * live frames, so the stack peak restarts at the current watermark; the
+ * KOS sbrk peak restarts at the current program break. */
+void MEM_ResetPeaks(void)
+{
+	game_stack_peak = MEM_GameStackHighWater();
+#ifdef PLATFORM_DC
+	kos_sbrk_peak = (uint32_t)sbrk(0);
+#endif
+}
+
 /* Stack-overflow early warning (DC): 1 when the watermark comes within
    1 KiB of the stack bottom. A real overflow past the base saturates
    the scan at full capacity, so it also trips this on the next check. */

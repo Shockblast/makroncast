@@ -281,5 +281,6 @@ size_t MEM_KOSHeadroomLeft(void);     /* _arch_mem_top - sbrk peak */
 size_t MEM_KOSSbrkUsed(void);         /* sbrk peak relative to RAM base */
 size_t MEM_KOSStatic(void);           /* binary + KOS below sbrk(0) */
 size_t MEM_InternalUsed(void);        /* ramcast internal universe used */
+void   MEM_ResetPeaks(void);          /* reset stack/sbrk session peaks */
 
 #endif /* BRIDGE_RAM_H */

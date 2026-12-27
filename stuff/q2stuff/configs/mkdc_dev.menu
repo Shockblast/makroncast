@@ -196,6 +196,7 @@ color = disabled #7f7f7f
 #endif
 #ifdef ENABLE_METRICS
     action "mem peaks"             "mem_peaks"
+    action "mem reset peaks"       "mem_reset"
     action "mem stack"             "mem_stack"
     action "mem buffers (static)"  "mem_buffers static"
     action "mem regions (static)"  "mem_regions static"

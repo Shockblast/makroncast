@@ -88,11 +88,13 @@ static size_t MemTagUsed(int i) {
 
 static void Cmd_MemSnapshot_f(void);
 static void Cmd_MemPeaks_f(void);
+static void Cmd_MemReset_f(void);
 static void Cmd_MemStack_f(void);
 
 void MEM_CvarsInit(void) {
 	Cmd_AddCommand("mem_snapshot", Cmd_MemSnapshot_f);
 	Cmd_AddCommand("mem_peaks", Cmd_MemPeaks_f);
+	Cmd_AddCommand("mem_reset", Cmd_MemReset_f);
 	Cmd_AddCommand("mem_stack", Cmd_MemStack_f);
 }
 
@@ -221,6 +223,18 @@ extern void MEM_PrintPeaks(void);
 
 static void Cmd_MemPeaks_f(void) {
 	MEM_PrintPeaks();
+}
+
+/* Re-baseline session RAM peaks to current usage. Useful before an A/B
+ * map transition: mem_reset, run the map/event, mem_peaks reports only
+ * what that window added. metrics_reset is separate (timers/gauge peaks). */
+static void Cmd_MemReset_f(void) {
+	peak_zone   = Mem_GetManagedUsed();
+	peak_hunk   = Mem_GetIslandUsed(TAG_MAP);
+	peak_global = Mem_GetIslandUsed(TAG_GLOBALS);
+	MEM_ResetPeaks();
+	Com_Printf("[RAM] Peaks reset: Zone %zu KB, Hunk %zu KB, Global %zu KB\n",
+		peak_zone / 1024, peak_hunk / 1024, peak_global / 1024);
 }
 
 void MEM_PrintPeaks(void) {
