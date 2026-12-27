@@ -32,7 +32,8 @@ typedef struct
 {
 	const uint8_t *file;
 	long size;
-	uint32_t version;	/* 1 or 2 */
+	uint32_t version;	/* 1, 2 or 3 */
+	uint32_t flags;		/* v3 flags (bit0: Q group grid) */
 
 	uint32_t num_xyz, num_st, num_tris, num_glcmds;
 	uint32_t num_frames, num_groups;
@@ -40,9 +41,11 @@ typedef struct
 	uint32_t ofs_skins, ofs_groups, ofs_framedir;
 	uint32_t ofs_st, ofs_tris, ofs_glcmds, ofs_end;
 
+	uint32_t qgrid;		/* derived: group grid (v2/v3 bit0) */
+
 	mcmd_group_t *groups;	/* num_groups */
 	uint32_t *framedir;	/* num_frames (absolute offsets) */
-	/* v2: unified grid per group (num_groups*3 floats each). */
+	/* Q grid: unified grid per group (num_groups*3 floats each). */
 	float *gscale, *gtrans;
 
 	/* Integration scratch (num_xyz * 4). */

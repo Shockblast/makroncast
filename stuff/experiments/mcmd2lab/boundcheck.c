@@ -98,7 +98,7 @@ main(int argc, char **argv)
                 float hi = tr[a] + 255.0f * sc[a];
                 int inside, tight;
 
-                if (m.version == 1)
+                if (!m.qgrid)
                 {
                     inside = (emn[a] >= lo && emx[a] <= hi);
                     tight = (memcmp(&emn[a], &lo, 4) == 0 &&

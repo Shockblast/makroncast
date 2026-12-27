@@ -155,14 +155,15 @@ Alias_MD2ValidateFile(const byte *buffer, int filelen)
 int
 Alias_MCMDContainerValid(const byte *buffer, long size)
 {
-	uint32_t magic, version;
+	uint32_t magic, version, flags;
 	uint32_t num_xyz, num_st, num_tris, num_glcmds;
 	uint32_t num_frames, num_groups, num_skins;
 	uint32_t ofs_skins, ofs_groups, ofs_framedir;
 	uint32_t ofs_st, ofs_tris, ofs_glcmds;
-	uint64_t limit;
-	uint64_t grpsz;
+	uint64_t limit, header_size;
+	uint64_t grpsz, bitbytes;
 	uint32_t i;
+	int qgrid;
 
 	if (!buffer || size < (long)MCMD_HEADER_SIZE)
 		return 0;
@@ -171,8 +172,27 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 	magic = mv_rd32(buffer + 0);
 	version = mv_rd32(buffer + 4);
 	if (magic != MCMD_MAGIC ||
-		(version != MCMD_VERSION_1 && version != MCMD_VERSION_2))
+		(version != MCMD_VERSION_1 && version != MCMD_VERSION_2 &&
+		 version != MCMD_VERSION_3))
 		return 0;
+
+	flags = 0;
+	header_size = MCMD_HEADER_SIZE;
+	qgrid = 0;
+	if (version == MCMD_VERSION_3)
+	{
+		if (size < (long)MCMD_V3_HEADER_SIZE)
+			return 0;
+		flags = mv_rd32(buffer + MCMD_V3_FLAGS_OFFSET);
+		if (flags & ~MCMD_V3_FLAG_QGRID)
+			return 0;
+		header_size = MCMD_V3_HEADER_SIZE;
+		qgrid = (flags & MCMD_V3_FLAG_QGRID) ? 1 : 0;
+	}
+	else if (version == MCMD_VERSION_2)
+	{
+		qgrid = 1;
+	}
 
 	num_xyz = mv_rd32(buffer + 8);
 	num_st = mv_rd32(buffer + 12);
@@ -198,26 +218,25 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 		num_glcmds > (1 << 20))
 		return 0;
 
-	grpsz = (version == MCMD_VERSION_2) ?
-		MCMD_GROUP_SIZE_V2 : MCMD_GROUP_SIZE_V1;
+	grpsz = qgrid ? MCMD_GROUP_SIZE_V2 : MCMD_GROUP_SIZE_V1;
 
 	if (!mv_span_fits((uint64_t)ofs_skins, (uint64_t)num_skins,
-			MCMD_MAXSKINNAME, limit, MCMD_HEADER_SIZE))
+			MCMD_MAXSKINNAME, limit, header_size))
 		return 0;
 	if (!mv_span_fits((uint64_t)ofs_groups, (uint64_t)num_groups,
-			grpsz, limit, MCMD_HEADER_SIZE))
+			grpsz, limit, header_size))
 		return 0;
 	if (!mv_span_fits((uint64_t)ofs_framedir, (uint64_t)num_frames,
-			4, limit, MCMD_HEADER_SIZE))
+			4, limit, header_size))
 		return 0;
 	if (!mv_span_fits((uint64_t)ofs_st, (uint64_t)num_st,
-			sizeof(dstvert_t), limit, MCMD_HEADER_SIZE))
+			sizeof(dstvert_t), limit, header_size))
 		return 0;
 	if (!mv_span_fits((uint64_t)ofs_tris, (uint64_t)num_tris,
-			sizeof(dtriangle_t), limit, MCMD_HEADER_SIZE))
+			sizeof(dtriangle_t), limit, header_size))
 		return 0;
 	if (!mv_span_fits((uint64_t)ofs_glcmds, (uint64_t)num_glcmds,
-			4, limit, MCMD_HEADER_SIZE))
+			4, limit, header_size))
 		return 0;
 
 	if (!Alias_GlcmdsValidBytes(buffer + ofs_glcmds, (int)num_glcmds,
@@ -241,7 +260,9 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 		uint32_t nbits;
 		uint32_t kind;
 
-		if ((uint64_t)roff < MCMD_HEADER_SIZE || (uint64_t)roff >= limit)
+		if ((uint64_t)roff < header_size || (uint64_t)roff >= limit)
+			return 0;
+		if (version == MCMD_VERSION_3 && (roff & 1u))
 			return 0;
 		if (i + 1 < num_frames)
 			next = mv_rd32(buffer + ofs_framedir + (size_t)(i + 1) * 4);
@@ -254,7 +275,10 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 		kind = buffer[roff];
 		if (kind > 1)
 			return 0;
-		base = (version == MCMD_VERSION_2) ? 1 : 25;
+		if (version == MCMD_VERSION_3)
+			base = qgrid ? 2 : 26;
+		else
+			base = qgrid ? 1 : 25;
 		if (avail < base)
 			return 0;
 
@@ -269,7 +293,15 @@ Alias_MCMDContainerValid(const byte *buffer, long size)
 			if (avail < base + 4)
 				return 0;
 			nbits = mv_rd32(buffer + roff + base);
-			if ((uint64_t)nbits > (avail - base - 4) * 8)
+			if (version == MCMD_VERSION_3)
+			{
+				bitbytes = ((uint64_t)nbits + 7) / 8;
+				bitbytes = (bitbytes + 1) & ~(uint64_t)1;
+				need = base + 4 + bitbytes;
+				if (avail < need)
+					return 0;
+			}
+			else if ((uint64_t)nbits > (avail - base - 4) * 8)
 				return 0;
 		}
 	}

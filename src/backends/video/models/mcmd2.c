@@ -34,12 +34,75 @@ mcmd_rdf32(const uint8_t *p)
 	return f;
 }
 
+/* Shared 12-bit VLC lookup table (8 KiB) in StaticPool/globals_island.
+   Filled once on the first v3 container; NULL keeps the branchy decoder
+   as a safe fallback. Entry layout: (delta << 4) | code_len; a signed
+   16-bit `mov.w` load provides sign extension on SH-4. */
+static int16_t *mcmd_vlc_tab;
+static int mcmd_vlc_inited;
+
+static void
+mcmd_vlc_init(void)
+{
+	mem_buffer_t buf;
+	int16_t *tab;
+	int i;
+
+	if (mcmd_vlc_inited)
+		return;
+	mcmd_vlc_inited = 1;
+
+	if (!globals_island)
+		return;
+	buf = Mem_BufferCreate(globals_island, "mcmd_vlc",
+		4096 * (int)sizeof(int16_t), TAG_MODEL);
+	if (!buf)
+		return;
+	tab = (int16_t *)Mem_BufferData(buf);
+	if (!tab)
+		return;
+
+	for (i = 0; i < 4096; i++)
+	{
+		int len, v;
+
+		if ((i & 0x800) == 0)
+		{
+			len = 1;
+			v = 0;
+		}
+		else if ((i & 0x400) == 0)
+		{
+			len = 6;
+			v = (i >> 6) & 15;
+			if (v & 8)
+				v -= 16;
+		}
+		else if ((i & 0x200) == 0)
+		{
+			len = 9;
+			v = (i >> 3) & 63;
+			if (v & 32)
+				v -= 64;
+		}
+		else
+		{
+			len = 12;
+			v = i & 511;
+			if (v & 256)
+				v -= 512;
+		}
+		tab[i] = (int16_t)((v * 16) | len);
+	}
+	mcmd_vlc_tab = tab;
+}
+
 int
 MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 {
-	uint32_t magic, version, grpsz, i;
+	uint32_t magic, version, flags, grpsz, i;
 	const uint8_t *g;
-	int k;
+	int k, qgrid;
 
 	memset(m, 0, sizeof(*m));
 
@@ -52,12 +115,32 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 	magic = mcmd_rd32(buffer);
 	version = mcmd_rd32(buffer + 4);
 	if (magic != MCMD_MAGIC ||
-		(version != MCMD_VERSION_1 && version != MCMD_VERSION_2))
+		(version != MCMD_VERSION_1 && version != MCMD_VERSION_2 &&
+		 version != MCMD_VERSION_3))
 	{
 		m->error = "bad magic/version";
 		return -1;
 	}
+	flags = 0;
+	if (version == MCMD_VERSION_3)
+	{
+		if (size < MCMD_V3_HEADER_SIZE)
+		{
+			m->error = "buffer too short for v3";
+			return -1;
+		}
+		flags = mcmd_rd32(buffer + MCMD_V3_FLAGS_OFFSET);
+		if (flags & ~MCMD_V3_FLAG_QGRID)
+		{
+			m->error = "bad v3 flags";
+			return -1;
+		}
+	}
 	m->version = version;
+	m->flags = flags;
+	m->qgrid = (version == MCMD_VERSION_2) ||
+		(version == MCMD_VERSION_3 && (flags & MCMD_V3_FLAG_QGRID));
+	qgrid = m->qgrid ? 1 : 0;
 	m->file = buffer;
 	m->size = size;
 
@@ -97,7 +180,7 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 		return -1;
 	}
 
-	if (version == MCMD_VERSION_2)
+	if (qgrid)
 	{
 		m->gscale = Hunk_Alloc(m->num_groups * 3 * sizeof(float));
 		m->gtrans = Hunk_Alloc(m->num_groups * 3 * sizeof(float));
@@ -108,8 +191,7 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 		}
 	}
 
-	grpsz = (version == MCMD_VERSION_2) ?
-		MCMD_GROUP_SIZE_V2 : MCMD_GROUP_SIZE_V1;
+	grpsz = qgrid ? MCMD_GROUP_SIZE_V2 : MCMD_GROUP_SIZE_V1;
 
 	for (i = 0; i < m->num_groups; i++)
 	{
@@ -124,7 +206,7 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 			m->error = "group out of range";
 			return -1;
 		}
-		if (version == MCMD_VERSION_2)
+		if (qgrid)
 		{
 			for (k = 0; k < 3; k++)
 			{
@@ -136,6 +218,9 @@ MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size)
 
 	for (i = 0; i < m->num_frames; i++)
 		m->framedir[i] = mcmd_rd32(buffer + m->ofs_framedir + i * 4);
+
+	if (version == MCMD_VERSION_3)
+		mcmd_vlc_init();
 
 	return 0;
 }
@@ -243,14 +328,16 @@ mcmd_dec_delta(mcmd_bitr_t *r)
 	return (v & 256) ? v - 512 : v;
 }
 
-/* Scale/translate of one record (v1: carried, v2: group grid). */
+/* Scale/translate of one record (v1/v3 non-Q: carried in record;
+   v2/v3-Q: group grid). */
 static void
 mcmd_frame_transform(mcmd_t *m, const uint8_t *rec, uint32_t qgroup,
 		float scale[3], float trans[3])
 {
+	const uint8_t *p;
 	int k;
 
-	if (m->version == MCMD_VERSION_2)
+	if (m->qgrid)
 	{
 		for (k = 0; k < 3; k++)
 		{
@@ -260,12 +347,13 @@ mcmd_frame_transform(mcmd_t *m, const uint8_t *rec, uint32_t qgroup,
 		return;
 	}
 
-	scale[0] = mcmd_rdf32(rec + 1);
-	scale[1] = mcmd_rdf32(rec + 5);
-	scale[2] = mcmd_rdf32(rec + 9);
-	trans[0] = mcmd_rdf32(rec + 13);
-	trans[1] = mcmd_rdf32(rec + 17);
-	trans[2] = mcmd_rdf32(rec + 21);
+	p = rec + ((m->version == MCMD_VERSION_3) ? 2 : 1);
+	scale[0] = mcmd_rdf32(p + 0);
+	scale[1] = mcmd_rdf32(p + 4);
+	scale[2] = mcmd_rdf32(p + 8);
+	trans[0] = mcmd_rdf32(p + 12);
+	trans[1] = mcmd_rdf32(p + 16);
+	trans[2] = mcmd_rdf32(p + 20);
 }
 
 /*
@@ -331,6 +419,199 @@ mcmd_decode_record(mcmd_t *m, const uint8_t *rec, size_t avail, const uint8_t *r
 	return 0;
 }
 
+/* v3 aligned/word-swapped bit reader. The container stores every
+   bitstream as little-endian uint16 words whose value is the next two
+   MSB-first stream bytes ((b0 << 8) | b1); an aligned SH-4 `mov.w`
+   delivers 16 bits directly, no byte assembly or scratch copy. Reads
+   are bounded by the declared nbits (ceil(nbits/16) words) so corrupt
+   records zero-pad like the v1/v2 reader instead of reading past the
+   file. */
+typedef uint16_t mcmd_w16_t __attribute__((__may_alias__, __aligned__(2)));
+
+typedef struct
+{
+	const mcmd_w16_t *w;
+	const mcmd_w16_t *wend;
+	uint32_t buf;		/* MSB-aligned pending bits */
+	uint32_t fed;		/* bits loaded (incl. zero padding) */
+	int nav;		/* valid bits in buf */
+} mcmd_bitr_v3_t;
+
+static inline __attribute__((always_inline)) void
+mcmd_v3_refill(mcmd_bitr_v3_t *r)
+{
+	uint16_t v;
+
+	v = 0;
+	if (r->w < r->wend)
+		v = *r->w++;
+	r->buf |= (uint32_t)v << (16 - r->nav);
+	r->nav += 16;
+	r->fed += 16;
+}
+
+static inline __attribute__((always_inline)) int
+mcmd_v3_delta_lut(mcmd_bitr_v3_t *r, const int16_t *tab)
+{
+	int16_t e;
+	int len, v;
+
+	e = tab[r->buf >> 20];
+	len = e & 15;
+	v = e >> 4;
+	r->buf <<= len;
+	r->nav -= len;
+	return v;
+}
+
+static inline __attribute__((always_inline)) int
+mcmd_v3_delta_branch(mcmd_bitr_v3_t *r)
+{
+	uint32_t b;
+	int v;
+
+	b = r->buf;
+	if (!(b & 0x80000000u))
+	{
+		r->buf = b << 1;
+		r->nav -= 1;
+		return 0;
+	}
+	if (!(b & 0x40000000u))
+	{
+		v = (int)((b >> 26) & 15);
+		r->buf = b << 6;
+		r->nav -= 6;
+		return (v ^ 8) - 8;
+	}
+	if (!(b & 0x20000000u))
+	{
+		v = (int)((b >> 23) & 63);
+		r->buf = b << 9;
+		r->nav -= 9;
+		return (v ^ 32) - 32;
+	}
+	v = (int)((b >> 20) & 511);
+	r->buf = b << 12;
+	r->nav -= 12;
+	return (v ^ 256) - 256;
+}
+
+static int
+mcmd_decode_record_v3(mcmd_t *m, const uint8_t *rec, size_t avail,
+		const uint8_t *ref, uint8_t *out, float scale[3],
+		float trans[3], uint32_t qgroup)
+{
+	const uint8_t *body, *rp;
+	const int16_t *tab;
+	mcmd_bitr_v3_t r;
+	uint32_t nbits, v;
+	uint8_t *op;
+	int kind;
+
+	(void)avail;
+	kind = rec[0];
+	mcmd_frame_transform(m, rec, qgroup, scale, trans);
+	body = rec + (m->qgrid ? 2 : 26);
+
+	if (kind == 0)
+	{
+		memcpy(out, body, m->num_xyz * 4);
+		return 0;
+	}
+	if (kind != 1)
+	{
+		m->error = "unknown frame kind";
+		return -1;
+	}
+
+#if ENABLE_METRICS
+	m->steps_decoded++;
+#endif
+
+	nbits = mcmd_rd32(body);
+	r.w = (const mcmd_w16_t *)(body + 4);
+	r.wend = r.w + ((nbits + 15u) >> 4);
+	r.buf = 0;
+	r.fed = 0;
+	r.nav = 0;
+	tab = mcmd_vlc_tab;
+
+	if (tab)
+	{
+		for (v = 0; v < m->num_xyz; v++)
+		{
+			rp = ref + v * 4;
+			op = out + v * 4;
+
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[0] = (uint8_t)(rp[0] + mcmd_v3_delta_lut(&r, tab));
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[1] = (uint8_t)(rp[1] + mcmd_v3_delta_lut(&r, tab));
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[2] = (uint8_t)(rp[2] + mcmd_v3_delta_lut(&r, tab));
+
+			if (r.nav < 9)
+				mcmd_v3_refill(&r);
+			if (r.buf & 0x80000000u)
+			{
+				op[3] = (uint8_t)((r.buf >> 23) & 0xFF);
+				r.buf <<= 9;
+				r.nav -= 9;
+			}
+			else
+			{
+				op[3] = rp[3];
+				r.buf <<= 1;
+				r.nav -= 1;
+			}
+		}
+	}
+	else
+	{
+		for (v = 0; v < m->num_xyz; v++)
+		{
+			rp = ref + v * 4;
+			op = out + v * 4;
+
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[0] = (uint8_t)(rp[0] + mcmd_v3_delta_branch(&r));
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[1] = (uint8_t)(rp[1] + mcmd_v3_delta_branch(&r));
+			if (r.nav < 12)
+				mcmd_v3_refill(&r);
+			op[2] = (uint8_t)(rp[2] + mcmd_v3_delta_branch(&r));
+
+			if (r.nav < 9)
+				mcmd_v3_refill(&r);
+			if (r.buf & 0x80000000u)
+			{
+				op[3] = (uint8_t)((r.buf >> 23) & 0xFF);
+				r.buf <<= 9;
+				r.nav -= 9;
+			}
+			else
+			{
+				op[3] = rp[3];
+				r.buf <<= 1;
+				r.nav -= 1;
+			}
+		}
+	}
+
+	if (r.fed - (uint32_t)r.nav > nbits)
+	{
+		m->error = "VLC stream overread";
+		return -1;
+	}
+	return 0;
+}
+
 /* Locate the run containing frame; returns group index, base in *base. */
 static int
 mcmd_find_group(mcmd_t *m, int frame, uint32_t *base)
@@ -347,6 +628,18 @@ mcmd_find_group(mcmd_t *m, int frame, uint32_t *base)
 		}
 	}
 	return -1;
+}
+
+static int
+mcmd_decode_record_any(mcmd_t *m, const uint8_t *rec, size_t avail,
+		const uint8_t *ref, uint8_t *out, float scale[3],
+		float trans[3], uint32_t qgroup)
+{
+	if (m->version >= MCMD_VERSION_3)
+		return mcmd_decode_record_v3(m, rec, avail, ref, out, scale,
+			trans, qgroup);
+	return mcmd_decode_record(m, rec, avail, ref, out, scale, trans,
+		qgroup);
 }
 
 /* Byte length of one frame record: up to the next framedir entry, or
@@ -410,7 +703,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 			os = (i == (uint32_t)target) ? scale : ds;
 			ot = (i == (uint32_t)target) ? trans : dt;
 			rec = m->file + m->framedir[i];
-			if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, i),
+			if (mcmd_decode_record_any(m, rec, mcmd_rec_avail(m, rec, i),
 					ref, dst, os, ot, (uint32_t)g))
 				return -1;
 			ref = dst;
@@ -428,7 +721,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		m->error = "group head is not ABS";
 		return -1;
 	}
-	if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, base), NULL,
+	if (mcmd_decode_record_any(m, rec, mcmd_rec_avail(m, rec, base), NULL,
 			(base == (uint32_t)target) ? out : m->scratch,
 			(base == (uint32_t)target) ? scale : ds,
 			(base == (uint32_t)target) ? trans : dt, (uint32_t)g))
@@ -440,7 +733,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		os = (i == (uint32_t)target) ? scale : ds;
 		ot = (i == (uint32_t)target) ? trans : dt;
 		rec = m->file + m->framedir[i];
-		if (mcmd_decode_record(m, rec, mcmd_rec_avail(m, rec, i),
+		if (mcmd_decode_record_any(m, rec, mcmd_rec_avail(m, rec, i),
 				m->scratch, dst, os, ot, (uint32_t)g))
 			return -1;
 	}

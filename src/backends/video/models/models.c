@@ -830,9 +830,9 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 Mod_LoadMCMD2
 
 Parse the hunk-resident container in place (no copy, no expand). Only
-the 68 B header + 2 slots stay resident besides the file itself.
-Bounds come from the record grids (no vert decode); the draw cache
-starts empty.
+the fixed header (68 B v1/v2, 72 B v3) + 2 slots stay resident besides
+the file itself. Bounds come from the record grids (no vert decode);
+the draw cache starts empty.
 =================
 */
 void *
@@ -843,6 +843,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	mcmd_t m;
 	mcmdmodel_t *mm;
 	byte *file;
+	uint32_t hdr_bytes, min_rec;
 	int slottize, scaf_len, f, a, i;
 	int conv;
 
@@ -931,7 +932,10 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 		maxs[a] = -1e30f;
 	}
 
-	if (m.version == MCMD_VERSION_1)
+	hdr_bytes = (m.version == MCMD_VERSION_3) ? 2 : 1;
+	min_rec = hdr_bytes + 24;
+
+	if (!m.qgrid)
 	{
 		for (f = 0; (uint32_t)f < m.num_frames; f++)
 		{
@@ -944,7 +948,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 			 * avail-limited bit reader and freeze gracefully
 			 * at draw time, same as before. */
 			if (m.framedir[f] >= (uint32_t)modfilelen ||
-				m.framedir[f] + 25 > (uint32_t)modfilelen ||
+				m.framedir[f] + min_rec > (uint32_t)modfilelen ||
 				file[m.framedir[f]] > 1)
 			{
 				Com_Printf("%s: %s frame %d: bad record\n",
@@ -952,9 +956,9 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 				return NULL;
 			}
 
-			rec = file + m.framedir[f];
-			memcpy(gsc, rec + 1, 12);
-			memcpy(gtr, rec + 13, 12);
+			rec = file + m.framedir[f] + hdr_bytes;
+			memcpy(gsc, rec, 12);
+			memcpy(gtr, rec + 12, 12);
 			for (a = 0; a < 3; a++)
 			{
 				if (gtr[a] < mins[a])
@@ -966,12 +970,12 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	}
 	else
 	{
-		/* v2 grids live in the group table (validated by OpenBuffer);
+		/* Q grids live in the group table (validated by OpenBuffer);
 		 * still fail fast on truncated/garbage frame records. */
 		for (f = 0; (uint32_t)f < m.num_frames; f++)
 		{
 			if (m.framedir[f] >= (uint32_t)modfilelen ||
-				m.framedir[f] + 1 > (uint32_t)modfilelen ||
+				m.framedir[f] + hdr_bytes > (uint32_t)modfilelen ||
 				file[m.framedir[f]] > 1)
 			{
 				Com_Printf("%s: %s frame %d: bad record\n",

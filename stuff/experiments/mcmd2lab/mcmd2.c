@@ -26,7 +26,7 @@ int
 mcmd_load(const char *path, mcmd_t *m)
 {
     FILE *f;
-    uint32_t magic, version;
+    uint32_t magic, version, flags;
     uint32_t i;
     long n;
 
@@ -66,12 +66,31 @@ mcmd_load(const char *path, mcmd_t *m)
     magic = rd32(m->file);
     version = rd32(m->file + 4);
     if (magic != MCMD_MAGIC ||
-        (version != MCMD_VERSION_1 && version != MCMD_VERSION_2))
+        (version != MCMD_VERSION_1 && version != MCMD_VERSION_2 &&
+         version != MCMD_VERSION_3))
     {
         m->error = "magic/version inválidos";
         return -1;
     }
+    flags = 0;
+    if (version == MCMD_VERSION_3)
+    {
+        if (n < 72)
+        {
+            m->error = "fichero v3 demasiado corto";
+            return -1;
+        }
+        flags = rd32(m->file + 68);
+        if (flags & ~MCMD_V3_FLAG_QGRID)
+        {
+            m->error = "flags v3 inválidos";
+            return -1;
+        }
+    }
     m->version = version;
+    m->flags = flags;
+    m->qgrid = (version == MCMD_VERSION_2) ||
+               (version == MCMD_VERSION_3 && (flags & MCMD_V3_FLAG_QGRID));
 
     m->num_xyz = rd32(m->file + 8);
     m->num_st = rd32(m->file + 12);
@@ -105,7 +124,7 @@ mcmd_load(const char *path, mcmd_t *m)
         m->error = "sin memoria";
         return -1;
     }
-    if (version == MCMD_VERSION_2)
+    if (m->qgrid)
     {
         m->gscale = malloc(m->num_groups * 3 * sizeof(float));
         m->gtrans = malloc(m->num_groups * 3 * sizeof(float));
@@ -119,7 +138,7 @@ mcmd_load(const char *path, mcmd_t *m)
     for (i = 0; i < m->num_groups; i++)
     {
         const uint8_t *g = m->file + m->ofs_groups +
-                           i * (version == MCMD_VERSION_2 ? 48 : 24);
+                           i * (m->qgrid ? 48 : 24);
         memcpy(m->groups[i].name, g, 16);
         m->groups[i].name[15] = '\0';
         m->groups[i].first = rd32(g + 16);
@@ -130,7 +149,7 @@ mcmd_load(const char *path, mcmd_t *m)
             m->error = "grupo fuera de rango";
             return -1;
         }
-        if (version == MCMD_VERSION_2)
+        if (m->qgrid)
         {
             int k;
             for (k = 0; k < 3; k++)
@@ -188,6 +207,141 @@ dec_delta(bitr_t *r)
     return (v & 256) ? v - 512 : v;
 }
 
+/* v3: bitstream alineado a 16 bits, palabras little-endian con los dos
+   bytes MSB-first intercambiados. Lector propio del lab (branchy). */
+typedef struct {
+    const uint16_t *w;
+    const uint16_t *wend;
+    uint32_t buf;
+    uint32_t fed;
+    int nav;
+} bitr3_t;
+
+static void
+v3_refill(bitr3_t *r)
+{
+    uint16_t v = 0;
+    if (r->w < r->wend)
+        v = *r->w++;
+    r->buf |= (uint32_t)v << (16 - r->nav);
+    r->nav += 16;
+    r->fed += 16;
+}
+
+static int
+v3_delta(bitr3_t *r)
+{
+    uint32_t b = r->buf;
+    int v;
+    if (!(b & 0x80000000u))
+    {
+        r->buf = b << 1;
+        r->nav -= 1;
+        return 0;
+    }
+    if (!(b & 0x40000000u))
+    {
+        v = (int)((b >> 26) & 15);
+        r->buf = b << 6;
+        r->nav -= 6;
+        return (v ^ 8) - 8;
+    }
+    if (!(b & 0x20000000u))
+    {
+        v = (int)((b >> 23) & 63);
+        r->buf = b << 9;
+        r->nav -= 9;
+        return (v ^ 32) - 32;
+    }
+    v = (int)((b >> 20) & 511);
+    r->buf = b << 12;
+    r->nav -= 12;
+    return (v ^ 256) - 256;
+}
+
+static int
+decode_record_v3(mcmd_t *m, const uint8_t *rec, const uint8_t *ref,
+                 uint8_t *out, float scale[3], float trans[3], int qgroup)
+{
+    uint32_t v, nbits;
+    const uint8_t *body;
+    bitr3_t r;
+    int kind = rec[0];
+    int k;
+
+    if (m->qgrid)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            scale[k] = m->gscale[qgroup * 3 + k];
+            trans[k] = m->gtrans[qgroup * 3 + k];
+        }
+    }
+    else
+    {
+        const uint8_t *p = rec + 2;
+        scale[0] = rdf32(p + 0);
+        scale[1] = rdf32(p + 4);
+        scale[2] = rdf32(p + 8);
+        trans[0] = rdf32(p + 12);
+        trans[1] = rdf32(p + 16);
+        trans[2] = rdf32(p + 20);
+    }
+    body = rec + (m->qgrid ? 2 : 26);
+
+    if (kind == 0)
+    {
+        memcpy(out, body, m->num_xyz * 4);
+        return 0;
+    }
+    if (kind != 1)
+    {
+        m->error = "kind de frame desconocido";
+        return -1;
+    }
+
+    nbits = rd32(body);
+    r.w = (const uint16_t *)(body + 4);
+    r.wend = r.w + ((nbits + 15u) >> 4);
+    r.buf = 0;
+    r.fed = 0;
+    r.nav = 0;
+
+    for (v = 0; v < m->num_xyz; v++)
+    {
+        int c;
+        for (c = 0; c < 3; c++)
+        {
+            int nv;
+            if (r.nav < 12)
+                v3_refill(&r);
+            nv = (int)ref[v * 4 + c] + v3_delta(&r);
+            out[v * 4 + c] = (uint8_t)(nv & 0xFF);
+        }
+        if (r.nav < 9)
+            v3_refill(&r);
+        if (r.buf & 0x80000000u)
+        {
+            out[v * 4 + 3] = (uint8_t)((r.buf >> 23) & 0xFF);
+            r.buf <<= 9;
+            r.nav -= 9;
+        }
+        else
+        {
+            out[v * 4 + 3] = ref[v * 4 + 3];
+            r.buf <<= 1;
+            r.nav -= 1;
+        }
+    }
+
+    if (r.fed - (uint32_t)r.nav > nbits)
+    {
+        m->error = "overread en el stream VLC";
+        return -1;
+    }
+    return 0;
+}
+
 /* Decodifica UN record sobre ref->out (ref y out pueden ser el mismo).
    v2: sin scale/trans propios (q = 0/1 -> mismo layout VLC, distinto
    prefijo y rejilla del grupo). Devuelve el payload tras kind en *body. */
@@ -200,7 +354,10 @@ decode_record(mcmd_t *m, const uint8_t *rec, const uint8_t *ref, uint8_t *out,
     bitr_t r;
     int kind = rec[0];
 
-    if (m->version == MCMD_VERSION_2)
+    if (m->version == MCMD_VERSION_3)
+        return decode_record_v3(m, rec, ref, out, scale, trans, qgroup);
+
+    if (m->qgrid)
     {
         int k;
         for (k = 0; k < 3; k++)
@@ -306,8 +463,10 @@ mcmd_decode_from(mcmd_t *m, int target, int startframe,
     {
         if (startframe == target)
         {
+            const uint8_t *p;
+
             rec = m->file + m->framedir[target];
-            if (m->version == MCMD_VERSION_2)
+            if (m->qgrid)
             {
                 int k;
                 for (k = 0; k < 3; k++)
@@ -318,12 +477,13 @@ mcmd_decode_from(mcmd_t *m, int target, int startframe,
             }
             else
             {
-                scale[0] = rdf32(rec + 1);
-                scale[1] = rdf32(rec + 5);
-                scale[2] = rdf32(rec + 9);
-                trans[0] = rdf32(rec + 13);
-                trans[1] = rdf32(rec + 17);
-                trans[2] = rdf32(rec + 21);
+                p = rec + (m->version == MCMD_VERSION_3 ? 2 : 1);
+                scale[0] = rdf32(p + 0);
+                scale[1] = rdf32(p + 4);
+                scale[2] = rdf32(p + 8);
+                trans[0] = rdf32(p + 12);
+                trans[1] = rdf32(p + 16);
+                trans[2] = rdf32(p + 20);
             }
             memcpy(out, startverts, m->num_xyz * 4);
             return 0;

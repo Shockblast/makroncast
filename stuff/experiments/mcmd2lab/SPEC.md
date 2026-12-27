@@ -71,6 +71,31 @@ delta == 0        : `0`
 rest (-255..255) : `111` + 9 bits
 ```
 
+## Version 3 / aligned SH-4 layout
+
+`version = 3` keeps all v1/v2 compression/layout semantics but makes every
+frame record readable directly by a 16-bit aligned load on SH-4 (no scratch
+copy, no unaligned access):
+
+- Header: same 17 u32 (68 B) + one u32 `flags` at offset 68
+  (`bit0 = QGRID`: group-unified grid like v2; `0` = per-frame grids like
+  v1). `ofs_skins` and the rest of the section offsets therefore start at
+  offset 72. `flags` must not carry other bits.
+- Groups: 48 B if `QGRID` (same as v2), else 24 B (same as v1).
+- Records: all frame record offsets in `framedir` are even, each record
+  starts with:
+  `u8 kind`, `u8 pad = 0`;
+  - `QGRID`: `kind==0` raw verts at `+2`; `kind==1` `u32 nbits` at `+2`,
+    bits at `+6`.
+  - non-QGRID: `6 * float scale/translate` (24 B) at `+2`; raw verts (ABS)
+    at `+26`; for SEQ `u32 nbits` at `+26`, bits at `+30`.
+- Bitstream: packed MSB-first exactly like v1/v2, zero-padded to an even
+  number of bytes, then stored as byte-swapped 16-bit words: a little-endian
+  `uint16_t` load yields `(stream_byte0 << 8) | stream_byte1`. The record
+  length includes that padding (always even).
+- `nbits` is still the exact useful bit count; padding bits are zero.
+  Decoders read at most `ceil(nbits / 16)` words; overread is an error.
+
 ## Version 2 / Q profile (bounded lossy)
 
 `version = 2` = the whole file uses unified per-group quantization:

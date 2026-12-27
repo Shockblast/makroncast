@@ -120,7 +120,7 @@ main(int argc, char **argv)
             printf("%s: from-cache OK (%u frames)\n", argv[1], num_frames);
     }
 
-    if (m.version == MCMD_VERSION_2)
+    if (m.qgrid)
     {
         /* Perfil Q: error en mundo contra cap. */
         double maxerr = 0.0, cap = 1.0;

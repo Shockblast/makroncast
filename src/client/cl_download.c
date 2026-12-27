@@ -105,7 +105,8 @@ CL_ParsePrecacheModelSkins(const byte *buf, int len, int *num_skins,
 		}
 
 		ver = LittleLong(w[1]);
-		if ((ver != MCMD_VERSION_1) && (ver != MCMD_VERSION_2))
+		if ((ver != MCMD_VERSION_1) && (ver != MCMD_VERSION_2) &&
+			(ver != MCMD_VERSION_3))
 		{
 			return false;
 		}
@@ -113,7 +114,8 @@ CL_ParsePrecacheModelSkins(const byte *buf, int len, int *num_skins,
 		/* LE u32 header fields: num_skins @32 (w[8]), ofs_skins @44 (w[11]). */
 		n = (int)LittleLong(w[8]);
 		ofs = (int)LittleLong(w[11]);
-		if ((n <= 0) || (ofs < MCMD_HEADER_SIZE) ||
+		if ((n <= 0) || (ofs < (int)(ver == MCMD_VERSION_3 ?
+				MCMD_V3_HEADER_SIZE : MCMD_HEADER_SIZE)) ||
 			(ofs > len) || (n > (len - ofs) / MAX_SKINNAME))
 		{
 			return false;

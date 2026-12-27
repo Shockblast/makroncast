@@ -20,6 +20,8 @@
 #define MCMD_MAGIC 0x444D434DU /* 'MCMD' */
 #define MCMD_VERSION_1 1 /* rejilla propia por frame (lossless) */
 #define MCMD_VERSION_2 2 /* perfil Q: rejilla unificada por grupo */
+#define MCMD_VERSION_3 3 /* layout alineado a 16 bits (flags bit0=QGRID) */
+#define MCMD_V3_FLAG_QGRID 1U
 
 #define MCMD_MAXSKINNAME 64
 
@@ -32,7 +34,9 @@ typedef struct {
 typedef struct {
     uint8_t *file;
     long size;
-    uint32_t version; /* 1 o 2 */
+    uint32_t version; /* 1, 2 o 3 */
+    uint32_t flags;   /* v3 flags */
+    uint32_t qgrid;   /* 1 = rejilla unificada por grupo */
 
     uint32_t num_xyz, num_st, num_tris, num_glcmds;
     uint32_t num_frames, num_groups;

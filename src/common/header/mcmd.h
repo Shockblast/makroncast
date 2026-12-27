@@ -12,6 +12,9 @@
  * v1: per-frame scale/translate grid (lossless).
  * v2 ("Q" profile): one unified grid per group (lossy, world error
  * capped by `verify --maxerr` at cook time).
+ * v3: aligned/word-swapped record layout (+ flags word, optionally Q grid)
+ * so SH-4 can read 16 MSB-first stream bits per aligned `mov.w` (no
+ * unaligned byte assembly or scratch copy). See mcmd2lab/SPEC.md.
  */
 
 #ifndef SRC_COMMON_HEADER_MCMD_H_
@@ -22,8 +25,12 @@
 #define MCMD_MAGIC		(('D' << 24) + ('M' << 16) + ('C' << 8) + 'M')
 #define MCMD_VERSION_1		1
 #define MCMD_VERSION_2		2
+#define MCMD_VERSION_3		3
 
 #define MCMD_HEADER_SIZE	68
+#define MCMD_V3_FLAGS_OFFSET	68
+#define MCMD_V3_HEADER_SIZE	72
+#define MCMD_V3_FLAG_QGRID	1u	/* group grid (v2/Q semantics) */
 #define MCMD_GROUP_SIZE_V1	24
 #define MCMD_GROUP_SIZE_V2	48
 #define MCMD_MAXSKINNAME	64

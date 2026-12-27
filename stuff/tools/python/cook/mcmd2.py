@@ -13,10 +13,12 @@ Two steps per model (see cook/fanstrip.py for the why):
   2. the .mcmd2 container is baked from the stripped file, so its
      glcmd section is already strips (offsets recompute naturally).
 
-Policy: best-of per file (v1 lossless vs v2/Q unified grid); Q is kept
-only when smaller AND its worst world-space error stays under
-MCMD_Q_MAXERR. If the .mcmd2 would expand, the MD2 is left unbaked
+Policy: best-of per file (v3 lossless per-frame grid vs v3 Q unified
+grid); Q is kept only when smaller AND its worst world-space error stays
+under MCMD_Q_MAXERR. If the .mcmd2 would expand, the MD2 is left unbaked
 (engine loads raw .md2; mirror-only models survive via CDI fallback).
+v3 stores each record bitstream aligned to 2 bytes as byte-swapped
+16-bit words so SH-4 reads 16 MSB-first bits with one aligned mov.w.
 
 Usage:
     ./mkdc cook --mcmd2 [--jobs N] [--force] [--name SUBSTR] [--remove]
@@ -36,6 +38,8 @@ from cook import fanstrip
 MCMD_MAGIC = 0x444D434D  # 'MCMD'
 MCMD_V1 = 1
 MCMD_V2 = 2
+MCMD_V3 = 3
+MCMD_V3_Q_FLAG = 1
 
 # Q profile: worst world-space error (units) allowed before falling
 # back to v1 for that file. Lab worst case over the catalog: 0.8 u.
@@ -103,6 +107,17 @@ def _group_runs(names):
     return groups
 
 
+def _bits_v3(bits):
+    """Zero-pad to 2 bytes and byte-swap pairs: reading little-endian
+    uint16 words yields (b0 << 8) | b1 (the MSB-first stream word)."""
+    if len(bits) & 1:
+        bits += b'\x00'
+    out = bytearray(len(bits))
+    out[0::2] = bits[1::2]
+    out[1::2] = bits[0::2]
+    return bytes(out)
+
+
 def _build(data, hdr, groups, scales, trans, verts, lnis,
            skins, st, tris, glcmds, use_q):
     (nsk, nxyz, nst, ntris, ngl, nfr, sw, sh) = hdr
@@ -133,18 +148,17 @@ def _build(data, hdr, groups, scales, trans, verts, lnis,
                         q.append(qq)
                     qv.append(tuple(q))
                 qverts[k] = qv
-    filever = MCMD_V2 if use_q else MCMD_V1
     records = {}
     for (_g, idxs) in groups:
         b = idxs[0]
         vspace = qverts if use_q else verts
+        raw = b''.join(bytes(v) + bytes([lnis[b][k]])
+                       for k, v in enumerate(vspace[b]))
         if use_q:
-            rec = (b'\x00' + b''.join(bytes(v) + bytes([lnis[b][k]])
-                                      for k, v in enumerate(vspace[b])))
+            rec = b'\x00\x00' + raw
         else:
-            rec = (b'\x00' + struct.pack('<6f', *(scales[b] + trans[b]))
-                   + b''.join(bytes(v) + bytes([lnis[b][k]])
-                               for k, v in enumerate(vspace[b])))
+            rec = (b'\x00\x00' + struct.pack('<6f', *(scales[b] + trans[b]))
+                   + raw)
         records[b] = rec
         for prev, cur in zip(idxs, idxs[1:]):
             w = _BitW()
@@ -156,32 +170,37 @@ def _build(data, hdr, groups, scales, trans, verts, lnis,
                 else:
                     w.put(1, 1)
                     w.put(lnis[cur][v], 8)
-            bits = w.flush()
+            bits = _bits_v3(w.flush())
             if use_q:
-                records[cur] = b'\x01' + struct.pack('<I', w.bits) + bits
+                records[cur] = (b'\x01\x00' + struct.pack('<I', w.bits)
+                                + bits)
             else:
-                records[cur] = (b'\x01'
+                records[cur] = (b'\x01\x00'
                                 + struct.pack('<6f', *(scales[cur] + trans[cur]))
                                 + struct.pack('<I', w.bits) + bits)
     ngrp = len(groups)
     grpsz = 48 if use_q else 24
-    ofs_skins = 68
-    ofs_groups = ofs_skins + nsk * 64
+    hdr_size = 72
+    ofs_skins = hdr_size
+    ofs_groups = ofs_skins + len(skins)
     ofs_framedir = ofs_groups + ngrp * grpsz
     ofs_st = ofs_framedir + nfr * 4
     ofs_tris = ofs_st + len(st)
     ofs_glcmds = ofs_tris + len(tris)
     base = ofs_glcmds + len(glcmds)
+    assert (base & 1) == 0
     off = base
     framedir = []
     for i in range(nfr):
+        assert (off & 1) == 0 and (len(records[i]) & 1) == 0
         framedir.append(off)
         off += len(records[i])
     out = bytearray()
-    out += struct.pack('<17I', MCMD_MAGIC, filever, nxyz, nst, ntris, ngl,
+    out += struct.pack('<17I', MCMD_MAGIC, MCMD_V3, nxyz, nst, ntris, ngl,
                        nfr, ngrp, nsk, sw, sh,
                        ofs_skins, ofs_groups, ofs_framedir,
                        ofs_st, ofs_tris, ofs_glcmds)
+    out += struct.pack('<I', MCMD_V3_Q_FLAG if use_q else 0)
     out += skins
     for (g, idxs) in groups:
         out += g.encode()[:16].ljust(16, b'\x00')
@@ -193,8 +212,7 @@ def _build(data, hdr, groups, scales, trans, verts, lnis,
     out += st + tris + glcmds
     for i in range(nfr):
         out += records[i]
-    return bytes(out), filever, maxerr
-
+    return bytes(out), MCMD_V3, maxerr
 
 def _parse_md2(data):
     (ident, ver, sw, sh, fs, nsk, nxyz, nst, ntris, ngl, nfr,
@@ -231,20 +249,20 @@ def _bake_one(src, dst):
     hdr, groups, scales, trans, verts, lnis, sections = parsed
     if hdr[5] <= 1:
         return {'ok': False, 'src': src, 'err': 'static (1 frame)'}
-    v1, _vv, _e1 = _build(data, hdr, groups, scales, trans, verts, lnis,
+    v1, ver, _e1 = _build(data, hdr, groups, scales, trans, verts, lnis,
                           *sections, False)
-    best, ver, maxerr = v1, MCMD_V1, 0.0
-    v2, _v2v, e2 = _build(data, hdr, groups, scales, trans, verts, lnis,
-                          *sections, True)
+    best, maxerr, use_q = v1, 0.0, False
+    v2, _vver, e2 = _build(data, hdr, groups, scales, trans, verts, lnis,
+                           *sections, True)
     if len(v2) < len(v1) and e2 <= MCMD_Q_MAXERR:
-        best, ver, maxerr = v2, MCMD_V2, e2
+        best, ver, maxerr, use_q = v2, MCMD_V3, e2, True
     if len(best) >= len(data):
         return {'ok': False, 'src': src, 'err': 'would expand'}
     with open(dst, 'wb') as f:
         f.write(best)
     return {'ok': True, 'src': src, 'md2_size': len(data),
             'mcmd_size': len(best), 'ver': ver, 'maxerr': maxerr,
-            'groups': len(groups)}
+            'q': use_q, 'groups': len(groups)}
 
 
 def _bake_worker(t):
@@ -359,8 +377,8 @@ def cmd_cook_mcmd2(flags: dict):
             ok += 1
             tot_md2 += r['md2_size']
             tot_mcmd += r['mcmd_size']
-            extra = f" v{r['ver']}"
-            if r['ver'] == MCMD_V2:
+            extra = f" v{r['ver']}" + (" Q" if r.get('q') else "")
+            if r.get('q'):
                 extra += f" err={r['maxerr']:.3f}u"
             print(report.conv_line(rel, 'MD2',
                                    r['md2_size'], 'MCMD2' + extra,
