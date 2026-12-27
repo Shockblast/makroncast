@@ -4,6 +4,9 @@
 Device format:
   MLOAD-BEGIN map=<name> rows=<n>[ note=<tag>][ OVERFLOW]
   MLOAD <KIND> [t0 ]<ms> <bytes> <name>   (t0 = start offset, newer builds)
+       KIND: TEX|MODEL|MCB|SND-LOAD|SND-LAZY|LM|MAP|PHASE
+       SND-LOAD = map-load S_EndRegistration preload; SND-LAZY = runtime
+       fresh S_LoadSound outside registration (legacy logs use SND).
   MLOAD-SUMMARY KIND=<k> count=.. total_ms=.. avg_ms=.. min_ms=.. ...
   MLOAD-WORST kbs=.. ms=.. bytes=.. kind=.. name=..
   MLOAD-COUNTER name=.. count=.. total=..
@@ -28,8 +31,9 @@ Stdlib only. Never modifies the input.
 import re
 import sys
 
-ENTRY_NEW = re.compile(r"^MLOAD (TEX|MODEL|MCB|SND|LM|MAP|PHASE) (\d+) (\d+) (\d+) (\S+)\s*$")
-ENTRY_OLD = re.compile(r"^MLOAD (TEX|MODEL|MCB|SND|LM|MAP|PHASE) (\d+) (\d+) (\S+)\s*$")
+KINDS = r"(?:TEX|MODEL|MCB|SND-LOAD|SND-LAZY|SND|LM|MAP|PHASE)"
+ENTRY_NEW = re.compile(r"^MLOAD (" + KINDS + r") (\d+) (\d+) (\d+) (\S+)\s*$")
+ENTRY_OLD = re.compile(r"^MLOAD (" + KINDS + r") (\d+) (\d+) (\S+)\s*$")
 SUMMARY = re.compile(r"^MLOAD-SUMMARY (.*)$")
 BEGIN = re.compile(r"^MLOAD-BEGIN (.*)$")
 

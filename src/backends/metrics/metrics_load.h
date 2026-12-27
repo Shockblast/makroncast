@@ -25,12 +25,13 @@
 typedef enum {
 	MLOAD_TEX = 0,    /* one R_FindImage real load (cache hits excluded) */
 	MLOAD_MODEL = 1,  /* one Mod_ForName registration load (skins nest as TEX) */
-	MLOAD_SND = 2,    /* one S_LoadSound in S_EndRegistration (fresh loads only) */
+	MLOAD_SND_LOAD = 2, /* one S_LoadSound in S_EndRegistration (map preload) */
 	MLOAD_MCB = 3,    /* one MCBSP render-section convert (world-internal split) */
 	MLOAD_LM = 4,     /* lightmap bake+seal for the world (world-internal split) */
 	MLOAD_MAP = 5,    /* whole RegisterSounds..R_EndRegistration window */
 	MLOAD_PHASE = 6,  /* sub-phase aggregate (endreg purge, sky probes) */
-	MLOAD_KINDS = 7
+	MLOAD_SND_LAZY = 7, /* one S_LoadSound fresh load outside registration */
+	MLOAD_KINDS = 8
 } mload_kind_t;
 
 #if ENABLE_METRICS

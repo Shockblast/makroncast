@@ -296,6 +296,108 @@ new frame) instead of evicting another entity's phase. Per-model hunk
 cost ~= header + MCMD_POOL_SLOTS slots; the file itself dominates.
 =================
 */
+#if ENABLE_METRICS
+/* Debug-only per-model MCMD decode accounting, emitted by loadreport as
+ * MLOAD-MCMD lines next to the existing global MCMD_* counters. */
+#define MCMD_DBG_MAX 160
+
+typedef struct
+{
+	char name[MAX_QPATH];
+	unsigned cold;
+	unsigned resume;
+	unsigned poolhit;
+	unsigned hit;
+	unsigned evict;
+	unsigned steps;
+	unsigned step_events;
+} mcmd_dbg_stat_t;
+
+static mcmd_dbg_stat_t mcmd_dbg_stats[MCMD_DBG_MAX];
+static int mcmd_dbg_count;
+
+static mcmd_dbg_stat_t *
+mcmd_dbg_register(const char *name)
+{
+	int i;
+	mcmd_dbg_stat_t *st;
+
+	if (!name || !name[0])
+	{
+		return NULL;
+	}
+
+	for (i = 0; i < mcmd_dbg_count; i++)
+	{
+		if (!strcmp(mcmd_dbg_stats[i].name, name))
+		{
+			return &mcmd_dbg_stats[i];
+		}
+	}
+
+	if (mcmd_dbg_count >= MCMD_DBG_MAX)
+	{
+		return NULL;
+	}
+
+	st = &mcmd_dbg_stats[mcmd_dbg_count++];
+	Mem_Zero(st, sizeof(*st));
+	Q_strlcpy(st->name, name, sizeof(st->name));
+	return st;
+}
+
+void
+MCMD_DebugReset(void)
+{
+	Mem_Zero(mcmd_dbg_stats, sizeof(mcmd_dbg_stats));
+	mcmd_dbg_count = 0;
+}
+
+void
+MCMD_DebugEmit(void (*emit)(const char *))
+{
+	int i;
+	char line[192];
+
+	if (!emit)
+	{
+		return;
+	}
+
+	for (i = 0; i < mcmd_dbg_count; i++)
+	{
+		mcmd_dbg_stat_t *st = &mcmd_dbg_stats[i];
+
+		if (!(st->hit | st->poolhit | st->cold | st->resume |
+			st->evict | st->steps | st->step_events))
+		{
+			continue;
+		}
+
+		Com_sprintf(line, sizeof(line),
+			"MLOAD-MCMD model=%s cold=%u resume=%u poolhit=%u hit=%u "
+			"evict=%u steps=%u events=%u\n",
+			st->name, st->cold, st->resume, st->poolhit, st->hit,
+			st->evict, st->steps, st->step_events);
+		emit(line);
+	}
+}
+
+#define MCMD_DBG_INC(mm, field, value) \
+	do { if ((mm)->dbg) (mm)->dbg->field += (unsigned)(value); } while (0)
+#define MCMD_DBG_STEPS(mm, before) \
+	do { \
+		if ((mm)->dbg) { \
+			(mm)->dbg->steps += \
+				(mm)->mcmd.steps_decoded - (before); \
+			(mm)->dbg->step_events++; \
+		} \
+	} while (0)
+#else
+#define MCMD_DBG_INC(mm, field, value) ((void)0)
+#define MCMD_DBG_STEPS(mm, before) ((void)0)
+#endif
+
 typedef struct
 {
 	dmdl_t hdr;		/* must be first: cast-compatible */
@@ -303,6 +405,9 @@ typedef struct
 	unsigned slot_age[MCMD_POOL_SLOTS];	/* LRU stamp per slot */
 	unsigned pool_tick;			/* LRU clock */
 	mcmd_t mcmd;		/* tables point into the hunk file */
+#if ENABLE_METRICS
+	mcmd_dbg_stat_t *dbg;
+#endif
 	/* byte slots[MCMD_POOL_SLOTS][40 + num_xyz*4] follow */
 } mcmdmodel_t;
 
@@ -470,7 +575,10 @@ mcmd_pool_store(mcmdmodel_t *mm, int src, int replace)
 	if (in_place)
 		Metrics_AccumulateCount("MCMD_Anchor", 1);
 	else if (mm->slot_frame[victim] >= 0)
+	{
 		Metrics_AccumulateCount("MCMD_Evict", 1);
+		MCMD_DBG_INC(mm, evict, 1);
+	}
 
 	slottize = MCMD_SLOT_HDR + mm->hdr.num_xyz * 4;
 	CPU_Memcpy32(mcmd_slot(mm, victim), mcmd_slot(mm, src), slottize);
@@ -510,6 +618,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 	if (mm->slot_frame[1] == frame && mm->slot_frame[0] == oldframe)
 	{
 		Metrics_AccumulateCount("MCMD_Hit", 1);
+		MCMD_DBG_INC(mm, hit, 1);
 		return;
 	}
 
@@ -540,6 +649,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			if (found >= 2)
 				old_anchor = found;
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
+			MCMD_DBG_INC(mm, poolhit, 1);
 		}
 		else
 		{
@@ -549,7 +659,16 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			base_old = mcmd_run_base(mm, oldframe);
 			hint = (base_old < 0) ? -1 :
 				mcmd_pool_best(mm, oldframe, 0, base_old);
-			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
+			if (hint < 0)
+			{
+				Metrics_AccumulateCount("MCMD_Cold", 1);
+				MCMD_DBG_INC(mm, cold, 1);
+			}
+			else
+			{
+				Metrics_AccumulateCount("MCMD_Resume", 1);
+				MCMD_DBG_INC(mm, resume, 1);
+			}
 
 			if (hint >= 0)
 			{
@@ -560,6 +679,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 				{
 					Metrics_AccumulateCount("MCMD_Steps",
 						mm->mcmd.steps_decoded - steps_before);
+					MCMD_DBG_STEPS(mm, steps_before);
 					return;
 				}
 			}
@@ -568,6 +688,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			{
 				Metrics_AccumulateCount("MCMD_Steps",
 					mm->mcmd.steps_decoded - steps_before);
+				MCMD_DBG_STEPS(mm, steps_before);
 				return;
 			}
 
@@ -596,6 +717,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 		mcmd_pool_touch(mm, 1);
 		Metrics_AccumulateCount("MCMD_Steps",
 			mm->mcmd.steps_decoded - steps_before);
+		MCMD_DBG_STEPS(mm, steps_before);
 		return;
 	}
 
@@ -615,13 +737,23 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 			mcmd_pool_touch(mm, 1);
 			mcmd_pool_touch(mm, found);
 			Metrics_AccumulateCount("MCMD_PoolHit", 1);
+			MCMD_DBG_INC(mm, poolhit, 1);
 		}
 		else
 		{
 			base_frame = mcmd_run_base(mm, frame);
 			hint = (base_frame < 0) ? -1 :
 				mcmd_pool_best(mm, frame, 1, base_frame);
-			Metrics_AccumulateCount(hint < 0 ? "MCMD_Cold" : "MCMD_Resume", 1);
+			if (hint < 0)
+			{
+				Metrics_AccumulateCount("MCMD_Cold", 1);
+				MCMD_DBG_INC(mm, cold, 1);
+			}
+			else
+			{
+				Metrics_AccumulateCount("MCMD_Resume", 1);
+				MCMD_DBG_INC(mm, resume, 1);
+			}
 
 			if (hint < 0)
 			{
@@ -636,6 +768,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 					mm->slot_frame[1] = oldframe;
 					Metrics_AccumulateCount("MCMD_Steps",
 						mm->mcmd.steps_decoded - steps_before);
+					MCMD_DBG_STEPS(mm, steps_before);
 					return;
 				}
 			}
@@ -652,6 +785,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 				mm->slot_frame[1] = oldframe;
 				Metrics_AccumulateCount("MCMD_Steps",
 					mm->mcmd.steps_decoded - steps_before);
+				MCMD_DBG_STEPS(mm, steps_before);
 				return;
 			}
 
@@ -672,6 +806,7 @@ MCMD_EnsureFrames(void *hdr, int oldframe, int frame)
 
 	Metrics_AccumulateCount("MCMD_Steps",
 		mm->mcmd.steps_decoded - steps_before);
+	MCMD_DBG_STEPS(mm, steps_before);
 }
 
 /*
@@ -725,6 +860,9 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	for (i = 0; i < MCMD_POOL_SLOTS; i++)
 		mm->slot_frame[i] = -1;
 	mm->mcmd = m;
+#if ENABLE_METRICS
+	mm->dbg = mcmd_dbg_register(mod_name);
+#endif
 
 	conv = 0;
 

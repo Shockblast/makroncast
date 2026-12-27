@@ -19,10 +19,20 @@
  * MCMD_Resume / MCMD_Steps counters already quantify that work; the
  * report reads them back via Metrics_GetDisplay.
  *
- * Sound (MLOAD_SND) records one row per freshly loaded sfx in
- * S_EndRegistration; already-cached and failed loads are skipped, so
- * snd_restart mid-session only appends genuinely new sounds. Bytes are
- * the backend buffer size (USE_OPENAL); SDL builds record ms only.
+ * Sound records one row per freshly loaded sfx, split by kind:
+ * SND-LOAD = S_EndRegistration map preload loop (map sounds);
+ * SND-LAZY = fresh S_LoadSound outside registration (sexed `*` sounds,
+ * late CS_SOUNDS/configstring additions, cl_effects/cl_tempentities
+ * runtime S_RegisterSound, AICA/SFXStream reloads). A map-loaded sound
+ * that is evicted and reloaded later now gets its own SND-LAZY row
+ * instead of being suppressed by the SND-LOAD row's (kind,name) dedup.
+ * Already-cached and failed loads are skipped, so snd_restart mid-session
+ * only appends genuinely new sounds. Bytes are the backend buffer size
+ * (USE_OPENAL); SDL builds record ms only.
+ *
+ * MCMD decode accounting: the global MCMD_* counters stay cumulative;
+ * MLOAD-MCMD lines add debug-only per-model cold/resume/poolhit/hit/
+ * evict/steps/events for the current map window (reset by MLOAD_Reset).
  *
  * Real-hardware reporting: no console, no .log export, no dcload on a
  * stock console. The full table + summary are streamed as plain text to
@@ -35,6 +45,10 @@
 #include "metrics_load.h"
 #include "../diag/diag.h"
 #include "../diag/diag_report.h"
+
+/* Implemented in models.c (debug-only per-model MCMD decode accounting). */
+void MCMD_DebugReset(void);
+void MCMD_DebugEmit(void (*emit)(const char *));
 
 /* The no-op macros in metrics_load.h collide with the definitions below
  * when (ab)used with ENABLE_METRICS=0. This TU only links in debug, but
@@ -128,6 +142,7 @@ MLOAD_Reset(const char *map)
 	mload_overflow = false;
 	mload_map_ms = 0;
 	mload_map_done = false;
+	MCMD_DebugReset();
 	base = (map && map[0]) ? map : "?";
 	if (!strncmp(base, "maps/", 5))
 	{
@@ -185,9 +200,14 @@ MLOAD_KindName(int kind)
 		return "MODEL";
 	}
 
-	if (kind == MLOAD_SND)
+	if (kind == MLOAD_SND_LOAD)
 	{
-		return "SND";
+		return "SND-LOAD";
+	}
+
+	if (kind == MLOAD_SND_LAZY)
+	{
+		return "SND-LAZY";
 	}
 
 	if (kind == MLOAD_MCB)
@@ -398,6 +418,7 @@ MLOAD_EmitReport(void (*emit)(const char *))
 
 	MLOAD_WorstLines(emit, MLOAD_WORST);
 	MLOAD_CounterLines(emit);
+	MCMD_DebugEmit(emit);
 	Com_sprintf(line, sizeof(line), "MLOAD-END map=%s\n", mload_map);
 	emit(line);
 }

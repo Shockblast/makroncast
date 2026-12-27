@@ -409,6 +409,9 @@ S_LoadSound(sfx_t *s)
 	int fade_length = 0;
 	int end_length = 0;
 	char *name;
+#if ENABLE_METRICS
+	int mload_t0;
+#endif
 #ifdef USE_AICA
 	/* Re-promotion throttle ring (see cache-hit branch below). */
 	static struct { sfx_t *sfx; int last; } repromote_log[32];
@@ -478,6 +481,10 @@ S_LoadSound(sfx_t *s)
 	{
 		return NULL;
 	}
+
+#if ENABLE_METRICS
+	mload_t0 = Sys_Milliseconds();
+#endif
 
 	/* load it */
 	if (s->truename)
@@ -579,6 +586,19 @@ S_LoadSound(sfx_t *s)
 			}
 
 			FS_FreeFile(data);
+#if ENABLE_METRICS
+			if (!s_registering && sc)
+			{
+				unsigned mload_bytes = 0;
+#if USE_OPENAL
+				mload_bytes = (unsigned)sc->size;
+#endif
+				MLOAD_Record(MLOAD_SND_LAZY,
+					s->truename ? s->truename : s->name,
+					mload_bytes,
+					(unsigned)(Sys_Milliseconds() - mload_t0));
+			}
+#endif
 			return sc;
 		}
 
@@ -615,6 +635,18 @@ S_LoadSound(sfx_t *s)
 	}
 
 	FS_FreeFile(data);
+#if ENABLE_METRICS
+	if (!s_registering && sc)
+	{
+		unsigned mload_bytes = 0;
+#if USE_OPENAL
+		mload_bytes = (unsigned)sc->size;
+#endif
+		MLOAD_Record(MLOAD_SND_LAZY, s->truename ? s->truename : s->name,
+			mload_bytes,
+			(unsigned)(Sys_Milliseconds() - mload_t0));
+	}
+#endif
 	return sc;
 }
 
@@ -969,7 +1001,7 @@ S_EndRegistration(void)
 #if USE_OPENAL
 			mload_bytes = (unsigned)mload_sc->size;
 #endif
-			MLOAD_Record(MLOAD_SND, sfx->name, mload_bytes,
+			MLOAD_Record(MLOAD_SND_LOAD, sfx->name, mload_bytes,
 				(unsigned)(Sys_Milliseconds() - mload_t0));
 		}
 #endif
