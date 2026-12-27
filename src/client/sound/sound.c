@@ -448,6 +448,7 @@ sfxcache_t *
 S_LoadSound(sfx_t *s)
 {
 	char namebuffer[MAX_QPATH];
+	char adpcm_name[MAX_QPATH];
 	byte *data = NULL;
 	wavinfo_t info;
 	sfxcache_t *sc;
@@ -554,10 +555,15 @@ S_LoadSound(sfx_t *s)
 		Com_sprintf(namebuffer, sizeof(namebuffer), "sound/%s", name);
 	}
 
-	if (!data && s_adpcm->value)
+	/* Native .adpcm load for pre-compressed AICA format. On DC the
+	 * cooked assets are ADPCM-only, so honor it regardless of a stale
+	 * s_adpcm=0 saved in config.cfg (otherwise every SFX fails). */
+	if (!data
+#ifndef PLATFORM_DC
+		&& s_adpcm->value
+#endif
+		)
 	{
-		/* Native .adpcm load for pre-compressed AICA format */
-		char adpcm_name[MAX_QPATH];
 		COM_StripExtension(namebuffer, adpcm_name);
 		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
 		S_LoadADPCM(adpcm_name, &info, (void **)&data);
@@ -573,6 +579,17 @@ S_LoadSound(sfx_t *s)
 			info = GetWavinfo(s->name, data, size);
 		}
 	}
+
+#ifndef PLATFORM_DC
+	/* Fallback to the cooked .adpcm twin when the raw .wav is absent
+	 * (mirrors ship only .adpcm and s_adpcm=0 may be saved). */
+	if (!data && !s_adpcm->value)
+	{
+		COM_StripExtension(namebuffer, adpcm_name);
+		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
+		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+	}
+#endif
 
 	if (!data)
 	{
