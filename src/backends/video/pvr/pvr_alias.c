@@ -43,13 +43,14 @@ static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
 				     * recomputes the same transform) */
 static pvr_alias_scr_t *s_scr = NULL; /* per-unique-vert screen x/y/z + ARGB */
 
-/* Light LUT breakeven threshold. The LUT costs a fixed 256 packs per
+/* Light LUT breakeven threshold. The full LUT costs a fixed 256 packs per
  * entity + 1 lookup per vert; the direct path costs ~1 pack per vert.
- * Below this nverts the direct path wins (or ties) and avoids 1 KB of
- * stack for nothing: items and small models use the bit-identical
- * legacy path, monsters and the viewmodel use the LUT. */
+ * Below this nverts the lazy per-normal cache wins (or ties) and avoids
+ * filling all 256 entries for nothing: items and small/medium models use
+ * it; only the largest models build the full LUT. */
 #define PVR_ALIAS_LUT_MIN	384
 
+#if ENABLE_METRICS
 /* Hot-counter ids (per-prim/per-vert callsites): resolved once, counted
  * by id. A registry scan per prim cost more than the prim itself. */
 static int mid_prims = -1;
@@ -68,6 +69,9 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
 		*id = Metrics_CounterId(name);
 	Metrics_CountById(*id, n);
 }
+#else
+#define PVR_MetricCount(id, name, n) ((void)(n))
+#endif
 
 /* Alias scratch in the managed heap (named buffers, renderer lifetime,
  * OOM path below skips draw): 88 KB of permanent scratch does not fit
@@ -164,8 +168,10 @@ static size_t s_glowpool_size = 0;
 static size_t s_glowpool_used = 0;
 static int s_glowpool_reg = -1;
 static int s_glowpool_slots = 0;
+#if ENABLE_METRICS
 static int mid_poolhit = -1;
 static int mid_poolmiss = -1;
+#endif
 
 static void PVR_GlowPoolEnsure(void);
 typedef struct {
@@ -639,6 +645,13 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
  * shared verts across prims, so per-index lighting recomputes ~2x. */
 static byte s_vis[MAX_VERTS]; /* per-unique-vert near-plane bit (xform) */
 
+/* Lazy per-normal shade cache for the direct (<= PVR_ALIAS_LUT_MIN)
+ * path: generation stamps avoid clearing a 256-byte table per entity.
+ * Only 256 B BSS; the packed colors live in PVR_WalkAliasGlcmds's
+ * existing 1 KiB stack light_lut[]. */
+static byte s_light_seen[256];
+static byte s_light_gen;
+
 /* Conservative "whole model is in front of the near plane" test using the
  * current entity MVP in XMTRX and the model's load-time bounds. clip.w -
  * clip.z is linear in model-space x/y/z, so its minimum over the bbox is
@@ -1011,14 +1024,21 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 	int *order = (int *)((byte *)paliashdr + paliashdr->ofs_glcmds);
 	int j, nverts;
 	int n4;
+	int r, g, b;
+	unsigned alpha8;
+	unsigned lni;
+	byte gen;
 	float bias;
+	float l;
+	float lr, lg, lb;
 	qboolean need_clip;
+	uint32_t light_lut[256];
 
 	nverts = paliashdr->num_xyz;
 
 	if (!white)
 	{
-		unsigned alpha8 = vtx_alpha >> PVR_ALPHA_SHIFT;
+		alpha8 = vtx_alpha >> PVR_ALPHA_SHIFT;
 
 		if (nverts > PVR_ALIAS_LUT_MIN)
 		{
@@ -1026,14 +1046,13 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 			 * per-entity LUT over the 256 normal indices (mirrors the GL
 			 * entity path: combined r_lightpacktable[]). No intensity
 			 * boost: GL only boosts textures, never entity vertex colors. */
-			uint32_t light_lut[256];
-			float lr = shadelight[0] * PVR_CHANNEL_MAXF;
-			float lg = shadelight[1] * PVR_CHANNEL_MAXF;
-			float lb = shadelight[2] * PVR_CHANNEL_MAXF;
+			lr = shadelight[0] * PVR_CHANNEL_MAXF;
+			lg = shadelight[1] * PVR_CHANNEL_MAXF;
+			lb = shadelight[2] * PVR_CHANNEL_MAXF;
 
 			for (j = 0; j < 256; j++)
 			{
-				float l = shadedots[j];
+				l = shadedots[j];
 				light_lut[j] = PVR_PackLightGamma((int)(l * lr),
 					(int)(l * lg), (int)(l * lb), alpha8);
 			}
@@ -1042,19 +1061,30 @@ static void PVR_WalkAliasGlcmds(dmdl_t *paliashdr, dtrivertx_t *verts,
 		}
 		else
 		{
-			/* Small models: legacy direct path (bit-identical to the
-			 * pre-LUT original). The fixed cost of 256 packs never
-			 * pays off below the threshold. */
-			float l;
-			int r, g, b;
-
+			/* Small models: lazy per-normal cache, bit-identical to the
+			 * legacy direct path. Normals repeat across a frame (monsters
+			 * ~0.35 unique ratio, items ~0.66), so only the first vertex
+			 * with each lni pays the 3-channel pack. Generation stamps
+			 * avoid clearing the 256-byte seen table every entity. */
+			gen = ++s_light_gen;
+			if (gen == 0)
+			{
+				memset(s_light_seen, 0, sizeof(s_light_seen));
+				gen = ++s_light_gen;
+			}
 			for (j = 0; j < nverts; j++)
 			{
-				l = shadedots[verts[j].lightnormalindex];
-				r = (int)(l * shadelight[0] * PVR_CHANNEL_MAXF);
-				g = (int)(l * shadelight[1] * PVR_CHANNEL_MAXF);
-				b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
-				s_scr[j].argb = PVR_PackLightGamma(r, g, b, alpha8);
+				lni = verts[j].lightnormalindex;
+				if (s_light_seen[lni] != gen)
+				{
+					l = shadedots[lni];
+					r = (int)(l * shadelight[0] * PVR_CHANNEL_MAXF);
+					g = (int)(l * shadelight[1] * PVR_CHANNEL_MAXF);
+					b = (int)(l * shadelight[2] * PVR_CHANNEL_MAXF);
+					light_lut[lni] = PVR_PackLightGamma(r, g, b, alpha8);
+					s_light_seen[lni] = gen;
+				}
+				s_scr[j].argb = light_lut[lni];
 			}
 		}
 	}
