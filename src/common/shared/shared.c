@@ -561,8 +561,8 @@ VectorLengthSquared(vec3_t v)
 vec_t
 VectorLength(const vec3_t v)
 {
-	float len2;
 #ifdef PLATFORM_DC
+	float len2;
 	float ilength;
 
 	/* Same FSRRA + Newton treatment as VectorNormalize. On DC this

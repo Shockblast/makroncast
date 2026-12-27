@@ -182,6 +182,8 @@ void Music_InitTrackList(void)
 				char pathbuf[MAX_OSPATH];
 				int num;
 				int prio;
+				size_t base_len;
+				size_t name_len;
 
 				if (!Music_TrackNameParse(e->d_name, &num, &prio))
 					continue;
@@ -189,8 +191,14 @@ void Music_InitTrackList(void)
 				if (num == 2)
 					has_probe = true;
 
-				snprintf(pathbuf, sizeof(pathbuf), "%s%s",
-				         fullMusicPath, e->d_name);
+				/* Skip entries whose full path would not fit instead of
+				 * truncating it into a bogus path. */
+				base_len = strlen(fullMusicPath);
+				name_len = strlen(e->d_name);
+				if (base_len + name_len >= sizeof(pathbuf))
+					continue;
+				memcpy(pathbuf, fullMusicPath, base_len);
+				memcpy(pathbuf + base_len, e->d_name, name_len + 1);
 				for (i = 2; i < MAX_NUM_OGGTRACKS; i++)
 				{
 					char *dup;
