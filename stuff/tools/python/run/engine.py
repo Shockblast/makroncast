@@ -58,7 +58,7 @@ def _run_cmd(name: str, desc: str) -> CommandDef:
     cmd.flag("--dcload", type="bool", desc="dcload chroot / dc-tool-ser")
     cmd.flag("--cdi", type="bool", desc="Force CDI mode (nitrocast)")
     cmd.flag("--minimal", type="bool", desc="Minimal quick-test tree/disc")
-    cmd.flag("--emulator", type="value", desc="nitrocast|flycast|nulldc3|deecy")
+    cmd.flag("--emulator", type="value", desc="flycast|nitrocast|nulldc3|deecy")
     cmd.flag("--snd", type="value", desc="Sound backend: config.mk SND_BACKEND (default aica), aldc or off (DC only)")
     return cmd
 
@@ -113,9 +113,9 @@ class RunFlags:
         self.dcload = f["--dcload"]
         self.cdi = f["--cdi"]
         self.minimal = f["--minimal"]
-        self.emulator = f["--emulator"] or "nitrocast"
-        if self.emulator not in ("nitrocast", "flycast", "nulldc3", "deecy"):
-            print("Error: --emulator must be nitrocast, flycast, nulldc3, or deecy")
+        self.emulator = f["--emulator"] or "flycast"
+        if self.emulator not in ("flycast", "nitrocast", "nulldc3", "deecy"):
+            print("Error: --emulator must be flycast, nitrocast, nulldc3, or deecy")
             sys.exit(1)
 
 
@@ -264,8 +264,8 @@ def cmd_rundc(args: list[str]):
         print("  --release            Launch release binary")
         print("  --rend pvr|gldc      Game renderer (default: pvr, direct-boot disc in CDI mode)")
         print("  --snd aica|aldc|off  Sound backend: native AICA (default), ALDC wrapper, or silent")
-        print("  --emulator flycast   Flycast with CDI")
-        print("  --emulator nitrocast Nitrocast with --execute (default)")
+        print("  --emulator flycast   Flycast with CDI (default)")
+        print("  --emulator nitrocast Nitrocast with --execute or CDI")
         print("  --emulator nulldc3   Nulldc3 CDI (datos) o directo .bin/.elf nodisk (solo arranque)")
         print("  --emulator deecy     Deecy (CDI, or dcload with --scif/--dcload)")
         print("  --minimal            Use the minimal quick-test tree/disc instead of the full mirror")
@@ -277,6 +277,9 @@ def cmd_rundc(args: list[str]):
         print("                      [Deecy] -g for dc-tool-ser (T2), --stop for deecy (T1)")
         print("                      [Nulldc3] DevTools web (simbolos solo en directo .elf nodisk)")
         print("  --headless           Run without video (nitrocast/nulldc3)")
+        print()
+        print("  NOTE: debug builds/debugging in emulators are not fully supported;")
+        print("        prefer hardware, dcload/Deecy or the PC build for debugging.")
         print()
         print("Examples:")
         print("  ./mkdc rundc --minimal")

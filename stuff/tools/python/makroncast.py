@@ -25,7 +25,7 @@ cook_cmd.group("pak",         ["--pak"])
 cook_cmd.group("atlas",       ["--atlas"])
 cook_cmd.group("other",       ["--lower-case", "--delete-unused"])
 cook_cmd.group("preset",      ["--dc", "--pc"])
-cook_cmd.flag("--dc",         type="bool",                desc="Preset: full DC cook set (png+pvr+adpcm+roq+mcbsp+fanstrip)")
+cook_cmd.flag("--dc",         type="bool",                desc="Preset: full DC cook set (png+pvr+adpcm+roq+mcbsp+fanstrip+atlas+flare+glowmask+glowlist)")
 cook_cmd.flag("--pc",         type="bool",                desc="Preset: PC cook set (dxt+fanstrip)")
 cook_cmd.flag("--dry-run",    type="bool",                desc="List what would run, convert nothing")
 cook_cmd.flag("--jobs",       type="value", short="-j",   desc="Parallel workers")
@@ -101,9 +101,6 @@ def main():
     elif cmd == "clean":
         from build.engine import cmd_clean
         cmd_clean(args)
-    elif cmd == "build":
-        from build.engine import cmd_build
-        cmd_build(args)
 
     # ── Run commands ──
     elif cmd in ("runpc", "rundc", "shell"):
@@ -384,12 +381,13 @@ def _cmd_cook(args: list[str]):
 def _apply_cook_preset(f: dict, groups: set) -> None:
     """--dc/--pc expand to fine flags. Presets only turn things ON,
     so they compose with explicit flags (and --remove/--force/--jobs).
-    --dc includes the flare group (JSON -> .flare compile; import stays
-    explicit via --import)."""
+    --dc includes the atlas (UI atlas) and flare groups (JSON -> .flare
+    compile; import stays explicit via --import)."""
     if f.get("--dc"):
         for k in ("--png", "--pvr", "--adpcm", "--roq"):
             f[k] = True
-        groups.update({"tex", "snd", "vid", "mcbsp", "flare", "glowmask", "glowlist", "fanstrip"})
+        groups.update({"atlas", "tex", "snd", "vid", "mcbsp", "flare",
+                       "glowmask", "glowlist", "fanstrip"})
     if f.get("--pc"):
         f["--dxt"] = True
         groups.update({"tex", "fanstrip"})
@@ -479,7 +477,7 @@ def show_help():
     print("  runpc/rundc  launch from mirror (or minimal tree)")
     print()
     print("Build commands:")
-    print("  dc, pc, clean, build")
+    print("  dc, pc, clean")
     print()
     print("Check commands:")
     print("  lint, lint-menu, doctor, status")
@@ -491,7 +489,8 @@ def show_help():
     print("  cook, dedup, sync, cdi, strip, unpack")
     print()
     print("Recipes:")
-    print("  fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)")
+    print("  cook DC assets ... ./mkdc cook --dc")
+    print("  DC release ....... ./mkdc dc --release && ./mkdc sync && ./mkdc cdi --release")
     print("  quick test ....... ./mkdc dc && ./mkdc rundc --minimal")
     print("  re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --only audio")
     print("  clean PC mirror .. ./mkdc sync --prune-other (see sync --help)")

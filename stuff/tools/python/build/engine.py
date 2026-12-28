@@ -19,7 +19,7 @@ def _q2save_opt(explicit: bool) -> str:
 
 
 def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = ()) -> CommandDef:
-    """Shared parse spec for dc/pc/build (one parser, not three loops)."""
+    """Shared parse spec for dc/pc (one parser, not two loops)."""
     cmd = CommandDef(name, desc)
     cmd.flag("--release", type="bool", desc="Release binary (default: debug)")
     cmd.flag("--debug", type="bool", desc="Debug binary (default)")
@@ -35,7 +35,6 @@ def _build_cmd(name: str, desc: str, rend_options: tuple, snd_options: tuple = (
 _DC_CMD = _build_cmd("dc", "Compile Dreamcast binaries", ("gldc", "pvr"), ("off", "aldc", "aica"))
 _PC_CMD = _build_cmd("pc", "Compile PC binaries", ("gl",))
 _PC_CMD.flag("--editor", type="bool", desc="Flare editor build (src/editor/, PC-only)")
-_BUILD_CMD = _build_cmd("build", "Full Dreamcast build", ("gldc", "pvr"), ("off", "aldc", "aica"))
 
 _CLEAN_CMD = CommandDef("clean", "Remove build artifacts")
 for _f, _d in (("--debug", "Debug objects, keep release objects"),
@@ -289,50 +288,3 @@ def _rmtree(p: Path):
     if p.exists():
         shutil.rmtree(p)
         print(f"  [CLEAN] {p}")
-
-
-def cmd_build(args: list[str]):
-    if args and args[0] in ("--help", "-h"):
-        print("Usage: ./mkdc build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--mcmd2] [--skip-assets] [--with-q2save]")
-        print("  Full Dreamcast build: renderer x sound backend + assets + CDI (pvr + config.mk SND_BACKEND, default aica).")
-        print("  VMU-only by default; --with-q2save adds classic .sav support; --mcmd2 compiles and packages MCMD2 models.")
-        print()
-        print("Examples:")
-        print("  ./mkdc build")
-        print("  ./mkdc build --release")
-        print("  ./mkdc build --rend gldc --snd aldc --skip-assets")
-        print("  ./mkdc build --release --mcmd2   (MCMD2-capable engine + .mcmd2 assets)")
-        return
-    flags = _parse_common(args, _BUILD_CMD, ("gldc", "pvr"), ("off", "aldc", "aica"))
-    release = flags["type"] == "release"
-    skip_assets = "--skip-assets" in args
-    rends = ("pvr",) if flags["rend"] is None else (flags["rend"],)
-    snds = (default_snd(cfg.PROJECT_ROOT),) if flags["snd"] is None else (flags["snd"],)
-
-    # Default: pvr + config.mk SND_BACKEND. --rend/--snd explícitos limitan la matriz.
-    for rend in rends:
-        rend_targets = ("gl",) if rend == "gldc" else ("pvr",)
-        if not release:
-            rend_targets = tuple(f"debug.{t}" for t in rend_targets)
-        for make_target in rend_targets:
-            for snd in snds:
-                extra = (f"SND_BACKEND={snd} USE_CLASSIC_SAVES={_q2save_opt(flags['q2save'])}"
-                         + (" MCMD2=1" if flags["mcmd2"] else ""))
-                _make("dreamcast", make_target, extra)
-
-    _sync_dc_binaries(cfg.QUAKE2_DIR)
-
-    if skip_assets:
-        return
-
-    from cook.q2stuff import stage_q2stuff
-    from cook.tex import cmd_cook_tex
-    from sync.engine import sync_view
-    from sync.cdi import cmd_cdi, DC_DISC_COOK_TEX_FLAGS
-
-    stage_q2stuff()
-    cmd_cook_tex(dict(DC_DISC_COOK_TEX_FLAGS))
-
-    sync_view("dc", mcmd2=flags["mcmd2"])
-    cmd_cdi({"rend": rends[0], "snd": snds[0], "release": release,
-             "mcmd2": flags["mcmd2"]})

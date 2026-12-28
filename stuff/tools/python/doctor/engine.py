@@ -228,9 +228,9 @@ def check_emus() -> list:
 
     return [
         _check_tool_path("emu.flycast", "FLYCAST_BIN", cfg.FLYCAST_BIN,
-                         "Needed for ./mkdc rundc --emulator flycast"),
-        _check_tool_path("emu.nitrocast", "NITROCAST_BIN", cfg.NITROCAST_BIN,
                          "Needed for ./mkdc rundc (default emulator)"),
+        _check_tool_path("emu.nitrocast", "NITROCAST_BIN", cfg.NITROCAST_BIN,
+                         "Needed for ./mkdc rundc --emulator nitrocast"),
         _check_tool_path("emu.deecy", "DEE_BIN", cfg.DEE_BIN,
                          "Needed for ./mkdc rundc --emulator deecy"),
         _check_tool_path("emu.nulldc3", "NULLDC3_BIN", cfg.NULLDC3_BIN,
