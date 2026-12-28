@@ -1659,7 +1659,7 @@ CL_AddLasers(void)
 }
 
 void
-CL_ProcessSustain()
+CL_ProcessSustain(void)
 {
 	cl_sustain_t *s;
 	int i;

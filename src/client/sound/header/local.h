@@ -422,10 +422,10 @@ void AL_RawSamples(int samples, int rate, int width,
  * Unqueues any raw samples
  * still in flight
  */
-void AL_UnqueueRawSamples();
+void AL_UnqueueRawSamples(void);
 
-void AL_Underwater();
-void AL_Overwater();
+void AL_Underwater(void);
+void AL_Overwater(void);
 
 #endif /* USE_OPENAL */
 

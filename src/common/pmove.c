@@ -1292,7 +1292,7 @@ PM_ClampAngles(void)
 
 #if !defined(DEDICATED_ONLY)
 static void
-PM_CalculateViewHeightForDemo()
+PM_CalculateViewHeightForDemo(void)
 {
 	if (pm->s.pm_type == PM_GIB)
 		pm->viewheight = 8;
@@ -1305,7 +1305,7 @@ PM_CalculateViewHeightForDemo()
 }
 
 static void
-PM_CalculateWaterLevelForDemo()
+PM_CalculateWaterLevelForDemo(void)
 {
 	vec3_t point;
 	int cont;
@@ -1326,7 +1326,7 @@ PM_CalculateWaterLevelForDemo()
 }
 
 static void
-PM_UpdateUnderwaterSfx()
+PM_UpdateUnderwaterSfx(void)
 {
 	static int underwater;
 

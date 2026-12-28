@@ -830,7 +830,7 @@ R_JoinAreas(lmrect_t *adding, lmrect_t *obj)
 
 /* Upload dynamic lights to each lightmap texture (multitexture path only) */
 static void
-R_RegenAllLightmaps()
+R_RegenAllLightmaps(void)
 {
 	if ( !gl_config.multitexture || r_fullbright->value || !r_dynamic->value )
 	{

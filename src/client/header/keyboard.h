@@ -288,14 +288,14 @@ extern int		chat_bufferlen;
 extern int		chat_cursorpos;
 extern qboolean	chat_team;
 
-qboolean IN_NumpadIsOn();
+qboolean IN_NumpadIsOn(void);
 void Char_Event(int key);
 void Key_Event(int key, qboolean down, qboolean special);
 void Key_Init(void);
 void Key_Shutdown(void);
 void Key_WriteBindings(FILE *f);
-void Key_ReadConsoleHistory();
-void Key_WriteConsoleHistory();
+void Key_ReadConsoleHistory(void);
+void Key_WriteConsoleHistory(void);
 void Key_SetBinding(int keynum, const char *binding);
 void Key_MarkAllUp(void);
 void Controller_Rumble(

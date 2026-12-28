@@ -179,7 +179,7 @@ SockadrToNetadr(struct sockaddr_storage *s, netadr_t *a)
 }
 
 void
-NET_Init()
+NET_Init(void)
 {
 }
 

@@ -1127,7 +1127,7 @@ Key_WriteBindings(FILE *f)
 }
 
 void
-Key_WriteConsoleHistory()
+Key_WriteConsoleHistory(void)
 {
 #ifdef PLATFORM_DC
 	/* The Dreamcast FS backend (IO_FOpen) returns a non-stdio FILE* (an
@@ -1181,7 +1181,7 @@ Key_WriteConsoleHistory()
 
 /* initializes key_lines from history file, if available */
 void
-Key_ReadConsoleHistory()
+Key_ReadConsoleHistory(void)
 {
 #ifdef PLATFORM_DC
 	/* See Key_WriteConsoleHistory(): DC has no persistent writable storage

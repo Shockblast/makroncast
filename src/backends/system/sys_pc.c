@@ -461,7 +461,7 @@ Sys_IsFile(const char *path)
 }
 
 char *
-Sys_GetHomeDir()
+Sys_GetHomeDir(void)
 {
 	static char dir[MAX_OSPATH];
 

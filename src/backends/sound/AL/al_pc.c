@@ -873,13 +873,13 @@ AL_IssuePlaysounds(void)
  * when silence is triggered.
  */
 void
-AL_UnqueueRawSamples()
+AL_UnqueueRawSamples(void)
 {
 	AL_StreamDie();
 }
 
 static void
-AL_UpdateReverb()
+AL_UpdateReverb(void)
 {
 #ifdef USE_AL_EFX
 	int reverb_effect;
@@ -923,7 +923,7 @@ AL_UpdateReverb()
 }
 
 static void
-AL_UpdateUnderwater()
+AL_UpdateUnderwater(void)
 {
 #ifdef USE_AL_EFX
 	int i;
@@ -1088,7 +1088,7 @@ AL_Platform_Update(void)
  * Enables underwater effect
  */
 void
-AL_Underwater()
+AL_Underwater(void)
 {
 	int i;
 
@@ -1115,7 +1115,7 @@ AL_Underwater()
  * Disables the underwater effect
  */
 void
-AL_Overwater()
+AL_Overwater(void)
 {
 	int i;
 
@@ -1146,7 +1146,7 @@ AL_Overwater()
  * Set up the stream sources
  */
 static void
-AL_InitStreamSource()
+AL_InitStreamSource(void)
 {
  	alSource3f(al_music_source, AL_POSITION, 0.0, 0.0, 0.0);
 	alSource3f(al_music_source, AL_VELOCITY, 0.0, 0.0, 0.0);
@@ -1159,7 +1159,7 @@ AL_InitStreamSource()
 
 #ifdef USE_AL_EFX
 static qboolean
-AL_Efx_Enabled()
+AL_Efx_Enabled(void)
 {
 	if (alAuxiliaryEffectSloti &&
 		alDeleteAuxiliaryEffectSlots &&
@@ -1181,7 +1181,7 @@ AL_Efx_Enabled()
  * Set up the underwater filter
  */
 static void
-AL_InitUnderwaterFilter()
+AL_InitUnderwaterFilter(void)
 {
 	underwaterFilter = 0;
 
