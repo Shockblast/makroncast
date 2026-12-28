@@ -1461,6 +1461,14 @@ R_GetBrushesLighting(void)
 	}
 }
 
+/* Match the historical byte color quantization (byte value normalized by
+ * 255) while using GL_FLOAT colors so GLdc's attribute fast path stays on. */
+static inline float
+R_DlightQ3Color(float v)
+{
+	return (float)(byte)v * (1.0f / 255.0f);
+}
+
 /*
  * Q3-style dynamic pass for r_dynamic == 2 (additive, no lightmap rebake).
  *
@@ -1485,6 +1493,13 @@ R_RenderDlightsQ3(void)
 	float cutoff;
 	float gain, alpha, g0, g1, g2;
 	int limit;
+	int q3blend, bmode;
+	dlight_t *dl;
+	float dl_radius[MAX_DLIGHTS];
+	float dl_scale[MAX_DLIGHTS];
+	float dl_color[MAX_DLIGHTS][3];
+	int dl_blend[MAX_DLIGHTS];
+	byte dl_valid[MAX_DLIGHTS];
 
 	c_q3blob_marked = 0;
 	c_q3blob_surfs = 0;
@@ -1514,6 +1529,45 @@ R_RenderDlightsQ3(void)
 	 * Force single-texturing like the post-world state (idempotent). */
 	R_EnableMultitexture(false);
 
+	/* No dlight marks means no marked surface anywhere (world or brush):
+	 * skip the chain walk and all GL state churn (most frames). */
+	if (r_newrefdef.num_dlights <= 0 || r_dlight_marked <= 0)
+	{
+		return;
+	}
+
+	/* Per-light invariants hoisted out of the surface/vertex loops:
+	 * the reciprocal and the color/gain/blend selection were previously
+	 * recomputed for every marked surface and the cvar tested per vertex. */
+	q3blend = r_dlight_q3_blend ? (int)r_dlight_q3_blend->value : 0;
+	for (lnum = 0; lnum < limit && lnum < r_newrefdef.num_dlights; lnum++)
+	{
+		dl = &r_newrefdef.dlights[lnum];
+		if (dl->intensity < 1.0f)
+		{
+			dl_valid[lnum] = 0;
+			continue;
+		}
+		dl_valid[lnum] = 1;
+		dl_radius[lnum] = dl->intensity;
+		dl_scale[lnum] = 1.0f / dl->intensity;
+		dl_color[lnum][0] = dl->color[0] * 255.0f;
+		dl_color[lnum][1] = dl->color[1] * 255.0f;
+		dl_color[lnum][2] = dl->color[2] * 255.0f;
+		if (q3blend == 1)
+		{
+			dl_blend[lnum] = 1;
+		}
+		else if (q3blend == 2 && dl->additive)
+		{
+			dl_blend[lnum] = 2;
+		}
+		else
+		{
+			dl_blend[lnum] = 0;
+		}
+	}
+
 	R_Bind(r_dlighttexture->texnum);
 	R_TexEnv(GL_MODULATE);
 
@@ -1530,7 +1584,7 @@ R_RenderDlightsQ3(void)
 	 * 0 (default): Q3 fiel DST_COLOR,ONE en todas.
 	 * 1: SRC_ALPHA,ONE global (alpha = modulate x r_dlight_gain).
 	 * 2: por luz como Q3 (dl->additive: ONE,ONE; resto: DST_COLOR,ONE). */
-	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+	if (q3blend == 1)
 	{
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 	}
@@ -1546,6 +1600,14 @@ R_RenderDlightsQ3(void)
 	glDepthFunc(GL_LEQUAL);
 	glEnable(GL_POLYGON_OFFSET_FILL);
 	glPolygonOffset(-1.0f, -1.0f);
+
+	/* Enable the client arrays once for the whole pass: GLdc resets its
+	 * attribute cache (and fast-path state) on every enable/disable, so
+	 * toggling per poly was extra work on SH-4. Pointer changes below
+	 * only update addresses (same type/stride). */
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glEnableClientState(GL_COLOR_ARRAY);
 
 	for (i = 0; i < MAX_LIGHTMAPS; i++)
 	{
@@ -1622,33 +1684,32 @@ R_RenderDlightsQ3(void)
 
 			for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
 			{
-				dlight_t *dl;
 				vec3_t dlorigin, tmp;
 				float radius, scale;
-				float fcolor[3];
+				float *fcolor;
 
 				if (lnum >= limit)
 				{
 					break;
+				}
+				if (!dl_valid[lnum])
+				{
+					continue;
 				}
 				if (!(surf->dlightbits & (1 << lnum)))
 				{
 					continue;
 				}
 
-				dl = &r_newrefdef.dlights[lnum];
-				radius = dl->intensity;
-
-				if (radius < 1.0f)
-				{
-					continue;
-				}
-				scale = 1.0f / radius;
+				bmode = dl_blend[lnum];
+				radius = dl_radius[lnum];
+				scale = dl_scale[lnum];
+				fcolor = dl_color[lnum];
 
 				/* Modo 2 (por luz, Q3): las aditivas van ONE,ONE. */
-				if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2)
+				if (q3blend == 2)
 				{
-					if (dl->additive)
+					if (bmode == 2)
 					{
 						glBlendFunc(GL_ONE, GL_ONE);
 					}
@@ -1660,6 +1721,7 @@ R_RenderDlightsQ3(void)
 
 				if (ent)
 				{
+					dl = &r_newrefdef.dlights[lnum];
 					VectorSubtract(dl->origin, ent->origin, dlorigin);
 					if (rotated)
 					{
@@ -1671,29 +1733,22 @@ R_RenderDlightsQ3(void)
 				}
 				else
 				{
-					VectorCopy(dl->origin, dlorigin);
+					VectorCopy(r_newrefdef.dlights[lnum].origin, dlorigin);
 				}
-
-				/* Q3 source levels (color x255, blob texel): the
-				 * multiply blend caps itself at 2x dst. */
-				fcolor[0] = dl->color[0] * 255.0f;
-				fcolor[1] = dl->color[1] * 255.0f;
-				fcolor[2] = dl->color[2] * 255.0f;
 
 				drew = false;
 				for (p = surf->polys; p != NULL; p = p->chain)
 				{
 					float *v;
 					int n, j, nout;
-					/* Fan (0, j-1, j) clipped to blob space, emitted
-					 * as a triangle list. 64-vert cap (PVR precedent). */
+					/* Fan (0, j-1, j) clipped to blob space, drawn
+					 * through an index list. 64-vert cap (PVR
+					 * precedent). Float colors keep GLdc on its
+					 * attribute fast path. */
 					float vuv[64][2];
-					byte vcol[64][4];
+					float vcol[64][4];
 					byte vclip[64];
-					float xyz[62 * 3 * 3];
-					float uv[62 * 3 * 2];
-					byte col[62 * 3 * 4];
-					float *vv;
+					GLushort idx[62 * 3];
 
 					n = p->numverts;
 					if (n > 64)
@@ -1783,7 +1838,7 @@ R_RenderDlightsQ3(void)
 						 * modulate. No apagar el RGB en verts clipados evita
 						 * cortes en abanicos gruesos; el borde cero del blob
 						 * hace el recorte circular. */
-						if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+						if (bmode == 1)
 						{
 							alpha = modulate * gain;
 
@@ -1791,12 +1846,12 @@ R_RenderDlightsQ3(void)
 							{
 								alpha = 1.0f;
 							}
-							vcol[j][0] = (byte)fcolor[0];
-							vcol[j][1] = (byte)fcolor[1];
-							vcol[j][2] = (byte)fcolor[2];
-							vcol[j][3] = (byte)(alpha * 255.0f);
+							vcol[j][0] = R_DlightQ3Color(fcolor[0]);
+							vcol[j][1] = R_DlightQ3Color(fcolor[1]);
+							vcol[j][2] = R_DlightQ3Color(fcolor[2]);
+							vcol[j][3] = R_DlightQ3Color(alpha * 255.0f);
 						}
-						else if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2 && dl->additive)
+						else if (bmode == 2)
 						{
 							g0 = fcolor[0] * modulate * gain;
 							g1 = fcolor[1] * modulate * gain;
@@ -1814,17 +1869,17 @@ R_RenderDlightsQ3(void)
 							{
 								g2 = 255.0f;
 							}
-							vcol[j][0] = (byte)g0;
-							vcol[j][1] = (byte)g1;
-							vcol[j][2] = (byte)g2;
-							vcol[j][3] = (byte)(modulate * 255.0f);
+							vcol[j][0] = R_DlightQ3Color(g0);
+							vcol[j][1] = R_DlightQ3Color(g1);
+							vcol[j][2] = R_DlightQ3Color(g2);
+							vcol[j][3] = R_DlightQ3Color(modulate * 255.0f);
 						}
 						else
 						{
-							vcol[j][0] = (byte)(fcolor[0] * modulate);
-							vcol[j][1] = (byte)(fcolor[1] * modulate);
-							vcol[j][2] = (byte)(fcolor[2] * modulate);
-							vcol[j][3] = (byte)(modulate * 255.0f);
+							vcol[j][0] = R_DlightQ3Color(fcolor[0] * modulate);
+							vcol[j][1] = R_DlightQ3Color(fcolor[1] * modulate);
+							vcol[j][2] = R_DlightQ3Color(fcolor[2] * modulate);
+							vcol[j][3] = R_DlightQ3Color(modulate * 255.0f);
 						}
 						v += VERTEXSIZE;
 					}
@@ -1833,32 +1888,15 @@ R_RenderDlightsQ3(void)
 					for (j = 2; j < n; j++)
 					{
 						int a = 0, b = j - 1, c = j;
-						int k, idx[3];
 
 						if (vclip[a] & vclip[b] & vclip[c])
 						{
 							continue;
 						}
 
-						idx[0] = a;
-						idx[1] = b;
-						idx[2] = c;
-						vv = p->verts[0];
-						for (k = 0; k < 3; k++)
-						{
-							float *sv = vv + idx[k] * VERTEXSIZE;
-
-							xyz[nout * 3 + 0] = sv[0];
-							xyz[nout * 3 + 1] = sv[1];
-							xyz[nout * 3 + 2] = sv[2];
-							uv[nout * 2 + 0] = vuv[idx[k]][0];
-							uv[nout * 2 + 1] = vuv[idx[k]][1];
-							col[nout * 4 + 0] = vcol[idx[k]][0];
-							col[nout * 4 + 1] = vcol[idx[k]][1];
-							col[nout * 4 + 2] = vcol[idx[k]][2];
-							col[nout * 4 + 3] = vcol[idx[k]][3];
-							nout++;
-						}
+						idx[nout++] = (GLushort)a;
+						idx[nout++] = (GLushort)b;
+						idx[nout++] = (GLushort)c;
 					}
 
 					if (!nout)
@@ -1866,16 +1904,12 @@ R_RenderDlightsQ3(void)
 						continue;
 					}
 
-					glEnableClientState(GL_VERTEX_ARRAY);
-					glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-					glEnableClientState(GL_COLOR_ARRAY);
-					glVertexPointer(3, GL_FLOAT, 0, xyz);
-					glTexCoordPointer(2, GL_FLOAT, 0, uv);
-					glColorPointer(4, GL_UNSIGNED_BYTE, 0, col);
-					glDrawArrays(GL_TRIANGLES, 0, nout);
-					glDisableClientState(GL_COLOR_ARRAY);
-					glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-					glDisableClientState(GL_VERTEX_ARRAY);
+					glVertexPointer(3, GL_FLOAT,
+						VERTEXSIZE * sizeof(GLfloat), p->verts[0]);
+					glTexCoordPointer(2, GL_FLOAT, 0, vuv);
+					glColorPointer(4, GL_FLOAT, 0, vcol);
+					glDrawElements(GL_TRIANGLES, nout,
+						GL_UNSIGNED_SHORT, idx);
 					c_q3blob_tris += nout / 3;
 					drew = true;
 				}
@@ -1890,6 +1924,10 @@ R_RenderDlightsQ3(void)
 			}
 		}
 	}
+
+	glDisableClientState(GL_COLOR_ARRAY);
+	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+	glDisableClientState(GL_VERTEX_ARRAY);
 
 	glDepthFunc(GL_LEQUAL);
 	glDisable(GL_POLYGON_OFFSET_FILL);

@@ -1091,13 +1091,13 @@ void PVR_DrawWorldLightmaps(void)
  * (additive: ONE,ONE). r_dlight_gain scales mode 1 (vertex alpha)
  * and mode-2 additive pools (premultiplied RGB), like the GL fill. */
 static int
-PVR_DlightQ3Blend(const dlight_t *dl)
+PVR_DlightQ3Blend(int q3blend, const dlight_t *dl)
 {
-	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 1)
+	if (q3blend == 1)
 	{
 		return 1;
 	}
-	if (r_dlight_q3_blend && r_dlight_q3_blend->value == 2 && dl->additive)
+	if (q3blend == 2 && dl->additive)
 	{
 		return 2;
 	}
@@ -1124,10 +1124,10 @@ PVR_DlightQ3ApplyBlend(int mode, int *cur)
 		PVR_SetBlend(PVR_GL_DST_COLOR, PVR_GL_ONE);
 	}
 	*cur = mode;
-	/* No flush here: the caller binds the dlight texture next, and
-	 * flushing now would emit a header carrying the previous texture
-	 * with zero vertices before the correct one. PVR_EmitPoly flushes
-	 * lazily on the first emitted poly. */
+	/* No flush here: the caller has already bound the dlight texture
+	 * when opening the pass, and PVR_EmitPoly flushes lazily on the
+	 * first emitted poly (never a header carrying the previous texture
+	 * with zero vertices). */
 }
 
 void
@@ -1143,7 +1143,8 @@ PVR_DrawDlightsQ3(void)
 	vec3_t planeU, planeV, ref, dist, dlorigin;
 	vec3_t forward, right, up, tmp;
 	float radius, scale, side, perp, modulate, len, inv;
-	float fcol[3], fr, fg, fb;
+	const float *fcol;
+	float fr, fg, fb;
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	byte vclip[PVR_MAX_POLY_VERTS];
@@ -1157,6 +1158,12 @@ PVR_DrawDlightsQ3(void)
 	qboolean backface;
 	qboolean rotated = false;
 	int clip;
+	int q3blend;
+	float dl_radius[MAX_DLIGHTS];
+	float dl_scale[MAX_DLIGHTS];
+	float dl_fcol[MAX_DLIGHTS][3];
+	int dl_bmode[MAX_DLIGHTS];
+	byte dl_valid[MAX_DLIGHTS];
 
 	if (!r_dynamic || r_dynamic->value != 2)
 		return;
@@ -1168,9 +1175,36 @@ PVR_DrawDlightsQ3(void)
 		return;
 	if (r_newrefdef.num_dlights <= 0)
 		return;
+	if (r_dlight_marked <= 0)
+		return;
 
 	limit = R_DlightWorldLimit();
 	gain = (r_dlight_gain) ? r_dlight_gain->value : 1.0f;
+
+	/* Per-light invariants hoisted out of the surface/vertex loops: the
+	 * reciprocal, color scale and blend mode were recomputed for every
+	 * marked surface/light pair. */
+	q3blend = r_dlight_q3_blend ? (int)r_dlight_q3_blend->value : 0;
+	for (i = 0; i < limit && i < r_newrefdef.num_dlights; i++)
+	{
+		dl = &r_newrefdef.dlights[i];
+		if (dl->intensity < 1.0f)
+		{
+			dl_valid[i] = 0;
+			continue;
+		}
+		dl_valid[i] = 1;
+		radius = dl->intensity;
+		dl_radius[i] = radius;
+		/* FSRRA + 1 Newton step: radius >= 1.0 above, never zero. */
+		scale = shz_invf_fsrra(radius);
+		scale = scale * (2.0f - radius * scale);
+		dl_scale[i] = scale;
+		dl_fcol[i][0] = dl->color[0] * 255.0f * PVR_DLIGHTQ3_GAIN;
+		dl_fcol[i][1] = dl->color[1] * 255.0f * PVR_DLIGHTQ3_GAIN;
+		dl_fcol[i][2] = dl->color[2] * 255.0f * PVR_DLIGHTQ3_GAIN;
+		dl_bmode[i] = PVR_DlightQ3Blend(q3blend, dl);
+	}
 
 	/* World-space pass: never depend on caller matrix state. */
 	PVR_RestoreWorldMatrix();
@@ -1218,21 +1252,16 @@ PVR_DrawDlightsQ3(void)
 					break;
 				if (!(s->dlightbits & (1 << lnum)))
 					continue;
+				if (!dl_valid[lnum])
+					continue;
 
 				dl = &r_newrefdef.dlights[lnum];
-				radius = dl->intensity;
-				if (radius < 1.0f)
-					continue;
-				/* FSRRA + 1 Newton step: radius >= 1.0 above, never zero. */
-				scale = shz_invf_fsrra(radius);
-				scale = scale * (2.0f - radius * scale);
-				bmode = PVR_DlightQ3Blend(dl);
+				radius = dl_radius[lnum];
+				scale = dl_scale[lnum];
+				bmode = dl_bmode[lnum];
+				fcol = dl_fcol[lnum];
 
 				VectorCopy(dl->origin, dlorigin);
-
-				fcol[0] = dl->color[0] * 255.0f * PVR_DLIGHTQ3_GAIN;
-				fcol[1] = dl->color[1] * 255.0f * PVR_DLIGHTQ3_GAIN;
-				fcol[2] = dl->color[2] * 255.0f * PVR_DLIGHTQ3_GAIN;
 
 				for (p = s->polys; p; p = p->chain)
 				{
@@ -1245,9 +1274,7 @@ PVR_DrawDlightsQ3(void)
 					andbits = ~0ull;
 					for (j = 0; j < n; j++)
 					{
-						pvert[0] = GLPolyGetCoord(p, j, 0);
-						pvert[1] = GLPolyGetCoord(p, j, 1);
-						pvert[2] = GLPolyGetCoord(p, j, 2);
+						GLPolyDecodePos(p, j, pvert);
 						VectorSubtract(dlorigin, pvert, dist);
 						uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 						vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
@@ -1347,10 +1374,10 @@ PVR_DrawDlightsQ3(void)
 						PVR_ListBegin(PVR_LIST_TR_POLY);
 						PVR_SetTexEnv(PVR_GL_MODULATE);
 						PVR_SetWrap(PVR_WRAP_CLAMP);
+						PVR_BindTexture(r_dlighttexture);
 						tr_open = 1;
 					}
 					PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
-					PVR_BindTexture(r_dlighttexture);
 					PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
 				}
 			}
@@ -1418,15 +1445,14 @@ PVR_DrawDlightsQ3(void)
 				break;
 			if (!(s->dlightbits & (1 << lnum)))
 				continue;
+			if (!dl_valid[lnum])
+				continue;
 
 			dl = &r_newrefdef.dlights[lnum];
-			radius = dl->intensity;
-			if (radius < 1.0f)
-				continue;
-			/* FSRRA + 1 Newton step: radius >= 1.0 above, never zero. */
-			scale = shz_invf_fsrra(radius);
-			scale = scale * (2.0f - radius * scale);
-			bmode = PVR_DlightQ3Blend(dl);
+			radius = dl_radius[lnum];
+			scale = dl_scale[lnum];
+			bmode = dl_bmode[lnum];
+			fcol = dl_fcol[lnum];
 
 			VectorSubtract(dl->origin, e->origin, dlorigin);
 			if (rotated)
@@ -1436,10 +1462,6 @@ PVR_DrawDlightsQ3(void)
 				dlorigin[1] = -DotProduct(tmp, right);
 				dlorigin[2] = DotProduct(tmp, up);
 			}
-
-			fcol[0] = dl->color[0] * 255.0f * PVR_DLIGHTQ3_GAIN;
-			fcol[1] = dl->color[1] * 255.0f * PVR_DLIGHTQ3_GAIN;
-			fcol[2] = dl->color[2] * 255.0f * PVR_DLIGHTQ3_GAIN;
 
 			for (p = s->polys; p; p = p->chain)
 			{
@@ -1452,9 +1474,7 @@ PVR_DrawDlightsQ3(void)
 				andbits = ~0ull;
 				for (j = 0; j < n; j++)
 				{
-					pvert[0] = GLPolyGetCoord(p, j, 0);
-					pvert[1] = GLPolyGetCoord(p, j, 1);
-					pvert[2] = GLPolyGetCoord(p, j, 2);
+					GLPolyDecodePos(p, j, pvert);
 					VectorSubtract(dlorigin, pvert, dist);
 					uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 					vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
@@ -1554,10 +1574,10 @@ PVR_DrawDlightsQ3(void)
 					PVR_ListBegin(PVR_LIST_TR_POLY);
 					PVR_SetTexEnv(PVR_GL_MODULATE);
 					PVR_SetWrap(PVR_WRAP_CLAMP);
+					PVR_BindTexture(r_dlighttexture);
 					tr_open = 1;
 				}
 				PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
-				PVR_BindTexture(r_dlighttexture);
 				PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
 			}
 		}

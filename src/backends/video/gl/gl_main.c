@@ -1311,7 +1311,9 @@ R_RenderView(refdef_t *fd)
 
 	/* Q3 blob after the opaque entities (see R_RenderDlightsQ3): world +
 	 * brush-model depth is complete for the EQUAL test. */
+	Metrics_Begin("R_Dlights");
 	R_RenderDlightsQ3();
+	Metrics_End();
 
 	Metrics_Begin("R_Shadows");
 	R_DrawBlobShadows(R_DrawBlobShadowQuad);
