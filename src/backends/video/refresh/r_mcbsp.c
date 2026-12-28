@@ -47,6 +47,7 @@
 
 static int mcbr_sec_ofs[MCBR_MAX_SECTIONS];
 static int mcbr_sec_len[MCBR_MAX_SECTIONS];
+static uint32_t mcbr_flags;
 static fileHandle_t mcbr_f;
 static byte *mcbr_scratch;
 static int mcbr_scratch_len;
@@ -60,6 +61,7 @@ MCBR_ResetSections(void)
 {
 	memset(mcbr_sec_ofs, 0, sizeof(mcbr_sec_ofs));
 	memset(mcbr_sec_len, 0, sizeof(mcbr_sec_len));
+	mcbr_flags = 0;
 }
 
 static qboolean
@@ -77,6 +79,7 @@ MCBR_FindSections(const byte *base, int length)
 		return false;
 	}
 
+	mcbr_flags = LittleLong(*(const uint32_t *)(base + 8));
 	nsec = LittleLong(*(const uint32_t *)(base + 4 * 5));
 
 	if (nsec > 64)
@@ -285,6 +288,9 @@ static void
 MCBSP_LoadLightdata(model_t *loadmodel)
 {
 	int len = mcbr_sec_len[MCB_SEC_LIGHTDATA];
+	qboolean packed = (mcbr_flags & MCB_FLAG_LIGHT565) != 0;
+
+	r_lightdata565 = packed;
 
 	loadmodel->lightdata = NULL;
 	loadmodel->lightdata_filelen = 0;
@@ -292,6 +298,11 @@ MCBSP_LoadLightdata(model_t *loadmodel)
 	if (len <= 0)
 	{
 		return; /* fullbright map */
+	}
+
+	if (packed && (len & 1))
+	{
+		Com_Error(ERR_DROP, "MCBSP: odd packed lightdata length %d", len);
 	}
 
 	loadmodel->lightdata = Hunk_Alloc(len);

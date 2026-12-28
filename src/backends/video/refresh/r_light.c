@@ -12,6 +12,7 @@
 int r_dlightframecount;
 vec3_t lightspot;
 cplane_t *lightplane;
+qboolean r_lightdata565;
 
 /* Per-frame dlight stats: reset in R_PushDlights. */
 int r_dlight_marked;
@@ -353,8 +354,9 @@ static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3
 	cplane_t	*plane;
 	float		r;
 	msurface_t	*surf;
-	int			i, j, maps;
+	int			i, maps;
 	int			ds, dt, s, t;
+	int			lb, rr, gg, bb;
 	mtexinfo_t	*tex;
 	byte		*lightmap;
 
@@ -421,17 +423,21 @@ static float R_RecursiveLightPoint(mnode_t *node, vec3_t start, vec3_t end, vec3
 		lightmap = surf->samples;
 		VectorCopy(vec3_origin, out_color);
 
-		lightmap += 3 * (dt * ((surf->extents[0] >> 4) + 1) + ds);
+		lb = r_lightdata565 ? 2 : 3;
+		lightmap += (size_t)(dt * ((surf->extents[0] >> 4) + 1) + ds) * lb;
 
 		for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != 255; maps++)
 		{
 			const float *rgb = r_newrefdef.lightstyles[surf->styles[maps]].rgb;
 			float scale = r_modulate->value / 255.0f;
 
-			for (j = 0; j < 3; j++)
-				out_color[j] += lightmap[j] * rgb[j] * scale;
+			LM_DecodeLuxel(lightmap, r_lightdata565, &rr, &gg, &bb);
+			out_color[0] += rr * rgb[0] * scale;
+			out_color[1] += gg * rgb[1] * scale;
+			out_color[2] += bb * rgb[2] * scale;
 
-			lightmap += 3 * ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
+			lightmap += (size_t)((surf->extents[0] >> 4) + 1) *
+				((surf->extents[1] >> 4) + 1) * lb;
 		}
 
 		return 1;
@@ -778,6 +784,7 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 	int smax, tmax;
 	int r, g, b, a, max, grey;
 	int i, j, size;
+	int lb, rr, gg, bb;
 	byte *lightmap;
 	float scale[4];
 	int nummaps;
@@ -835,11 +842,12 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 	}
 
 	lightmap = surf->samples;
+	lb = r_lightdata565 ? 2 : 3;
 
 	/* Guard against truncated/mismatched light data (defensive: the
 	   container may be stale or corrupt): never read past the buffer. */
 	if (lightmap && r_worldmodel && r_worldmodel->lightdata &&
-		lightmap + (size_t)size * 3 * nummaps >
+		lightmap + (size_t)size * lb * nummaps >
 			r_worldmodel->lightdata + r_worldmodel->lightdata_filelen)
 	{
 		for (i = 0; i < size * 3; i++)
@@ -871,22 +879,26 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 			{
 				for (i = 0; i < size; i++, bl += 3)
 				{
-					bl[0] = lightmap[i * 3 + 0];
-					bl[1] = lightmap[i * 3 + 1];
-					bl[2] = lightmap[i * 3 + 2];
+					LM_DecodeLuxel(lightmap + (size_t)i * lb,
+						r_lightdata565, &rr, &gg, &bb);
+					bl[0] = rr;
+					bl[1] = gg;
+					bl[2] = bb;
 				}
 			}
 			else
 			{
 				for (i = 0; i < size; i++, bl += 3)
 				{
-					bl[0] = lightmap[i * 3 + 0] * scale[0];
-					bl[1] = lightmap[i * 3 + 1] * scale[1];
-					bl[2] = lightmap[i * 3 + 2] * scale[2];
+					LM_DecodeLuxel(lightmap + (size_t)i * lb,
+						r_lightdata565, &rr, &gg, &bb);
+					bl[0] = rr * scale[0];
+					bl[1] = gg * scale[1];
+					bl[2] = bb * scale[2];
 				}
 			}
 
-			lightmap += size * 3;
+			lightmap += (size_t)size * lb;
 		}
 	}
 	else
@@ -911,22 +923,26 @@ R_BuildLightMap(msurface_t *surf, byte *dest, int stride, int bytes)
 			{
 				for (i = 0; i < size; i++, bl += 3)
 				{
-					bl[0] += lightmap[i * 3 + 0];
-					bl[1] += lightmap[i * 3 + 1];
-					bl[2] += lightmap[i * 3 + 2];
+					LM_DecodeLuxel(lightmap + (size_t)i * lb,
+						r_lightdata565, &rr, &gg, &bb);
+					bl[0] += rr;
+					bl[1] += gg;
+					bl[2] += bb;
 				}
 			}
 			else
 			{
 				for (i = 0; i < size; i++, bl += 3)
 				{
-					bl[0] += lightmap[i * 3 + 0] * scale[0];
-					bl[1] += lightmap[i * 3 + 1] * scale[1];
-					bl[2] += lightmap[i * 3 + 2] * scale[2];
+					LM_DecodeLuxel(lightmap + (size_t)i * lb,
+						r_lightdata565, &rr, &gg, &bb);
+					bl[0] += rr * scale[0];
+					bl[1] += gg * scale[1];
+					bl[2] += bb * scale[2];
 				}
 			}
 
-			lightmap += size * 3;
+			lightmap += (size_t)size * lb;
 		}
 	}
 

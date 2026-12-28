@@ -508,6 +508,7 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadSurfedges(mod->name, &mod->surfedges, &mod->numsurfedges,
 		mod_base, &header->lumps[LUMP_SURFEDGES], 0);
 	mod->lightdata_filelen = header->lumps[LUMP_LIGHTING].filelen;
+	r_lightdata565 = false;
 	Mod_LoadLighting(&mod->lightdata, mod_base, &header->lumps[LUMP_LIGHTING]);
 
 	Mod_LoadPlanes (mod->name, &mod->planes, &mod->numplanes,

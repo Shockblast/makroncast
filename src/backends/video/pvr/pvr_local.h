@@ -93,7 +93,6 @@
 /* World lighting / luxels (16 world units per luxel, RGB triplets). */
 #define PVR_LUXEL_SHIFT        4
 #define PVR_LUXEL_INV          (1.0f / 16.0f)
-#define PVR_LUXEL_BYTES        3
 #define PVR_STYLE_NONE         255
 #define PVR_INTENSITY_FLOOR    1.0f
 #define PVR_DLIGHT_GAIN        2.0f

@@ -26,6 +26,7 @@
 /* Container flags */
 #define MCB_FLAG_HAS_COLLISION (1 << 0)
 #define MCB_FLAG_HAS_RENDER    (1 << 1)
+#define MCB_FLAG_LIGHT565      (1 << 3) /* SEC_LIGHTDATA packed RGB565 LE */
 
 /* Section ids */
 #define MCB_SEC_CMODEL      1

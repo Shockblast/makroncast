@@ -156,6 +156,7 @@ typedef struct {
 	qboolean dyn;
 	qboolean unlit;
 	qboolean bilinear;
+	qboolean packed;
 } pvr_lightctx_t;
 
 static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
@@ -173,6 +174,7 @@ static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
 	ctx->dyn = false;
 	ctx->unlit = true;
 	ctx->bilinear = false;
+	ctx->packed = false;
 
 	if (!surf || !surf->samples || !r_worldmodel->lightdata)
 		return;          /* unlit -> fullbright */
@@ -180,6 +182,7 @@ static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
 		return;          /* debug isolation: no lighting */
 	ctx->unlit = false;
 	ctx->bilinear = (pvr_vertexlight_bilineal && pvr_vertexlight_bilineal->value) ? true : false;
+	ctx->packed = r_lightdata565;
 
 	modulate = r_modulate->value;
 	for (maps = 0; maps < MAXLIGHTMAPS && surf->styles[maps] != PVR_STYLE_NONE; maps++) {
@@ -218,10 +221,23 @@ static void PVR_LightCtxInit(msurface_t *surf, pvr_lightctx_t *ctx)
 		ctx->dyn = true;
 }
 
+static inline void PVR_Luxel565(const byte *p, int *r, int *g, int *b)
+{
+	unsigned int v = (unsigned int)p[0] | ((unsigned int)p[1] << 8);
+	unsigned int r5 = (v >> 11) & 31u;
+	unsigned int g6 = (v >> 5) & 63u;
+	unsigned int b5 = v & 31u;
+
+	*r = (int)((r5 << 3) | (r5 >> 2));
+	*g = (int)((g6 << 2) | (g6 >> 4));
+	*b = (int)((b5 << 3) | (b5 >> 2));
+}
+
 static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_lightctx_t *ctx)
 {
 	mtexinfo_t *tex;
 	int smax, tmax, size, ls, lt, maps;
+	int lb;
 	float s, t;
 	float sat, fgrey;
 	float obb;
@@ -229,6 +245,9 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 	int ls0, ls1, lt0, lt1, ix, iy, rx, ry;
 	int o00, o10, o01, o11, w00, w10, w01, w11;
 	int nr, ng, nb;
+	int r00, g00, b00, r10, g10, b10;
+	int r01, g01, b01, r11, g11, b11;
+	int sr, sg, sb;
 
 	if (ctx->unlit)
 		return PVR_WHITE_ARGB;          /* unlit -> fullbright */
@@ -241,11 +260,10 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 	s = DotProduct(v, tex->vecs[0]) + tex->vecs[0][3] - surf->texturemins[0];
 	t = DotProduct(v, tex->vecs[1]) + tex->vecs[1][3] - surf->texturemins[1];
 
-	/* Lightdata stores RGB triplets per luxel per style (see the baker +
-	 * R_BuildLightMap): index with *3. A single-byte stride walks the
-	 * R/G/B channels as successive luxels and reads across style maps,
-	 * producing mottled brightness and white blowouts. */
+	/* Lightdata stores per-luxel styles: RGB888 (3 B) for raw BSPs/old
+	 * MCBSP, or packed RGB565 LE (2 B) with MCB_FLAG_LIGHT565. */
 	racc = gacc = bacc = 0;
+	lb = ctx->packed ? 2 : 3;
 	if (ctx->bilinear) {
 		/* Luxel centers sit at s = 16*i (the shared polygon builder's
 		 * +8 is the half-texel GL center offset), so the continuous
@@ -274,24 +292,31 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 		if (lt0 < 0) lt0 = 0; else if (lt0 >= tmax) lt0 = tmax - 1;
 		if (lt1 < 0) lt1 = 0; else if (lt1 >= tmax) lt1 = tmax - 1;
 
-		o00 = (lt0 * smax + ls0) * PVR_LUXEL_BYTES;
-		o10 = (lt0 * smax + ls1) * PVR_LUXEL_BYTES;
-		o01 = (lt1 * smax + ls0) * PVR_LUXEL_BYTES;
-		o11 = (lt1 * smax + ls1) * PVR_LUXEL_BYTES;
+		o00 = (lt0 * smax + ls0) * lb;
+		o10 = (lt0 * smax + ls1) * lb;
+		o01 = (lt1 * smax + ls0) * lb;
+		o11 = (lt1 * smax + ls1) * lb;
 		w00 = rx * ry;
 		w10 = ix * ry;
 		w01 = rx * iy;
 		w11 = ix * iy;
 
 		for (maps = 0; maps < ctx->nmaps; maps++) {
-			const byte *lm = surf->samples +
-				(size_t)maps * size * PVR_LUXEL_BYTES;
-			nr = (lm[o00] * w00 + lm[o10] * w10 +
-			      lm[o01] * w01 + lm[o11] * w11 + 32768) >> 16;
-			ng = (lm[o00 + 1] * w00 + lm[o10 + 1] * w10 +
-			      lm[o01 + 1] * w01 + lm[o11 + 1] * w11 + 32768) >> 16;
-			nb = (lm[o00 + 2] * w00 + lm[o10 + 2] * w10 +
-			      lm[o01 + 2] * w01 + lm[o11 + 2] * w11 + 32768) >> 16;
+			const byte *lm = surf->samples + (size_t)maps * size * lb;
+			if (ctx->packed) {
+				PVR_Luxel565(lm + o00, &r00, &g00, &b00);
+				PVR_Luxel565(lm + o10, &r10, &g10, &b10);
+				PVR_Luxel565(lm + o01, &r01, &g01, &b01);
+				PVR_Luxel565(lm + o11, &r11, &g11, &b11);
+			} else {
+				r00 = lm[o00]; g00 = lm[o00 + 1]; b00 = lm[o00 + 2];
+				r10 = lm[o10]; g10 = lm[o10 + 1]; b10 = lm[o10 + 2];
+				r01 = lm[o01]; g01 = lm[o01 + 1]; b01 = lm[o01 + 2];
+				r11 = lm[o11]; g11 = lm[o11 + 1]; b11 = lm[o11 + 2];
+			}
+			nr = (r00 * w00 + r10 * w10 + r01 * w01 + r11 * w11 + 32768) >> 16;
+			ng = (g00 * w00 + g10 * w10 + g01 * w01 + g11 * w11 + 32768) >> 16;
+			nb = (b00 * w00 + b10 * w10 + b01 * w01 + b11 * w11 + 32768) >> 16;
 			racc += (int)(nr * ctx->scale[maps][0]);
 			gacc += (int)(ng * ctx->scale[maps][1]);
 			bacc += (int)(nb * ctx->scale[maps][2]);
@@ -302,10 +327,15 @@ static uint32_t PVR_LightVertex(msurface_t *surf, const float *v, const pvr_ligh
 
 		for (maps = 0; maps < ctx->nmaps; maps++) {
 			const byte *lm = surf->samples +
-				(size_t)(maps * size + lt * smax + ls) * PVR_LUXEL_BYTES;
-			racc += (int)(lm[0] * ctx->scale[maps][0]);
-			gacc += (int)(lm[1] * ctx->scale[maps][1]);
-			bacc += (int)(lm[2] * ctx->scale[maps][2]);
+				(size_t)(maps * size + lt * smax + ls) * lb;
+			if (ctx->packed) {
+				PVR_Luxel565(lm, &sr, &sg, &sb);
+			} else {
+				sr = lm[0]; sg = lm[1]; sb = lm[2];
+			}
+			racc += (int)(sr * ctx->scale[maps][0]);
+			gacc += (int)(sg * ctx->scale[maps][1]);
+			bacc += (int)(sb * ctx->scale[maps][2]);
 		}
 	}
 

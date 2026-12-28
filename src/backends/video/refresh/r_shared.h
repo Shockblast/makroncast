@@ -869,6 +869,35 @@ void R_SetCacheState(struct msurface_s *surf);
  * dynamic-lightmap paths): true when a style moved past the
  * r_lightstyle_epsilon band since R_SetCacheState. */
 qboolean LM_StyleMoved(const struct msurface_s *surf);
+/* World lightdata storage format: true when loaded from an MCBSP whose
+ * MCB_FLAG_LIGHT565 is set (2 B/luxel packed RGB565 LE); raw bench BSPs and
+ * old containers keep RGB888 (3 B/luxel). Set by the model loaders. */
+extern qboolean r_lightdata565;
+
+/* Decode one lightdata luxel into 8-bit RGB. */
+static inline void LM_DecodeLuxel(const byte *p, qboolean packed,
+		int *r, int *g, int *b)
+{
+	if (packed)
+	{
+		unsigned int v = (unsigned int)p[0] |
+			((unsigned int)p[1] << 8);
+		unsigned int r5 = (v >> 11) & 31u;
+		unsigned int g6 = (v >> 5) & 63u;
+		unsigned int b5 = v & 31u;
+
+		*r = (int)((r5 << 3) | (r5 >> 2));
+		*g = (int)((g6 << 2) | (g6 >> 4));
+		*b = (int)((b5 << 3) | (b5 >> 2));
+	}
+	else
+	{
+		*r = p[0];
+		*g = p[1];
+		*b = p[2];
+	}
+}
+
 /* Shared lightmap baker (r_light.c, moved from gl_light.c). bytes selects the
  * output packing: 2 = RGB1555 (GL 16-bit atlas mode), 4 = RGBA (GL 32-bit
  * atlas mode and the PVR atlas build, which packs to RGB565 at upload). */
