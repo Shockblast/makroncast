@@ -450,6 +450,24 @@ R_LensTextureFor(const mk_flare_entry_t *fl)
 	return R_LensLoadSlot(idx);
 }
 
+/* A ray leaving a brush from inside never registers the exit surface as
+ * a hit: CM_ClipBoxToBrush only scores "enter" crossings and flags
+ * startsolid. That also covers brush-model liquids (func_water, e.g.
+ * base3's acid pool), which CM_PointContents(start, 0) never reports
+ * because they live in a submodel, not the world BSP. Trace back from
+ * the target to catch the surface crossed; opaque liquids (no
+ * SURF_TRANS) hide the flare, translucent ones stay see-through. */
+static qboolean
+R_FlareTraceSurfaceOpaque(const trace_t *tr)
+{
+	if (tr->fraction >= 1.0f)
+		return false;
+	if ((tr->contents & MASK_WATER) && tr->surface &&
+	    (tr->surface->flags & (SURF_TRANS33 | SURF_TRANS66)))
+		return false;
+	return true;
+}
+
 /*
  * World-LOS probe for one flare (shared by both backends through
  * R_FlareOcclusionTarget below).
@@ -485,7 +503,13 @@ R_FlareTraceBlocked(const vec3_t start, const vec3_t end)
 	{
 		tr = SV_Trace(start, vec3_origin, vec3_origin, end, NULL,
 				MASK_VISIBILITY);
-		return tr.fraction < 1.0f;
+		if (tr.fraction < 1.0f)
+			return true;
+		if (!tr.startsolid)
+			return false;
+		tr = SV_Trace(end, vec3_origin, vec3_origin, start, NULL,
+				MASK_VISIBILITY);
+		return R_FlareTraceSurfaceOpaque(&tr);
 	}
 
 	/* No server world (demo/cinematic/pic/map change): client
@@ -497,7 +521,13 @@ R_FlareTraceBlocked(const vec3_t start, const vec3_t end)
 		return false;
 	tr = CM_BoxTrace(start, end, vec3_origin, vec3_origin, 0,
 			MASK_VISIBILITY);
-	return tr.fraction < 1.0f;
+	if (tr.fraction < 1.0f)
+		return true;
+	if (!tr.startsolid)
+		return false;
+	tr = CM_BoxTrace(end, start, vec3_origin, vec3_origin, 0,
+			MASK_VISIBILITY);
+	return R_FlareTraceSurfaceOpaque(&tr);
 }
 
 /*
