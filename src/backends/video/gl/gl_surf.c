@@ -272,7 +272,7 @@ R_DrawGLPolyChain(glpoly_t *p, float soffset, float toffset)
  * in the world and blends them into the framebuffer.
  */
 static void
-R_BlendLightmaps(const model_t *currentmodel)
+R_BlendLightmaps(const model_t *currentmodel, const entity_t *currententity)
 {
 	/* don't bother if we're set to fullbright or multitexture is enabled */
 	if (gl_config.multitexture || r_fullbright->value || !r_worldmodel->lightdata)
@@ -326,6 +326,14 @@ R_BlendLightmaps(const model_t *currentmodel)
 				 surf != 0;
 				 surf = surf->lightmapchain)
 			{
+				/* Q3 mode keeps world + brush chains in one list so the
+				 * blob pass can see them; when blending a brush's static
+				 * lightmap only touch that entity's surfaces. */
+				if (currententity && surf->entity != currententity)
+				{
+					continue;
+				}
+
 				if (surf->polys)
 				{
 					// GL_COMBINE is not supported on GLdc, use GL_MODULATE
@@ -1219,7 +1227,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 
 	if (!(currententity->flags & RF_TRANSLUCENT))
 	{
-		R_BlendLightmaps(currentmodel);
+		R_BlendLightmaps(currentmodel, currententity);
 	}
 	else
 	{
@@ -1315,14 +1323,18 @@ R_DrawBrushModel(entity_t *currententity, const model_t *currentmodel)
 
 	glColor4f(1, 1, 1, 1);
 
-	/* Classic path only: each brush model rebuilds its own chains via
-	 * R_RenderBrushPoly below (consumed immediately by its blend pass).
-	 * Multitex chains are prebuilt once in R_DrawWorld (world walk +
+	/* Multitex chains are prebuilt once in R_DrawWorld (world walk +
 	 * R_GetBrushesLighting) and consumed after the entity pass
 	 * (R_RenderDlightsQ3); R_RenderBrushPoly doesn't re-chain in
-	 * multitex, so clearing here wipes the world chains as soon as any
-	 * brush is drawn (q3m 0 with marked surfaces). */
-	if (!gl_config.multitexture)
+	 * multitex, so clearing here would wipe the world chains. In the
+	 * classic !multitex path each brush rebuilds its lightmap chains via
+	 * R_RenderBrushPoly and R_BlendLightmaps blends them filtered by
+	 * entity; Q3 mode keeps them accumulated alongside the world chains
+	 * so R_RenderDlightsQ3 sees every visible brush surface. Other
+	 * classic modes keep the per-brush clear (or when the world was not
+	 * drawn this frame). */
+	if (!gl_config.multitexture &&
+		(r_dynamic->value != 2 || !r_drawworld->value))
 	{
 		Mem_Zero(gl_lms.lightmap_surfaces, sizeof(gl_lms.lightmap_surfaces));
 	}
@@ -1377,6 +1389,7 @@ R_GetBrushesLighting(void)
 {
 	int i, k;
 	vec3_t mins, maxs;
+	vec3_t vieworg, tmp, forward, right, up;
 	msurface_t *surf;
 	cplane_t *pplane;
 	dlight_t *lt;
@@ -1423,6 +1436,21 @@ R_GetBrushesLighting(void)
 			continue;
 		}
 
+		// Viewpoint in the entity's model space (R_DrawBrushModel does the
+		// same before its backface test): a moved elevator/door stays at
+		// its spawn coords, so comparing the world-space vieworg against
+		// its model-space planes drops the surfaces that should be chained
+		// and the Q3 blob pass then has nothing to draw on them.
+		VectorSubtract(r_newrefdef.vieworg, currententity->origin, vieworg);
+		if (currententity->angles[0] || currententity->angles[1] || currententity->angles[2])
+		{
+			AngleVectors(currententity->angles, forward, right, up);
+			VectorCopy(vieworg, tmp);
+			vieworg[0] = DotProduct(tmp, forward);
+			vieworg[1] = -DotProduct(tmp, right);
+			vieworg[2] = DotProduct(tmp, up);
+		}
+
 		// from R_DrawInlineBModel()
 		lt = r_newrefdef.dlights;
 
@@ -1447,7 +1475,7 @@ R_GetBrushesLighting(void)
 
 			// find which side of the node we are on
 			pplane = surf->plane;
-			dot = DotProduct(modelorg, pplane->normal) - pplane->dist;
+			dot = DotProduct(vieworg, pplane->normal) - pplane->dist;
 
 			if (((surf->flags & SURF_PLANEBACK) && (dot < -BACKFACE_EPSILON)) ||
 				(!(surf->flags & SURF_PLANEBACK) && (dot > BACKFACE_EPSILON)))
@@ -2000,7 +2028,7 @@ R_DrawWorld(void)
 	R_GetBrushesLighting();
 	R_RegenAllLightmaps();
 	R_DrawTextureChains();
-	R_BlendLightmaps(r_worldmodel);
+	R_BlendLightmaps(r_worldmodel, NULL);
 	R_DrawSkyBox();
 	R_DrawTriangleOutlines();
 	R_DrawFaceOutlines();

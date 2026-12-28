@@ -1163,15 +1163,22 @@ PVR_DlightQ3ApplyBlend(int mode, int *cur)
 void
 PVR_DrawDlightsQ3(void)
 {
-	int i, lnum, limit, j, n, k;
+	int i, lnum, limit, j, n, bi;
 	image_t *img;
+	image_t *bimg;
 	msurface_t *s;
+	msurface_t *bs;
 	entity_t *e;
 	entity_t *last_e = NULL;
+	entity_t *be;
+	const model_t *bm;
+	cplane_t *pplane;
 	dlight_t *dl;
 	glpoly_t *p;
 	vec3_t planeU, planeV, ref, dist, dlorigin;
 	vec3_t forward, right, up, tmp;
+	vec3_t bmins, bmaxs, borg, bforward, bright, bup, btmp;
+	float bdot;
 	float radius, scale, side, perp, modulate, len, inv;
 	const float *fcol;
 	float fr, fg, fb;
@@ -1414,206 +1421,259 @@ PVR_DrawDlightsQ3(void)
 		}
 	}
 
-	/* Brush entities (doors/platforms/buttons): deferred entries recorded
-	 * during the entity OP pass, same blob under the entity MVP (light
-	 * folded to model space like PVR_AddDynamicLightsVertex). Skip
-	 * translucent and warp surfaces (GL parity: single-textured base).
-	 * Mode-0 (lit base) entries double with vertex dlights exactly like
-	 * the world walk; mode-1 (white base) entries get blob-only. */
-	for (k = 0; k < s_lm_ent_n; k++)
+	/* Brush entities (doors/platforms/buttons): walk the visible brush
+	 * models directly instead of the deferred lightmap array, whose
+	 * 192-entry cap would drop the Q3 blob for later/smaller brush
+	 * entities (e.g. an elevator after many doors/buttons are visible).
+	 * Same blob under the entity MVP (light folded to model space like
+	 * PVR_AddDynamicLightsVertex). Skip translucent and warp surfaces
+	 * (GL parity: single-textured base). */
+	if (r_drawentities && r_drawentities->value)
 	{
-		e = s_lm_ent_e[k];
-		s = s_lm_ent_s[k];
-
-		if (!s->polys)
-			continue;
-		if (s->dlightframe != r_dlightframecount)
-			continue;
-		if (s->flags & SURF_DRAWTURB)
-			continue;
-		if (s->texinfo->flags & (SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
-			continue;
-		if (e->flags & RF_TRANSLUCENT)
-			continue;
-
-		if (e != last_e)
+		for (i = 0; i < r_newrefdef.num_entities; i++)
 		{
-			rotated = false;
-			if (e->angles[0] || e->angles[1] || e->angles[2])
-			{
-				rotated = true;
-				AngleVectors(e->angles, forward, right, up);
-			}
-
-			/* Entity MVP once per entity (entries are contiguous):
-			 * EmitPoly/clipper never change XMTRX. */
-			PVR_SetupBrushMatrices(e);
-			last_e = e;
-		}
-
-		VectorSet(ref, 0.0f, 0.0f, 1.0f);
-		if (s->plane->normal[2] > 0.9f ||
-		    s->plane->normal[2] < -0.9f)
-		{
-			ref[0] = 1.0f;
-			ref[2] = 0.0f;
-		}
-		CrossProduct(s->plane->normal, ref, planeU);
-		len = DotProduct(planeU, planeU);
-		if (len < 1e-12f)
-			continue;
-		/* FSRRA + 1 Newton step (cf. VectorNormalize in shared.c):
-		 * len holds the squared length (> 1e-12 above). */
-		inv = shz_inv_sqrtf(len);
-		len = inv * (3.0f - len * inv * inv) * 0.5f;
-		VectorScale(planeU, len, planeU);
-		CrossProduct(s->plane->normal, planeU, planeV);
-
-		for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
-		{
-			if (lnum >= limit)
-				break;
-			if (!(s->dlightbits & (1 << lnum)))
+			be = &r_newrefdef.entities[i];
+			if (be->flags & (RF_BEAM | RF_TRANSLUCENT |
+				RF_VIEWERMODEL | RF_WEAPONMODEL))
 				continue;
-			if (!dl_valid[lnum])
+			bm = be->model;
+			if (!bm || bm->type != mod_brush || bm->nummodelsurfaces == 0)
 				continue;
 
-			dl = &r_newrefdef.dlights[lnum];
-			radius = dl_radius[lnum];
-			scale = dl_scale[lnum];
-			bmode = dl_bmode[lnum];
-			fcol = dl_fcol[lnum];
-
-			VectorSubtract(dl->origin, e->origin, dlorigin);
-			if (rotated)
+			if (be->angles[0] || be->angles[1] || be->angles[2])
 			{
-				VectorCopy(dlorigin, tmp);
-				dlorigin[0] = DotProduct(tmp, forward);
-				dlorigin[1] = -DotProduct(tmp, right);
-				dlorigin[2] = DotProduct(tmp, up);
+				for (bi = 0; bi < 3; bi++)
+				{
+					bmins[bi] = be->origin[bi] - bm->radius;
+					bmaxs[bi] = be->origin[bi] + bm->radius;
+				}
+			}
+			else
+			{
+				VectorAdd(be->origin, bm->mins, bmins);
+				VectorAdd(be->origin, bm->maxs, bmaxs);
+			}
+			if (r_cull->value && R_CullBox(bmins, bmaxs, frustum))
+				continue;
+
+			VectorSubtract(r_origin, be->origin, borg);
+			if (be->angles[0] || be->angles[1] || be->angles[2])
+			{
+				AngleVectors(be->angles, bforward, bright, bup);
+				VectorCopy(borg, btmp);
+				borg[0] = DotProduct(btmp, bforward);
+				borg[1] = -DotProduct(btmp, bright);
+				borg[2] = DotProduct(btmp, bup);
 			}
 
-			for (p = s->polys; p; p = p->chain)
+			bs = &bm->surfaces[bm->firstmodelsurface];
+			for (bi = 0; bi < bm->nummodelsurfaces; bi++, bs++)
 			{
-				n = p->numverts;
-				if (n > PVR_MAX_POLY_VERTS)
-					n = PVR_MAX_POLY_VERTS;
-				if (n < PVR_MIN_POLY_VERTS)
+				if (!bs->polys)
+					continue;
+				if (bs->dlightframe != r_dlightframecount)
+					continue;
+				if (bs->flags & SURF_DRAWTURB)
+					continue;
+				if (bs->texinfo->flags &
+					(SURF_SKY | SURF_TRANS33 | SURF_TRANS66 | SURF_WARP))
 					continue;
 
-				andbits = ~0ull;
-				for (j = 0; j < n; j++)
+				pplane = bs->plane;
+				bdot = DotProduct(borg, pplane->normal) - pplane->dist;
+				if (!(((bs->flags & SURF_PLANEBACK) && (bdot < -BACKFACE_EPSILON)) ||
+				      (!(bs->flags & SURF_PLANEBACK) && (bdot > BACKFACE_EPSILON))))
+					continue;
+
+				/* Same texture gate as PVR_DrawBrushModel: never draw a
+				 * blob over a base surface that was skipped (OOM). */
+				bimg = R_TextureAnimation(be, bs->texinfo);
+				if (!bimg || !bimg->pvr_vram)
+					continue;
+
+				e = be;
+				s = bs;
+
+				if (e != last_e)
 				{
-					GLPolyDecodePos(p, j, pvert);
-					VectorSubtract(dlorigin, pvert, dist);
-					uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
-					vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
-
-					side = DotProduct(dist, s->plane->normal);
-					backface = (s->flags & SURF_PLANEBACK) ?
-						(side > 0.0f) : (side < 0.0f);
-
-					clip = 0;
-					modulate = 0.0f;
-					if (backface)
+					rotated = false;
+					if (e->angles[0] || e->angles[1] || e->angles[2])
 					{
-						clip = 63;
-					}
-					else
-					{
-						if (uu[j] < 0.0f)
-							clip |= 1;
-						else if (uu[j] > 1.0f)
-							clip |= 2;
-						if (vv[j] < 0.0f)
-							clip |= 4;
-						else if (vv[j] > 1.0f)
-							clip |= 8;
-
-						perp = (side < 0.0f) ? -side : side;
-						if (perp > radius)
-						{
-							clip |= 16;
-						}
-						else if (perp < radius * 0.5f)
-						{
-							modulate = 1.0f;
-						}
-						else
-						{
-							modulate = 2.0f * (radius - perp) * scale;
-						}
+						rotated = true;
+						AngleVectors(e->angles, forward, right, up);
 					}
 
-					if (bmode == 1)
-					{
-						alpha = modulate * gain;
-
-						if (alpha > 1.0f)
-						{
-							alpha = 1.0f;
-						}
-						fr = fcol[0];
-						fg = fcol[1];
-						fb = fcol[2];
-					}
-					else if (bmode == 2)
-					{
-						fr = fcol[0] * modulate * gain;
-						fg = fcol[1] * modulate * gain;
-						fb = fcol[2] * modulate * gain;
-					}
-					else
-					{
-						fr = fcol[0] * modulate;
-						fg = fcol[1] * modulate;
-						fb = fcol[2] * modulate;
-					}
-					if (fr < 0.0f)
-						fr = 0.0f;
-					else if (fr > 255.0f)
-						fr = 255.0f;
-					if (fg < 0.0f)
-						fg = 0.0f;
-					else if (fg > 255.0f)
-						fg = 255.0f;
-					if (fb < 0.0f)
-						fb = 0.0f;
-					else if (fb > 255.0f)
-						fb = 255.0f;
-					r = (unsigned)fr;
-					g = (unsigned)fg;
-					b = (unsigned)fb;
-					if (bmode == 1)
-					{
-						a = (unsigned)(alpha * 255.0f);
-					}
-					else
-					{
-						a = 255u;
-					}
-					col[j] = PVR_PackARGB(a, r, g, b);
-					vclip[j] = (byte)clip;
-					andbits &= (uint64_t)vclip[j];
+					/* Entity MVP once per entity: EmitPoly/clipper
+					 * never change XMTRX. */
+					PVR_SetupBrushMatrices(e);
+					last_e = e;
 				}
 
-				if (andbits)
-					continue;	/* whole fan outside the blob */
-				if (!tr_open)
+				VectorSet(ref, 0.0f, 0.0f, 1.0f);
+				if (s->plane->normal[2] > 0.9f ||
+				    s->plane->normal[2] < -0.9f)
 				{
-					PVR_ListBegin(PVR_LIST_TR_POLY);
-					PVR_SetTexEnv(PVR_GL_MODULATE);
-					PVR_SetWrap(PVR_WRAP_CLAMP);
-					PVR_BindTexture(r_dlighttexture);
-					tr_open = 1;
+					ref[0] = 1.0f;
+					ref[2] = 0.0f;
 				}
-				PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
-				PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
+				CrossProduct(s->plane->normal, ref, planeU);
+				len = DotProduct(planeU, planeU);
+				if (len < 1e-12f)
+					continue;
+				/* FSRRA + 1 Newton step (cf. VectorNormalize in shared.c):
+				 * len holds the squared length (> 1e-12 above). */
+				inv = shz_inv_sqrtf(len);
+				len = inv * (3.0f - len * inv * inv) * 0.5f;
+				VectorScale(planeU, len, planeU);
+				CrossProduct(s->plane->normal, planeU, planeV);
+
+				for (lnum = 0; lnum < r_newrefdef.num_dlights; lnum++)
+				{
+					if (lnum >= limit)
+						break;
+					if (!(s->dlightbits & (1 << lnum)))
+						continue;
+					if (!dl_valid[lnum])
+						continue;
+
+					dl = &r_newrefdef.dlights[lnum];
+					radius = dl_radius[lnum];
+					scale = dl_scale[lnum];
+					bmode = dl_bmode[lnum];
+					fcol = dl_fcol[lnum];
+
+					VectorSubtract(dl->origin, e->origin, dlorigin);
+					if (rotated)
+					{
+						VectorCopy(dlorigin, tmp);
+						dlorigin[0] = DotProduct(tmp, forward);
+						dlorigin[1] = -DotProduct(tmp, right);
+						dlorigin[2] = DotProduct(tmp, up);
+					}
+
+					for (p = s->polys; p; p = p->chain)
+					{
+						n = p->numverts;
+						if (n > PVR_MAX_POLY_VERTS)
+							n = PVR_MAX_POLY_VERTS;
+						if (n < PVR_MIN_POLY_VERTS)
+							continue;
+
+						andbits = ~0ull;
+						for (j = 0; j < n; j++)
+						{
+							GLPolyDecodePos(p, j, pvert);
+							VectorSubtract(dlorigin, pvert, dist);
+							uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
+							vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
+
+							side = DotProduct(dist, s->plane->normal);
+							backface = (s->flags & SURF_PLANEBACK) ?
+								(side > 0.0f) : (side < 0.0f);
+
+							clip = 0;
+							modulate = 0.0f;
+							if (backface)
+							{
+								clip = 63;
+							}
+							else
+							{
+								if (uu[j] < 0.0f)
+									clip |= 1;
+								else if (uu[j] > 1.0f)
+									clip |= 2;
+								if (vv[j] < 0.0f)
+									clip |= 4;
+								else if (vv[j] > 1.0f)
+									clip |= 8;
+
+								perp = (side < 0.0f) ? -side : side;
+								if (perp > radius)
+								{
+									clip |= 16;
+								}
+								else if (perp < radius * 0.5f)
+								{
+									modulate = 1.0f;
+								}
+								else
+								{
+									modulate = 2.0f * (radius - perp) * scale;
+								}
+							}
+
+							if (bmode == 1)
+							{
+								alpha = modulate * gain;
+
+								if (alpha > 1.0f)
+								{
+									alpha = 1.0f;
+								}
+								fr = fcol[0];
+								fg = fcol[1];
+								fb = fcol[2];
+							}
+							else if (bmode == 2)
+							{
+								fr = fcol[0] * modulate * gain;
+								fg = fcol[1] * modulate * gain;
+								fb = fcol[2] * modulate * gain;
+							}
+							else
+							{
+								fr = fcol[0] * modulate;
+								fg = fcol[1] * modulate;
+								fb = fcol[2] * modulate;
+							}
+							if (fr < 0.0f)
+								fr = 0.0f;
+							else if (fr > 255.0f)
+								fr = 255.0f;
+							if (fg < 0.0f)
+								fg = 0.0f;
+							else if (fg > 255.0f)
+								fg = 255.0f;
+							if (fb < 0.0f)
+								fb = 0.0f;
+							else if (fb > 255.0f)
+								fb = 255.0f;
+							r = (unsigned)fr;
+							g = (unsigned)fg;
+							b = (unsigned)fb;
+							if (bmode == 1)
+							{
+								a = (unsigned)(alpha * 255.0f);
+							}
+							else
+							{
+								a = 255u;
+							}
+							col[j] = PVR_PackARGB(a, r, g, b);
+							vclip[j] = (byte)clip;
+							andbits &= (uint64_t)vclip[j];
+						}
+
+						if (andbits)
+							continue;	/* whole fan outside the blob */
+						if (!tr_open)
+						{
+							PVR_ListBegin(PVR_LIST_TR_POLY);
+							PVR_SetTexEnv(PVR_GL_MODULATE);
+							PVR_SetWrap(PVR_WRAP_CLAMP);
+							PVR_BindTexture(r_dlighttexture);
+							tr_open = 1;
+						}
+						PVR_DlightQ3ApplyBlend(bmode, &blend_cur);
+						PVR_EmitPoly(p, uu, vv, col, 0, 0.0f, 0.0f);
+					}
+				}
 			}
 		}
 	}
 
-	if (s_lm_ent_n > 0)
+	if (last_e)
 		PVR_RestoreWorldMatrix();
 
 	PVR_ApplyTextureMode();            /* restore user pref */
