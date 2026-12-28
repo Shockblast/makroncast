@@ -97,8 +97,6 @@
 #define PVR_STYLE_NONE         255
 #define PVR_INTENSITY_FLOOR    1.0f
 #define PVR_DLIGHT_GAIN        2.0f
-#define PVR_DLIGHT_RADIUS_SCALE 0.35f
-#define PVR_DLIGHT_CENTER_SCALE 51.0f
 #define PVR_TEX_ANIM_RATE      2
 
 /* Lightmap atlases (shared by pvr_surf.c UV remap + pvr_lightmap.c baker). */
@@ -214,8 +212,7 @@
 #define PVR_ENTITY_GLOW_DEPTH_MAX 0.0005f
 #define PVR_FLARE_DEPTH_BIAS   0.5f
 
-/* Dlight fan + beam + shadow tuning. */
-#define PVR_DLIGHT_FAN_SEGS    16
+/* Beam + shadow tuning (dlight fan geometry lives in r_shared.h). */
 #define PVR_BEAM_PARALLEL_EPS  0.01f
 #define PVR_BEAM_HALF          2
 #define PVR_SHADOW_LIFT        0.5f

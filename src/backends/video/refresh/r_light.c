@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include "r_shared.h"
+#include "../../../common/header/memory.h"
 
 int r_dlightframecount;
 vec3_t lightspot;
@@ -40,6 +41,49 @@ R_DlightCutoff(void)
 	if (v < 0.0f)
 		v = 0.0f;
 	return v;
+}
+
+/* Shared flashblend rim trig table (17 angles, cos/sin interleaved). Lives
+ * in managed RAM (TAG_RENDERER, 136 B) instead of .rodata on the 16 MB DC
+ * target. Built once, read-only afterwards; both renderers avoid per-vertex
+ * trig calls per light per frame. */
+static mem_buffer_t r_dlight_trig_buf;
+static float *r_dlight_trig;
+static qboolean r_dlight_trig_tried;
+
+const float *
+R_DlightFanTrig(void)
+{
+	int j;
+	size_t bytes;
+	float *t;
+
+	if (r_dlight_trig_tried)
+		return r_dlight_trig;
+	r_dlight_trig_tried = true;
+
+	bytes = (size_t)(R_DLIGHT_FAN_SEGS + 1) * 2u * sizeof(float);
+	r_dlight_trig_buf = Mem_BufferCreateDynamic("r_dlight_trig",
+		bytes, bytes, TAG_RENDERER);
+	if (!r_dlight_trig_buf)
+		return NULL;
+	t = (float *)Mem_BufferData(r_dlight_trig_buf);
+	if (!t)
+		return NULL;
+
+	for (j = 0; j <= R_DLIGHT_FAN_SEGS; j++)
+	{
+		float a = (float)j / (float)R_DLIGHT_FAN_SEGS * 6.2831853f;
+#ifdef PLATFORM_DC
+		t[j * 2 + 0] = shz_cosf(a);
+		t[j * 2 + 1] = shz_sinf(a);
+#else
+		t[j * 2 + 0] = cosf(a);
+		t[j * 2 + 1] = sinf(a);
+#endif
+	}
+	r_dlight_trig = t;
+	return t;
 }
 
 /*

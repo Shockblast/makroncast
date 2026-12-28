@@ -904,6 +904,18 @@ int R_DlightWorldLimit(void);
  * skipped. Guarded default keeps DLIGHT_CUTOFF when the cvar is NULL. */
 float R_DlightCutoff(void);
 
+/* Flashblend disc geometry shared by both renderers (r_flashblend):
+ * fan of 16 segments, 17 rim vertices (last duplicates angle 0) + center.
+ * All vertices lie on a sphere of radius intensity * R_DLIGHT_RADIUS_SCALE
+ * around the light origin; center color = color * R_DLIGHT_CENTER_SCALE. */
+#define R_DLIGHT_FAN_SEGS 16
+#define R_DLIGHT_RADIUS_SCALE 0.35f
+#define R_DLIGHT_CENTER_SCALE 51.0f
+/* Interleaved cos/sin pairs for rim angles 0..SEGS, built once in managed
+ * RAM (TAG_RENDERER). Returns NULL on allocation failure (caller falls
+ * back to on-the-fly trig). */
+const float *R_DlightFanTrig(void);
+
 /* Per-frame dlight stats (reset in R_PushDlights, read with r_speeds 1). */
 extern int r_dlight_marked;
 extern int r_dlight_dynbuilds;
