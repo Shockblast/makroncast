@@ -190,7 +190,7 @@ REFRESH_FILES_OBJS_ := \
 	$(MAKRONCAST_SRC)/backends/video/textures/loader.o \
 	$(MAKRONCAST_SRC)/backends/video/textures/wal.o \
 	$(MAKRONCAST_SRC)/backends/video/utils/resize.o \
-	$(MAKRONCAST_SRC)/backends/video/utils/common.o \
+	$(MAKRONCAST_SRC)/backends/video/utils/common.o
 
 # Refresh Managers (Common to both)
 REFRESH_MANAGER_OBJS_ := \

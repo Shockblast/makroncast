@@ -41,10 +41,10 @@ BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
                -fdiagnostics-color=always -fcommon -DIOAPI_NO_64
 
 # Optional MCMD2 compressed alias-model support (default off, opt-in
-# make MCMD2=1 / ./mkdc ... --mcmd2). Same binary name either way; the
-# cflags stamp forces a full recompile when toggling, like EDITOR=1.
+# make MCMD2=1 / MCMD2=yes / ./mkdc ... --mcmd2). Same binary name either way;
+# the cflags stamp forces a full recompile when toggling, like EDITOR=1.
 MCMD2 ?= no
-ifeq ($(MCMD2),1)
+ifneq ($(filter 1 yes,$(MCMD2)),)
   BASE_CFLAGS += -DWITH_MCMD2
   MCMD2_OBJS_ := $(MAKRONCAST_SRC)/backends/video/models/mcmd2.o
 else
@@ -74,6 +74,14 @@ endif
 ifeq ($(PLATFORM), pc)
   PLATFORM_PC := 1
   CC            := gcc
+  # SND_BACKEND is a Dreamcast switch (config.mk.example defaults to aica).
+  # On PC the desktop OpenAL backend is the only sound option, so map a
+  # config-file aica to aldc; an explicit `make pc SND_BACKEND=aica` on the
+  # command line still hits the Dreamcast-only error below.
+  ifeq ($(SND_BACKEND),aica)
+    SND_BACKEND := aldc
+  endif
+  # PLATFORM_LINUX is kept for external headers/compat; source code checks PLATFORM_PC.
   PLAT_CFLAGS   := -DPLATFORM_PC -DPLATFORM_LINUX -DPC_RAM_MB=$(PC_RAM_MB)
   PLAT_CFLAGS   += -DCFGDIRNAME=\"makroncast\" -DCFGDIRNAME_SHORT=\"makroncast\"
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
@@ -145,6 +153,7 @@ else
   endif
   KOS_HEADROOM_KB ?= 4096
 
+  # PLATFORM_DREAMCAST is kept for external headers/compat (ramcast); source checks PLATFORM_DC.
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
   PLAT_CFLAGS   += -DKOS_HEADROOM_KB=$(KOS_HEADROOM_KB)
   PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
@@ -332,7 +341,7 @@ endif
 #   $(FINAL_CFLAGS)   = $(BASE_CFLAGS)       (warnings, language)
 #                      + $(MODE_CFLAGS)      (-g / -O2)
 #                      + $(PLAT_CFLAGS)      (-DPLATFORM_DC / -DPLATFORM_PC)
-#                      + $(RENDER_CFLAGS)    (-DRENDERER_GL / SOFT)
+#                      + $(RENDER_CFLAGS)    (-DRENDERER_GL / -DRENDERER_PVR)
 #   $(FINAL_INC)      project include paths (PLAT_INC)
 #   $(KOS_INC_PATHS)  KOS include paths (after project -Is to prevent shadowing)
 #
@@ -348,8 +357,8 @@ FINAL_LIBS    = $(RENDER_LIBS) \
 FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
 
 # Use recursive assignment (=) instead of immediate (:=) so that
-# Use recursive assignment (=) so that command-line overrides like
-# `make PC_ARCH=32` take effect. With := these would be frozen at parse time.
+# command-line overrides like `make PC_ARCH=32` take effect. With := these
+# would be frozen at parse time.
 # DC objects live in dc/ (Maple default) or dc-sdl2/ (WITH_SDL2=yes): the
 # object SET differs per branch, so sharing one dir let make consider a
 # stale .elf up to date and skip the relink when switching branches.
@@ -378,15 +387,18 @@ endif
 binaries: pvr
 debug.binaries: debug.pvr
 
+# Force the platform per target: direct `make pc`/`make pvr` must not depend
+# on which PLATFORM the local config.mk happens to have (previously they only
+# passed PLATFORM_PC=1, which is ignored by the PLATFORM branch selection).
 pc:
-	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
-	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=release PLATFORM_PC=1 do_build
+	@$(MAKE) --no-print-directory PLATFORM=pc BUILD_TYPE=gl MODE=debug   do_build
+	@$(MAKE) --no-print-directory PLATFORM=pc BUILD_TYPE=gl MODE=release do_build
 
 pc.gl:
-	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=release PLATFORM_PC=1 do_build
+	@$(MAKE) --no-print-directory PLATFORM=pc BUILD_TYPE=gl MODE=release do_build
 
 pc.debug.gl:
-	@$(MAKE) --no-print-directory BUILD_TYPE=gl   MODE=debug   PLATFORM_PC=1 do_build
+	@$(MAKE) --no-print-directory PLATFORM=pc BUILD_TYPE=gl MODE=debug   do_build
 
 gl:
 	@$(MAKE) --no-print-directory BUILD_TYPE=gl MODE=release do_build
@@ -396,10 +408,10 @@ debug.gl:
 
 # Native PVR renderer (Dreamcast only). PVR_OBJS_ se define en objs_dreamcast.mk.
 pvr:
-	@$(MAKE) --no-print-directory BUILD_TYPE=pvr MODE=release do_build
+	@$(MAKE) --no-print-directory PLATFORM=dreamcast BUILD_TYPE=pvr MODE=release do_build
 
 debug.pvr:
-	@$(MAKE) --no-print-directory BUILD_TYPE=pvr MODE=debug do_build
+	@$(MAKE) --no-print-directory PLATFORM=dreamcast BUILD_TYPE=pvr MODE=debug do_build
 
 do_build: config $(FINAL_TARGET)
 
