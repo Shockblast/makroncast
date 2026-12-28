@@ -388,6 +388,7 @@ void
 SV_Frame(int usec)
 {
 	int opt_sendrate;
+	static int residual_usec;
 
 	Metrics_Begin("SV_Frame");
 
@@ -406,6 +407,10 @@ SV_Frame(int usec)
 		return;
 	}
 
+	/* Carry the sub-millisecond remainder. Truncating it on every call
+	   loses up to 1 ms per wakeup and the server runs slow. */
+	usec += residual_usec;
+
 	/* A blocked main thread (long ROQ cinematic, GD stall) arrives here
 	 * as one giant usec covering the whole freeze. Letting svs.realtime
 	 * absorb it makes every client look timed-out at once (e.g. a 210s
@@ -422,6 +427,7 @@ SV_Frame(int usec)
 	}
 
 	svs.realtime += usec / 1000;
+	residual_usec = usec % 1000;
 
 	/* keep the random time dependent */
 	randk();

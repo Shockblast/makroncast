@@ -401,6 +401,12 @@ HuntTarget(edict_t *self)
 		return;
 	}
 
+	/* keep goal as point_combat if still running for it */
+	if (MI(self)->aiflags & AI_COMBAT_POINT)
+	{
+		return;
+	}
+
 	self->goalentity = self->enemy;
 
 	if (MI(self)->aiflags & AI_STAND_GROUND)
