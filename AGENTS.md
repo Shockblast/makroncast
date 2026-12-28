@@ -16,7 +16,7 @@ The yquake2 submodule remains only for:
 
 ### Mirror Layout
 
-All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
+All runtime files (assets and binaries) live in a single `gamedata/quake2/` directory. Both debug and release binaries coexist with `_debug`/`_release` suffixes (e.g. `makroncast_dc_gldc_aica_debug.bin`). Assets are stored once - no more duplication across `q2debug/` and `q2release/`.
 
 ### Build matrix (2 renderers x 3 sound backends; renderer appended at link — see Renderer Architecture)
 
@@ -28,13 +28,13 @@ All runtime files (assets and binaries) live in a single `gamedata/quake2/` dire
 | 4 | DC | `pvr` | `aica` (default) | `makroncast_dc_pvr_aica_<mode>.<bin/elf>` | PVR nativo + AICA nativo |
 | 5 | DC | `pvr` | `aldc` | `makroncast_dc_pvr_<mode>.<bin/elf>` | PVR nativo + ALDC (fallback) |
 
-The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
+`SND_BACKEND=off` (DC only) appends `_off` to the DC binary name. The DC GLdc binary was renamed from `makroncast_dc_gl_*` to `makroncast_dc_gldc_*` to distinguish it
 from desktop GL. `gl` is PC-only; on DC the renderer is always `gldc` (no alias).
 
 ## Orientation (read this first)
 
 Entry chain: `main()` (`src/backends/os/main_pc.c:43`, `main_dc.c:132`)
-→ `Qcommon_Init()` → `Qcommon_Mainloop()` (`src/common/frame.c:180`, `while(1)` + `Qcommon_Frame`).
+→ `Qcommon_Init()` → `Qcommon_Mainloop()` (`src/common/frame.c:185`, `while(1)` + `Qcommon_Frame`).
 Init order inside: `Qcommon_Init → Sys_Init → OS_Init` (register console commands there).
 
 Suggested read order for a new task: `AGENTS.md` (this file) → `config.mk` →
@@ -59,22 +59,23 @@ The build is split into three object-definition files, included by the `Makefile
 | `objs_dreamcast.mk` | Dreamcast-specific object lists (same categories + `PVR_OBJS_`, `DC_DISPLAY_OBJS_`, `INPUT_DC_OBJS_`)          |
 
 ### Configuration
-`config.mk` (included by `Makefile`) and `config.py.example` (Python defaults):
+`config.mk` (local, gitignored; copy from `config.mk.example`) and `config.py.example` (Python defaults).
+If `config.mk` is absent, the `Makefile` falls back to `config.mk.example`:
 
 ```
-# config.mk (tracked; config.mk.example is identical — diff clean)
+# config.mk.example defaults
 PLATFORM := pc           # dreamcast or pc
 SND_BACKEND := aica      # off | aldc (fallback) | aica (DC native, no -lAL; current default)
 USE_ROQ := yes           # RoQ video playback
 USE_CURL := yes          # HTTP downloads via libcurl (PC only)
-USE_CLASSIC_SAVES := yes/no # classic .sav saves: VMU-only by default (no); opt in per build (./mkdc pc/dc/build --with-q2save) or per config (:= yes)
+USE_CLASSIC_SAVES := no  # classic .sav saves: VMU-only by default (no); opt in per build (./mkdc pc/dc/build --with-q2save) or per config (:= yes)
 WITH_SDL2 := no          # DC input/video: yes = SDL2 fallback, no = native Maple/KOS (default)
 PC_RAM_MB := 32          # Memory pool size for PC
-PC_ARCH := 64            # 64 (native) or 32
+PC_ARCH := 32            # 32 or 64 (example default 32; ./mkdc pc defaults to 64)
 KOS_HEADROOM_KB := 16    # Top-of-RAM reserve for KOS raw heap (DC)
-WITH_SERIAL := yes       # SCIF serial debug (no = safe for DreamShell/SD)
+WITH_SERIAL := no        # SCIF serial debug (yes = debug logs/Flycast terminal; no = safe for DreamShell/SD)
 WITH_RAMCAST_WRAP := yes # Route third-party malloc/free through ramcast (no = Valgrind/ASAN)
-WITH_RAMCAST_DEBUG := yes # libramcast_debug heap canaries/leak detection (debug mode)
+WITH_RAMCAST_DEBUG := no # libramcast_debug heap canaries/leak detection (opt in for debugging)
 MCMD2 := no              # opt-in MCMD2 model support (./mkdc dc|pc|build --mcmd2 or make MCMD2=1); default MD2-only binary
 ```
 
@@ -117,7 +118,7 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
 - `pc [--release] [--rend gl] [--arch 32|64] [--editor] [--mcmd2] [--with-q2save]`
 - `build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--mcmd2] [--skip-assets] [--with-q2save]` (full DC build; `--mcmd2` compiles support and packages `.mcmd2`)
 - `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --fanstrip | --mcmd2 | --flares | --atlas | presets --dc/--pc`
-  (`--dc`/`--pc` include `--fanstrip`: MD2 glcmd fans are always rewritten to strips; `--mcmd2` is explicit and bakes `.mcmd2` plus that strip pass)
+  (`--dc` expands to png+pvr+adpcm+roq + mcbsp/fanstrip/flare/glowmask/glowlist; `--pc` expands to dxt+fanstrip; MD2 glcmd fans are rewritten to strips)
 - `sync [dc|pc] --only <groups> --mcmd2 --prune [--prune-other] --dry-run` — product-based views (`sync/views.py`):
   default `dc`; groups `textures,pics,models,maps,audio,video,core,cfg,bench`.
   One product per logical asset: models **MD2 by default**, `.mcmd2` only with
@@ -135,9 +136,10 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
   quake_sound) are staged into `assets/` at unpack completion and at cook
   start, before atlas and texture conversion; configs/bench/mapfixes stay
   in sync/cook-mcbsp.
-  Legacy per-format flags (`--pvr`, `--adpcm`, `--mcbsp`, `--dc/--pc`, `--remove`)
-  were removed (no backward compatibility).
-- `cdi [--minimal] [--update-bin] [--rend pvr|gldc] [--snd ...] [--mcmd2] [--release]` (B5 default; `--update-bin` implies `--minimal` and refreshes only the persistent minimal tree; full disc repacks with plain `cdi`; escape: `MKDC_CDI_LEGACY_STAGE=1`; `--mcmd2` packages `.mcmd2` instead of default MD2)
+  Legacy sync per-format flags (`--pvr`, `--adpcm`, `--mcbsp`, `--dc/--pc`, `--remove`)
+  were removed (no backward compatibility); `cook` keeps its per-format flags and
+  presets (including `--remove`).
+- `cdi [--minimal] [--force] [--update-bin] [--rend pvr|gldc] [--snd ...] [--mcmd2] [--release]` (B5 default; `--update-bin` implies `--minimal` and refreshes only the persistent minimal tree; full disc repacks with plain `cdi`; escape: `MKDC_CDI_LEGACY_STAGE=1`; `--mcmd2` packages `.mcmd2` instead of default MD2)
 - `lint` (SH-4 vector-macro operand types), `lint-menu` (menu syntax), `doctor`, `status`
 ```
 Source manifests (all same pattern language, see `lib/manifest.py`):
@@ -156,29 +158,28 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 | List | Contents |
 |------|----------|
 | `BACKEND_OBJS_` | HAL glue shared by both platforms |
-| `COMMON_OBJS_` | Core engine (memory, filesystem, system, cpu, netchan, pmove, unzip) |
+| `COMMON_OBJS_` | Core engine (memory, filesystem, system, cpu, netchan, pmove, vmusave, wrappers) |
 | `GAME_OBJS_` | Game logic (mostly Yamagi, some Makroncast overrides) |
-| `CLIENT_OBJS_` | Client (input, screen, console, menu, cin/roq video, metrics) |
+| `CLIENT_OBJS_` | Client (input, screen, console, menu, cin/roq video, vid glue) |
 | `SERVER_OBJS_` | Server (mostly Yamagi, with Makroncast overrides) |
-| `SOUND_CORE_OBJS_` | Sound engine + ADPCM/WAV decoders + `kos_stream`/`sfx_stream` (DC) - always except `SND_BACKEND=off` |
-| `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` or fallback `snd_null` |
-| `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `particles`, `pvs`; `mcmd2.o` only when built with `MCMD2=1`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`) |
+| `SOUND_CORE_OBJS_` | Sound engine + ADPCM/WAV decoders + `sfx_stream` (always except `SND_BACKEND=off`) |
+| `SOUND_OBJS_` | `SOUND_CORE_OBJS_` + `SOUND_PLATFORM_OBJS_` (or `snd_cvar` + `snd_null` + `music_null` when off) |
+| `REFRESH_FILES_OBJS_` | Decoders shared by both renderers: models (`models`, `model_validate`, `fanstrip`, `particles`, `pvs`), textures (`pcx`, `loader`, `wal`), utils (`resize`, `common`); `mcmd2.o` is added separately by the Makefile (`MCMD2_OBJS_`) only with `MCMD2=1` |
 | `REFRESH_LOADER_OBJS_` | Renderer-agnostic geometry builders: `r_bsp`, `r_mcbsp`, `r_lightmap` |
 | `REFRESH_MANAGER_OBJS_` | Shared renderer logic (16 modules: `r_flare`, `r_palette`, `r_image`, `r_model`, `r_light`, `r_lmatlas`, `r_lmdyn`, `r_cull`, `r_sky`, `r_warp`, `r_world`, `r_alias`, `r_misc`, `r_cvar`, `r_particle`, `r_shadows`) |
 | `GL_OBJS_` | GL renderer (`gl_atlas`, `gl_buffer`, `gl_cvar`, `gl_draw`, `gl_flare`, `gl_image`, `gl_light`, `gl_lightmap`, `gl_main`, `gl_mesh`, `gl_misc`, `gl_scrap`, `gl_surf`, `gl_warp`) |
 | `PVR_OBJS_` | Native PVR renderer, DC-only (`objs_dreamcast.mk`: 19 modules incl. `pvr_flare`, `pvr_shadow`; `pvr_glstub` only with `WITH_SDL2=yes`) |
 | `EDITOR_OBJS_` | In-game flare editor, PC-only (`src/editor/`, linked with `make EDITOR=1` → `-DFLARE_EDITOR`) |
-| `METRICS_OBJS_` | Metrics engine (debug-only, when `MODE=debug`) |
-| `METRICS_STUB_OBJS_` | Always-linked cvar stubs for metrics callsites |
+| `METRICS_OBJS_` | Metrics engine + `cvars_stub.o` (debug-only, when `MODE=debug`) |
 | `CORE_OBJS_LIST` | Aggregate of all the above except the renderers (renderer appended at link per `BUILD_TYPE`) |
 
 ### Platform Object Selection
 
 | List                    | PC (`objs_pc.mk`)                                              | Dreamcast (`objs_dreamcast.mk`)                                                                                       |
 | -------------------------| ----------------------------------------------------------------| ---------------------------------------------------------------------------------------------------------------------|
-| `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o` | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o` |
-| `CLIENT_PLATFORM_OBJS_` | input (`in_pc` + `in_sdl_common`), display (`vid_sdl_common/pc`, `gfx_gl_pc`), `roq_pc/null` | `INPUT_DC_OBJS_` (`in_sdl_dc` if `WITH_SDL2=yes`, else `in_maple_dc`) + `VID_COMMON_DC_OBJS_` + `DC_DISPLAY_OBJS_` (per rend: `pvr→vid_pvr_dc+gfx_pvr_dc`; `gl→vid_sdl_dc or vid_kos_dc + gfx_gl_dc`), `roq_dc/null` |
-| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                       | `aica_dc.o` (`SND_BACKEND=aica`, no `-lAL`) / `al_dc.o` + `al_shared.o` (`aldc`, `-lAL -lpthread`) / nothing (`off`)   |
+| `PLATFORM_OBJS_`        | `main_pc.o`, `sys_pc.o`, `fs_pc.o`, `fs_vmu.o`, `os_sig_pc.o`, `net_pc.o`, `cpu_pc.o`, `ramcast.o` | `main_dc.o`, `sys_dc.o`, `fs_dc.o`, `fs_vmu.o`, `os_misc_dc.o`, `net_dc.o`, `cpu_dc.o`, `ramcast.o` |
+| `CLIENT_PLATFORM_OBJS_` | input (`in_pc` + `in_sdl_common`), display (`vid_sdl_common/pc`, `gfx_gl_pc`), `roq_pc/null`, `dds.o`; plus PC-only PK3 (`pk3`, `unzip`, `ioapi`, `miniz/*` via `BACKEND_OBJS_`) and curl (`qcurl`, `download`) | `INPUT_DC_OBJS_` (`in_sdl_dc` + `in_sdl_common` if `WITH_SDL2=yes`, else `in_maple_dc`) + `VID_COMMON_DC_OBJS_` (`vid_sdl_common` or `vid_kos_common`) + `DC_DISPLAY_OBJS_` (per rend: `pvr→vid_pvr_dc+gfx_pvr_dc`; `gl→vid_sdl_dc or vid_kos_dc + gfx_gl_dc`) + `pvr.o` + `roq_dc/null` |
+| `SOUND_PLATFORM_OBJS_`  | `al_pc.o`, `al_shared.o`                                       | `kos_stream.o` + `aica_dc.o` (`SND_BACKEND=aica`, no `-lAL`) / `kos_stream.o` + `al_dc.o` + `al_shared.o` (`aldc`, `-lAL -lpthread`) / nothing (`off`) |
 
 - `REFRESH_MANAGER_OBJS_` + `REFRESH_LOADER_OBJS_` are shared and always linked (via `CORE_OBJS_LIST`).
 - Renderer appended at link per `BUILD_TYPE` — see Renderer Architecture
@@ -187,21 +188,24 @@ All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper c
 ### Platform Detection (`arch.h`)
 At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`limits_pc.h` (PLATFORM_PC / `__linux__`) and `arch_sh4.h`/`limits_dc.h` (PLATFORM_DC).
 
+Engine source must test only `PLATFORM_PC` / `PLATFORM_DC` (never `#ifndef PLATFORM_DC` for PC code: a future platform would inherit it). The Makefile also passes `-DPLATFORM_LINUX` / `-DPLATFORM_DREAMCAST`; those are compatibility defines required by external headers (ramcast internal headers), not used by engine source.
+
 ### Build Modes
 Both modes compile into the same `quake2/` mirror with suffixed names:
 - **`debug`** (suffix `_debug`): `-g -DDC_DEBUG -DDEBUG_BUILD -DENABLE_METRICS=1`
-- **`release`** (suffix `_release`): `-O2` (metrics default to 0 via `metrics.h`)
+- **`release`** (suffix `_release`): `-O2 -DNDEBUG` (metrics default to 0 via `metrics.h`)
 
 ### External Libraries
 | Library | PC | Dreamcast |
 |---------|----|-----------|
-| ramcast | `-lramcast_pc` (64-bit) / `-lramcast_pc32` (32-bit) | `-lramcast_dc` |
+| ramcast | `-lramcast_pc` (64-bit) / `-lramcast_pc32` (32-bit) + `-lramcast_wrap_*` | `-lramcast_dc` + `-lramcast_wrap_dc` |
 | SDL2 | via kosaio `sdl2-std.mk` | via kosaio `sdl2-dc.mk` |
 | zlib | `-lz` | `-lz` |
-| OpenGL | `-lGL` | - |
-| `OpenAL` | libopenal.so.1 (dlopen) | ALDC `-lAL -lpthread` solo con `SND_BACKEND=aldc` (`aica`/`off` no linkan OpenAL) |
+| OpenGL | `-lGL` | `-lGL` solo con `BUILD_TYPE=gl` (GLdc; PVR no linka GL) |
+| `OpenAL` | `-lopenal` (salvo `SND_BACKEND=off`) | ALDC `-lAL -lpthread` solo con `SND_BACKEND=aldc` (`aica`/`off` no linkan OpenAL) |
 | SH-4 | - | `-lsh4zam` |
-| Dreamcast video | - | `-ldreamroq` |
+| Dreamcast video | core `dreamroqlib.o` compilado de `../reference/libdreamroq` (`USE_ROQ=yes`) | `-ldreamroq` |
+| Otros | `-lcurl` (`USE_CURL=yes`) | `-lkosfat -lppp` |
 
 ---
 
@@ -276,7 +280,7 @@ file) are opt-in: compile with `./mkdc dc|pc|build --mcmd2` (Make
 `MCMD2=1` -> `-DWITH_MCMD2` + `mcmd2.o`) and package with `sync --mcmd2` /
 `cdi --mcmd2` / `build --mcmd2`. The default binary compiles MCMD2 support
 out (no `mcmd2.o`, no loader/validator/renderer remaps, no `r_mcmd2`, no
-MCMD debug stats; `MCMD2` menu entries are hidden via `#ifdef MCMD2`).
+MCMD debug stats; `MCMD2` menu entries are hidden via `#ifdef WITH_MCMD2`).
 The engine
 (`Mod_ForName`) prefers `x.mcmd2` over `x.md2` when MCMD2 support is
 compiled in, and keeps the container
@@ -290,8 +294,8 @@ the run head, ~60ms/frame in enemy-dense scenes), so residency ~= the
 cook ratio (~65% of MD2) plus (POOL-2) slots. Extradata starts with a
 classic-compatible `dmdl_t` (`ident=MCMD_MAGIC`); both draws remap the
 entity to slots 0/1 around the untouched lerp path. Reference
-implementation + spec live outside the repo in `mcmd2lab/` (verify:
-198/198, incl. resume-from-cache; engine `mcmd2.c` uses a word-fed bit
+implementation + spec live in `stuff/experiments/mcmd2lab/` (`SPEC.md`;
+verify: 198/198, incl. resume-from-cache; engine `mcmd2.c` uses a word-fed bit
 reader that is bit-exact vs the lab loop — differential harness:
 240 shipped files, 37k full + 195k resume decodes identical — plus a
 `steps_decoded` diagnostic counter).
@@ -426,7 +430,7 @@ Each `src/backends/<subsystem>/` follows this pattern:
 | `net/`        | `net_pc.c`, `net_dc.c` (no bridge, direct API)                                                                                                                                                                                                                                                  | BSD sockets (IPv4+6)                              | KOS UDP/IPv4 + loopback; lazy stack init (BBA/LAN/W5500/PPP modem) |     |
 | `os/`         | `main_pc.c`, `main_dc.c`, `os_sig_pc.c`, `os_misc_dc.c`                                                                                                                                                                                                                                         | Entry + ramcast init + signal handling            | KOS entry + tight memory islands + misc OS utils     |     |
 | `ram/`        | `ram_main.c`, `ramcast.c`, `metrics_ram.c`                                                                                                                                                                                                                                         | ramcast library wrappers (shared, both platforms) | ramcast library wrappers                             |     |
-| `sound/`      | `snd_main/cvar/null`, `kos_stream`, `sfx_stream`, `AL/`, `aica/`, `music/`, `codecs/`, `files/` (see Sound Subsystem) | OpenAL output (dlopen libopenal) | AICA nativo (default) / ALDC (fallback) / null (`off`) |     |
+| `sound/`      | `snd_main/cvar/null`, `kos_stream`, `sfx_stream`, `AL/`, `aica/`, `music/`, `codecs/`, `files/` (see Sound Subsystem) | OpenAL output (`-lopenal`) | AICA nativo (default) / ALDC (fallback) / null (`off`) |     |
 | `system/`     | `sys_main.c`, `sys_pc.c`, `sys_dc.c`                                                                                                                                                                                                                                                            | XDG, dlopen, dir listing                          | KOS timing, serial debug                             |     |
 | `video/`      | `vid.c/h`, `ref.h`, `cin/`, `display/`, `gl/` (14), `pvr/` (20, DC), `refresh/`, `models/`, `textures/`, `utils/` (see Renderer Architecture + Decoders) | GL + SDL | PVR nativo / GLdc + SDL o KOS |     |
 
@@ -484,7 +488,7 @@ Three backends via `SND_BACKEND` (`config.mk`, default `aica`; `off` links `snd_
 | `snd_main.c` | Backend dispatcher: `Backend_Snd_*` / `Backend_Mus_*` wrappers |
 | `snd_cvar.c` | Sound/music CVAR registration (`s_*`, `s_music_*`) |
 | `AL/al_shared.c` | Shared OpenAL logic: buffer tracking, SFX upload (`AL_UploadSfx`), raw samples |
-| `AL/al_pc.c` | PC OpenAL device init + `SND_*` (dlopen libopenal) |
+| `AL/al_pc.c` | PC OpenAL device init + `SND_*` (linked `-lopenal`) |
 | `AL/al_dc.c` | Dreamcast ALDC fallback (`SND_BACKEND=aldc`, `-lAL -lpthread`) |
 | `AL/al_common.h` | Shared OpenAL header (format helpers) |
 | `aica/aica_dc.c` | Dreamcast native AICA (`SND_BACKEND=aica`, default): `SND_*` + `AL_*` over KOS `snd_sfx_*` (mono Yamaha-ADPCM); no OpenAL link |
@@ -502,7 +506,7 @@ Cooked audio ships as IMA ADPCM (`cook --adpcm`, `s_khz` default 11 kHz mono).
 
 ### Diagnostics, Logs & Metrics (Debug-only)
 
-Plan/estado detallado: `IA/PLAN-diagnostico-logs-reportes-metricas.md`.
+Plan/estado detallado: `IA/archivado/PLAN-diagnostico-logs-reportes-metricas.md`.
 Release no enlaza nada de diagnóstico: `DIAG_OBJS_`/`METRICS_OBJS_` solo se
 añaden con `MODE=debug` (`objs_common.mk`); callsites en release quedan en
 no-op/gateados (`metrics.h`, `ENABLE_METRICS`). `fs_vmu` sí es siempre-linked
@@ -565,16 +569,20 @@ Makroncast **completely replaces** Yamagi's zone.c memory system with the **ramc
 
 ### Memory Islands
 
-Both platforms use the ramcast island system, initialized in `ram_main.c`:
+Both platforms use the ramcast island system, initialized in `ram_main.c`
+(`MEM_InitIslands`):
 
-- **SystemPool** - System/FS cache (e.g., 4MB PC, 256KB Dreamcast 16MB mode)
-- **GlobalPersist** - Persistent globals, BSS relocation (e.g., 16MB PC, 2MB Dreamcast)
-- **ManagedHeap** - General heap allocations (e.g., 64-128MB PC, 3MB Dreamcast)
-- **HunkPool** - Map data (e.g., 128-256MB PC, 5MB Dreamcast)
+- **StaticPool** (`globals_island`) - fused former GlobalPersist + SystemPool:
+  small persistent globals, model registry, FS load scratch, music thread stack
+  (`TAG_GLOBALS`). 512 KB on the 16 MB DC tier; otherwise 512 KB (32-bit) / 1 MB (64-bit).
+- **ManagedHeap** - ramcast general heap (carved by `Mem_Init`): 2.5 MB default on
+  the 16 MB DC tier, 8 MB default on larger/PC pools (unless `heap_size` given).
+- **HunkPool** (`hunk_island`) - map data; gets the remainder of the audited pool.
 
 ### Memory Tags
 
-Numeric tags for tracking allocations by subsystem (base at `RAM_TAG_USER_BASE = 1025`):
+Numeric tags for tracking allocations by subsystem (base `RAM_TAG_USER_BASE`, 0-1024
+reserved by ramcast). Full list in `src/common/header/memory.h`:
 
 | Tag | Subsystem |
 |-----|-----------|
@@ -587,10 +595,10 @@ Numeric tags for tracking allocations by subsystem (base at `RAM_TAG_USER_BASE =
 | `TAG_SOUND` | Audio buffers |
 | `TAG_CINEMATIC` | Video playback |
 | `TAG_CLIENT` | Client state |
-| `TAG_SERVER` / `TAG_GAME` / `TAG_LEVEL` | Server/game/level data |
-| `TAG_RENDERER` / `TAG_RENDER_STATIC` / `TAG_SURFACE_CACHE` / `TAG_RENDER_TEMP` | Renderer allocations |
-
-Legacy Yamagi tags `TAG_GAME` (765) and `TAG_LEVEL` (766) are intercepted in `Z_TagMalloc`/`Z_FreeTags` and mapped to `MK_TAG_GAME`/`MK_TAG_LEVEL`.
+| `MK_TAG_GAME` / `MK_TAG_LEVEL` | Game/level data (legacy `TAG_GAME` 765 / `TAG_LEVEL` 766 intercepted in `Z_TagMalloc`/`Z_FreeTags`) |
+| `TAG_RENDERER` / `TAG_RENDER_STATIC` / `TAG_SURFACE_CACHE` / `TAG_RENDER_TEMP` / `TAG_FRAMEBUFFER` | Renderer allocations |
+| `TAG_CMD`, `TAG_CVAR`, `TAG_LIBS`, `TAG_TEMP`, `TAG_VAR` | Engine/third-party scratch and registries |
+| `TAG_GLOBALS`, `TAG_SYSTEM`, `TAG_SAVEGAME` | Static-pool globals, system, VMU save payloads |
 
 ### SH-4 Optimized Operations
 
@@ -608,8 +616,8 @@ stores a compact **checkpoint** per map in the `MKVL` v1 container (`MKQ2U` file
 on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
 
 - `src/common/vmusave.c` + `src/common/header/vmusave.h` — libc-only LE codec: map/monster
-  name↔id tables (40 maps, 26 classes), MONREC/K2REC/K5REC/PLAYER records, pflags/mflags bits,
-  ammo-cap tail. `VMU_IMPL_VERSION 3`.
+  name↔id tables (39 maps, 26 classes), MONREC/K2REC/K5REC/PLAYER records, pflags/mflags bits,
+  ammo-cap tail. `VMU_IMPL_VERSION 22`.
 - `src/game/savegame/savegame_vmu*.c/.h` — game side: edict↔lump tracking built during
   `SpawnEntities` (static 2048-entry arrays, zero heap on hot path) + classification
   (`vmucls_t`: DOOR/TRAIN/WALL/ITEM/TRIG1/MON/LASER); `vmubuild` snapshots live edicts
@@ -665,9 +673,9 @@ on DC, `save/<slot>/MKQ2U` on PC), sized for one VMU block (~10 KB budget):
 
 The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) feeds both renderers' color pipeline:
 
-- `pal_base[256]` - original palette from the game assets.
-- `pal_gammatable[256]` - gamma-corrected lookup.
-- `pal_rgba[256]` - gamma-corrected 32-bit table; `pal_current_rgba[256]` - active palette (gamma + overbright applied).
+- `pal_base` - original 256-entry palette as `uint32_t*` (from game assets).
+- `pal_gammatable` - gamma-corrected lookup (`uint8_t*`).
+- `pal_rgba` / `pal_current_rgba` - gamma-corrected 32-bit tables (`uint32_t*`); `pal_current_rgba` is the active palette (gamma + overbright applied). `pal_quant5` holds the 5-bit quantized channel table (`uint8_t*`).
 - `Palette_UpdateGamma()` - rebuilds tables when `vid_gamma` or overbright changes. PVR programs palette RAM (bank 0 standard + banks 1..3 custom-palette cache, see `pvr/pvr_image.c`); GL uses `glColorTable`.
 
 ---
@@ -703,11 +711,14 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
 
 ### Development notes
-- No DC toolchain in the dev container: verify with `gcc -fsyntax-only`
-  on PC-compilable TUs, review DC-only diffs by hand, and let the user
-  run `./mkdc dc` + `cdi` (full repack) or `cdi --minimal --update-bin`.
+- The DC toolchain lives in the `KOSAIO` container: `./mkdc dc` compiles
+  Dreamcast (PVR + AICA) and `./mkdc pc` compiles PC. For now that container
+  does NOT ship the GLdc/ALDC headers/libraries, so `gldc` and `aldc` cannot be
+  built there; omit those variants until installed. Still run `./mkdc lint`
+  and review DC-only diffs when the toolchain can't cover them.
 - Serial logs need a `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`
-  (current default `yes`; set `no` for DreamShell/SD, where SCIF traffic can
+  (config.mk.example default is `no`; set `yes` for serial capture/Flycast terminal,
+  keep `no` for DreamShell/SD, where SCIF traffic can
   disturb the SD card in SPI mode). KOS stdout routes through dbgio; without
   dcload the `null` fallback also mutes the Flycast terminal, so
   `WITH_SERIAL=yes` forces `scif` outside dcload-ip. `Com_Printf`
@@ -722,8 +733,8 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 - Engine init order is `Qcommon_Init → Sys_Init → OS_Init`; register console
   commands there. `Sys_InitCPU()` is defined but never called.
 - Stack/boot mode (DC): the engine runs on a dedicated game thread with a
-  64 KB heap stack while the KOS kernel thread waits in `thd_join`
-  (`main_dc.c`). An alternative unified mode (engine on the kernel thread
+  32 KB heap stack while the KOS kernel thread (64 KB `THD_KERNEL_STACK_SIZE`)
+  waits in `thd_join` (`main_dc.c`). An alternative unified mode (engine on the kernel thread
   with its stack enlarged at runtime by patching kthread fields + ramcast
   `stack_margin`; no KOS rebuild) was A/B-tested on HW and **rejected
   and removed**: it showed PVR tile-square artifacts, lightmap flicker
@@ -843,9 +854,9 @@ process, and tmux already covers the joint case with a better UX.)
   Makroncast strips + per-unique-vertex hoist are the right fit. Always
   check the real PVR paths (`pvr_alias.c`, `pvr_context.c`, `pvr_surf.c`)
   and KOS headers before porting an idea.
-- **Verification gate**: syntax-check DC-only TUs with `sh-elf-gcc` when
-  available (debug + release flags from the Makefile), `gcc -fsyntax-only`
-  for PC-compilable TUs, and run `./mkdc lint`. Final validation is user-side
+- **Verification gate**: compile the real variants via `./mkdc pc` and
+  `./mkdc dc` (PVR + AICA; `gldc`/`aldc` are not installed in the container
+  for now) and run `./mkdc lint`. Final validation is user-side
   HW/Flycast: `./mkdc dc` + `./mkdc cdi` (or `cdi --minimal --update-bin`), then check both the metrics
   dump and the visual cases above.
 
