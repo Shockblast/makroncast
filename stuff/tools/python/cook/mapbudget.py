@@ -12,15 +12,17 @@ models + sounds and wall textures against a baseq2 tree, and estimates:
 
   hunk_map   ~= render sections + collision sections (VIS counted once:
                 baker v3+ drops the renderer copy, engine shares sec 11)
-              + lightdata + MCMD model pool (12 slots x (40 + nxyz*4))
+              + lightdata + MD2/MCMD model files
+              + MCMD frame slot pool only for .mcmd2 models
+                (12 slots x (40 + nxyz*4))
   stream_set : sounds with > 65534 samples (SFXSTREAM_MAX_SAMPLES,
-               src/backends/sound/sfx_stream.c:38) divert to the 512KB /
-               12-slot hunk arena. ADPCM 4-bit mono assumed (arena comment,
-               sfx_stream.c:40): bytes = samples/2.
+               src/backends/sound/sfx_stream.c:38) divert to the 256KB /
+               12-slot hunk arena. ADPCM 4-bit mono assumed: bytes =
+               samples/2 (= .adpcm file bytes).
   static_spu : sounds below the limit, uploaded whole to AICA SRAM (2MB).
 
 Usage:
-  mapbudget.py [--maps DIR] [--base DIR] [--order maps.lst]
+  mapbudget.py [--maps DIR] [--base DIR] [--order maps.lst] [--mcmd2]
 
 Defaults assume repo layout: maps=gamedata/minimal/baseq2/maps,
 base=gamedata/minimal/baseq2, order=gamedata/minimal/baseq2/maps.lst.
@@ -46,7 +48,7 @@ COLLISION_SECS = set(range(1, 12))  # 1..11 incl VIS (counted once here)
 MCMD_POOL_SLOTS = 12
 MCMD_SLOT_HDR = 40
 SFXSTREAM_MAX_SAMPLES = 65534
-SFXSTREAM_ARENA_SIZE = 512 * 1024
+SFXSTREAM_ARENA_SIZE = 256 * 1024
 SFXSTREAM_ARENA_SLOTS = 12
 AICA_SRAM = 2 * 1024 * 1024
 ADPCM_RATE = 11025  # arena comment: 4-bit 11025Hz mono
@@ -126,7 +128,9 @@ def monster_sounds(base, classnames):
             if samples > SFXSTREAM_MAX_SAMPLES:
                 longish.append((c + "/" + fn, samples))
             else:
-                static_bytes += size // 2  # spu keeps adpcm as-is (/2 of pcm)
+                # AICA upload uses samples>>1 bytes for 4-bit ADPCM, which
+                # is the .adpcm file size (same accounting as entity noises).
+                static_bytes += size
     return longish, static_bytes
 
 
@@ -150,9 +154,15 @@ def view_weapons(base):
     """Player view models: always loaded (cl_weaponmodels stock)."""
     d = os.path.join(base, "players", "male")
     try:
-        return sorted("players/male/" + fn[:-6]
-                      for fn in os.listdir(d)
-                      if fn.startswith("w_") and fn.endswith(".mcmd2"))
+        stems = set()
+        for fn in os.listdir(d):
+            if not fn.startswith("w_"):
+                continue
+            if fn.endswith(".mcmd2"):
+                stems.add(fn[:-6])
+            elif fn.endswith(".md2"):
+                stems.add(fn[:-4])
+        return sorted("players/male/" + stem for stem in stems)
     except OSError:
         return []
 
@@ -167,11 +177,14 @@ def file_size(base, *parts):
     return None
 
 
-def model_info(base, ref):
-    """(disk_bytes, n_xyz or None). Prefers .mcmd2, falls back to .md2.
-    Engine refs say tris.md2; the tree carries tris.mcmd2."""
+def model_info(base, ref, prefer_mcmd=False):
+    """(disk_bytes, n_xyz or None, is_mcmd).
+    Engine refs say tris.md2; the tree may carry .md2 or .mcmd2.
+    Default prefers .md2 (MD2-only binary); --mcmd2 prefers .mcmd2."""
     stem = ref[:-4] if ref.lower().endswith(".md2") else ref
-    for cand in (stem + ".mcmd2", stem + ".md2"):
+    order = ((stem + ".mcmd2", stem + ".md2") if prefer_mcmd
+             else (stem + ".md2", stem + ".mcmd2"))
+    for cand in order:
         p = os.path.join(base, cand)
         try:
             with open(p, "rb") as f:
@@ -181,13 +194,13 @@ def model_info(base, ref):
             continue
         try:
             if hdr[:4] == b"MCMD":
-                return size, struct.unpack("<I", hdr[8:12])[0]
+                return size, struct.unpack("<I", hdr[8:12])[0], True
             if hdr[:4] == b"IDP2":
-                return size, struct.unpack("<I", hdr[24:28])[0]
+                return size, struct.unpack("<I", hdr[24:28])[0], False
         except struct.error:
-            return size, None
-        return size, None
-    return None, None
+            return size, None, False
+        return size, None, False
+    return None, None, False
 
 
 def sound_info(base, ref):
@@ -230,7 +243,7 @@ def sound_info(base, ref):
     return None, None, False
 
 
-def analyze_map(mappath, base):
+def analyze_map(mappath, base, prefer_mcmd=False):
     data, secs = read_mcbsp(mappath)
     render = sum(secs[s][1] for s in RENDER_SECS if s in secs)
     collision = sum(secs[s][1] for s in COLLISION_SECS if s in secs)
@@ -243,20 +256,18 @@ def analyze_map(mappath, base):
     models |= cmodels
     texnames = tex_names(section_blob(data, secs, SEC_RTEXNAME))
 
-    model_disk, model_slots = 0, 0
+    model_disk, pool = 0, 0
     missing_models = []
     for m in sorted(models):
-        size, nxyz = model_info(base, m)
+        size, nxyz, is_mcmd = model_info(base, m, prefer_mcmd)
         if size is None:
             missing_models.append(m)
             continue
         model_disk += size
-        model_slots += MCMD_SLOT_HDR + (nxyz or 0) * 4
-    # pool cost is per resolved model: 12 slots each (mcmd2.h)
-    pool = sum(
-        MCMD_POOL_SLOTS * (MCMD_SLOT_HDR + (model_info(base, m)[1] or 0) * 4)
-        for m in models if model_info(base, m)[0] is not None
-    )
+        if is_mcmd:
+            # MCMD cache slot pool per resolved model (mcmd2.h):
+            # MCMD_POOL_SLOTS x (MCMD_SLOT_HDR + num_xyz*4).
+            pool += MCMD_POOL_SLOTS * (MCMD_SLOT_HDR + (nxyz or 0) * 4)
 
     tex_disk = 0
     missing_tex = 0
@@ -318,7 +329,10 @@ def main():
     ap.add_argument("--maps", default="gamedata/minimal/baseq2/maps")
     ap.add_argument("--base", default="gamedata/minimal/baseq2")
     ap.add_argument("--order", default="gamedata/minimal/baseq2/maps.lst")
+    ap.add_argument("--mcmd2", action="store_true",
+                    help="prefer .mcmd2 over .md2 (default: MD2 build)")
     args = ap.parse_args()
+    prefer_mcmd = args.mcmd2
 
     order = []
     try:
@@ -343,10 +357,11 @@ def main():
     stock = view_weapons(args.base)
     stock_disk = stock_pool = 0
     for m in stock:
-        size, nxyz = model_info(args.base, m)
+        size, nxyz, is_mcmd = model_info(args.base, m, prefer_mcmd)
         if size is not None:
             stock_disk += size
-            stock_pool += MCMD_POOL_SLOTS * (MCMD_SLOT_HDR + (nxyz or 0) * 4)
+            if is_mcmd:
+                stock_pool += MCMD_POOL_SLOTS * (MCMD_SLOT_HDR + (nxyz or 0) * 4)
     print("# view-weapon stock (always loaded): %d models, %dKB disk+%dKB pool" % (
         len(stock), kb(stock_disk), kb(stock_pool)), file=sys.stderr)
 
@@ -355,7 +370,7 @@ def main():
             print("# skip %s: no .mcbsp" % name, file=sys.stderr)
             continue
         try:
-            r = analyze_map(mcbsps[name], args.base)
+            r = analyze_map(mcbsps[name], args.base, prefer_mcmd)
             r["model_disk"] += stock_disk
             r["pool"] += stock_pool
             r["models"] += len(stock)
@@ -395,9 +410,9 @@ def main():
     for combo, a, b in sorted(worst, reverse=True)[:10]:
         print("#   %-10s -> %-10s  hunk(a)+hunk(b) = %.0fKB" % (a, b, kb(combo)))
 
-    print("\n# notes: hunk ~= sections + models + 12-slot MCMD pool/model.",
+    print("\n# notes: hunk ~= sections + models + 12-slot MCMD pool for .mcmd2.",
           "Textures go to image/VRAM (shown separately).",
-          "Stream set must fit 512KB/12 slots or maps fall back to silence.",
+          "Stream set must fit 256KB/12 slots or maps fall back to silence.",
           "Item/ammo/misc world models are code-precached: counted as",
           "unmapped here, resolved by the in-engine mapcycle run.")
 
