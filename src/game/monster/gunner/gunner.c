@@ -316,34 +316,6 @@ gunner_run(edict_t *self)
 	}
 }
 
-static mframe_t gunner_frames_runandshoot[] = {
-	{ai_run, 32, NULL},
-	{ai_run, 15, gunner_footstep},
-	{ai_run, 10, NULL},
-	{ai_run, 18, NULL},
-	{ai_run, 8, gunner_footstep},
-	{ai_run, 20, NULL}
-};
-
-mmove_t gunner_move_runandshoot =
-{
-	FRAME_runs01,
-	FRAME_runs06,
-   	gunner_frames_runandshoot,
-	NULL
-};
-
-void
-gunner_runandshoot(edict_t *self)
-{
-	if (!self)
-	{
-		return;
-	}
-
-	MI(self)->currentmove = &gunner_move_runandshoot;
-}
-
 static mframe_t gunner_frames_pain3[] = {
 	{ai_move, -3, NULL},
 	{ai_move, 1, NULL},

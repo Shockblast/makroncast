@@ -84,17 +84,6 @@ mutant_search(edict_t *self)
 	GAME_StartSound(self, CHAN_VOICE, sound_search, 1, ATTN_NORM, 0);
 }
 
-void
-mutant_swing(edict_t *self)
-{
-	if (!self)
-	{
-		return;
-	}
-
-	GAME_StartSound(self, CHAN_VOICE, sound_swing, 1, ATTN_NORM, 0);
-}
-
 static mframe_t mutant_frames_stand[] = {
 	{ai_stand, 0, NULL},
 	{ai_stand, 0, NULL},

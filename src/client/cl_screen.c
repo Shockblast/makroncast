@@ -993,43 +993,6 @@ static char *sb_nums[2][11] = {
 #define CHARACTER_WIDTH 16
 #define ICON_SPACE 8
 
-/*
- * Allow embedded \n in the string
- */
-void
-SizeHUDString(char *string, int *w, int *h)
-{
-	int lines, width, current;
-
-	lines = 1;
-	width = 0;
-
-	current = 0;
-
-	while (*string)
-	{
-		if (*string == '\n')
-		{
-			lines++;
-			current = 0;
-		}
-		else
-		{
-			current++;
-
-			if (current > width)
-			{
-				width = current;
-			}
-		}
-
-		string++;
-	}
-
-	*w = width * 8;
-	*h = lines * 8;
-}
-
 static void
 DrawHUDStringScaled(const char *string, int x, int y, int centerwidth, int xor, float factor)
 {
@@ -1069,12 +1032,6 @@ DrawHUDStringScaled(const char *string, int x, int y, int centerwidth, int xor, 
 			y += CHAR_SIZE * factor;
 		}
 	}
-}
-
-void
-DrawHUDString(char *string, int x, int y, int centerwidth, int xor)
-{
-	DrawHUDStringScaled(string, x, y, centerwidth, xor, 1.0f);
 }
 
 /*
@@ -1153,12 +1110,6 @@ SCR_DrawFieldScaled(int x, int y, int color, int width, int value, float factor)
 		ptr++;
 		l--;
 	}
-}
-
-void
-SCR_DrawField(int x, int y, int color, int width, int value)
-{
-	SCR_DrawFieldScaled(x, y, color, width, value, 1.0f);
 }
 
 /*

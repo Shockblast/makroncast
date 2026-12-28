@@ -302,46 +302,6 @@ mmove_t flyer_move_start =
 	NULL
 };
 
-static mframe_t flyer_frames_stop[] = {
-	{ai_move, 0, NULL},
-	{ai_move, 0, NULL},
-	{ai_move, 0, NULL},
-	{ai_move, 0, NULL},
-	{ai_move, 0, NULL},
-	{ai_move, 0, NULL},
-	{ai_move, 0, flyer_nextmove}
-};
-
-mmove_t flyer_move_stop =
-{
-	FRAME_stop01,
-	FRAME_stop07,
-	flyer_frames_stop,
-	NULL
-};
-
-void
-flyer_stop(edict_t *self)
-{
-	if (!self)
-	{
-		return;
-	}
-
-	MI(self)->currentmove = &flyer_move_stop;
-}
-
-void
-flyer_start(edict_t *self)
-{
-	if (!self)
-	{
-		return;
-	}
-
-	MI(self)->currentmove = &flyer_move_start;
-}
-
 static mframe_t flyer_frames_rollright[] = {
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},

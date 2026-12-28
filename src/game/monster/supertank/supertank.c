@@ -213,17 +213,6 @@ mmove_t supertank_move_forward =
 };
 
 void
-supertank_forward(edict_t *self)
-{
-	if (!self)
-	{
-		return;
-	}
-
-	MI(self)->currentmove = &supertank_move_forward;
-}
-
-void
 supertank_walk(edict_t *self)
 {
 	if (!self)

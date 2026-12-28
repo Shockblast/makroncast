@@ -227,19 +227,6 @@ CL_AllocDlight(int key)
 }
 
 void
-CL_NewDlight(int key, float x, float y, float z, float radius, float time)
-{
-	cdlight_t *dl;
-
-	dl = CL_AllocDlight(key);
-	dl->origin[0] = x;
-	dl->origin[1] = y;
-	dl->origin[2] = z;
-	dl->radius = radius;
-	dl->die = (int)cl.time + (int)time;
-}
-
-void
 CL_RunDLights(void)
 {
 	int i;

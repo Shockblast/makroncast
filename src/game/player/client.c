@@ -2068,41 +2068,6 @@ PM_trace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 	}
 }
 
-unsigned
-CheckBlock(void *b, int c)
-{
-	int v, i;
-
-	if (!b)
-	{
-		return 0;
-	}
-
-	v = 0;
-
-	for (i = 0; i < c; i++)
-	{
-		v += ((byte *)b)[i];
-	}
-
-	return v;
-}
-
-void
-PrintPmove(pmove_t *pm)
-{
-	unsigned c1, c2;
-
-	if (!pm)
-	{
-		return;
-	}
-
-	c1 = CheckBlock(&pm->s, sizeof(pm->s));
-	c2 = CheckBlock(&pm->cmd, sizeof(pm->cmd));
-	Com_Printf("sv %3i:%i %i\n", pm->cmd.impulse, c1, c2);
-}
-
 /*
  * This will be called once for each client frame, which will
  * usually be a couple times for each server frame.

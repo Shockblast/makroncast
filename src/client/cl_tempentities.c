@@ -364,22 +364,6 @@ CL_SmokeAndFlash(vec3_t origin)
 	ex->ent.model = cl_mod_flash;
 }
 
-void
-CL_ParseParticles(void)
-{
-	int color, count;
-	vec3_t pos, dir;
-
-	MSG_ReadPos(&net_message, pos);
-	MSG_ReadDir(&net_message, dir);
-
-	color = MSG_ReadByte(&net_message);
-
-	count = MSG_ReadByte(&net_message);
-
-	CL_ParticleEffect(pos, dir, color, count);
-}
-
 static void
 CL_ParseBeam(struct model_s *model, qboolean with_offset)
 {
