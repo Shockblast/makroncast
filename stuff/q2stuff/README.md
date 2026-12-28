@@ -24,6 +24,38 @@ fixes stay in their own phases.
 | `spinner2/` | Spinner key item art and model, created in Makroncast to fix a problem in `city2` and `city3` involving VMU saves and the key itself | Materialized by `cook.spinner2` into the spinner model and item icon |
 | `vmu_icons/` | Curated VMU screen icon sources (`idlogo.png`, `q2logo.png`, both id Software marks included for convenience; see [vmu_icons/README.md](vmu_icons/README.md)) | Read directly by `cook/vmuicon.py` into loose 1bpp `pics/*.lcd` (loaded on demand, not embedded): `idlogo.png` is the 48x32 VMU LCD icon shown during `idlog.roq`; `q2logo.png` becomes a wide 32-row strip with a trailing blank gap, scrolled left-to-right with UV wrap on the VMU LCD during gameplay and demos only. The default VMU animation atlas is baked from the game's `m_cursor0..14` frames (`pics/vmu_default.lcd`) |
 
+## Provenance & licensing
+
+This directory mixes original Makroncast work with assets from several
+external sources. See [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)
+for the full project inventory. In short:
+
+- **Original Makroncast content** (`blob_shadow/`, `spinner2/`, `configs/`,
+  `benchmaps/`, `flares/maps/` JSON curation): GPL-2.0, like the rest of the
+  project.
+- **Yamagi-derived content** (`crosshair/`, base `mapfixes/`, plus
+  `rogue/`/`xatrix/` fixes staged from yquake2remaster): GPL-2.0, credited to
+  Yamagi Quake II and the respective fix authors.
+- **Flare sprites** (`flares/sprites/`): `f_flare0.png` is CC0 from
+  OpenGameArt; `f_lens0.png` is from the Q2P Quake II port assets;
+  `f_flare1.png`/`f_lens1.png` were generated with Claude Web; in-map flare
+  logic adapts the Q2P port. See [flares/README.md](flares/README.md).
+- **`glow/glow.zip`**: extracted from 4Luke's baseq2 PAK
+  ([Quake 2 Glows](https://www.moddb.com/addons/quake-2-glows)); see the
+  changelog below. No standalone license file accompanies the upstream pack
+  in this repository; it is credited to its author and should be reviewed
+  before redistribution.
+- **`quake_sound/`**: excerpts of the original Quake `world/quake.wav`, a
+  game asset belonging to id Software / its rights holders. It is **not**
+  GPL-licensed and is included only as a convenience for the cook pipeline;
+  verify redistribution terms or replace it with your own audio before
+  shipping.
+- **`vmu_icons/`**: `idlogo.png` and `q2logo.png` contain id Software
+  marks/artwork and are included for convenience; they are **not**
+  GPL-licensed. See [vmu_icons/README.md](vmu_icons/README.md). The default
+  VMU animation (`pics/vmu_default.lcd`) is generated from the game's
+  `m_cursor` frames at cook time and is not stored here.
+
 ## glow.zip changelog
 
 Upstream: 4Luke's baseq2 PAK ([Quake 2 Glows](https://www.moddb.com/addons/quake-2-glows)).

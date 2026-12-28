@@ -76,7 +76,7 @@ KOS_HEADROOM_KB := 16    # Top-of-RAM reserve for KOS raw heap (DC)
 WITH_SERIAL := no        # SCIF serial debug (yes = debug logs/Flycast terminal; no = safe for DreamShell/SD)
 WITH_RAMCAST_WRAP := yes # Route third-party malloc/free through ramcast (no = Valgrind/ASAN)
 WITH_RAMCAST_DEBUG := no # libramcast_debug heap canaries/leak detection (opt in for debugging)
-MCMD2 := no              # opt-in MCMD2 model support (./mkdc dc|pc|build --mcmd2 or make MCMD2=1); default MD2-only binary
+MCMD2 := no              # opt-in MCMD2 model support (./mkdc dc|pc --mcmd2 or make MCMD2=1); default MD2-only binary
 ```
 
 Texture/path defaults in `config.py.example` (Python, tracked). Local overrides via `config.local.py` (gitignored).
@@ -102,13 +102,14 @@ All binaries and assets go to a single `gamedata/quake2/` mirror. Debug and rele
 
 **Dev tool (`./mkdc`)** - single entry point for all operations (pipeline: `unpack` → `cook` → `sync` → `cdi` → `runpc/rundc`):
 ```
-Build commands:  dc, pc, clean, build
+Build commands:  dc, pc, clean
 Check commands:  lint, lint-menu, doctor, status
 Run commands:    runpc, rundc, shell
 Asset commands:  cook, dedup, sync, cdi, strip, unpack
 
 Recipes:
-  fresh DC disc .... ./mkdc build --release  (bins+assets+cdi)
+  cook DC assets ... ./mkdc cook --dc
+  DC release ....... ./mkdc dc --release && ./mkdc sync && ./mkdc cdi --release
   quick test ....... ./mkdc dc && ./mkdc rundc --minimal
   re-cook audio .... ./mkdc cook --adpcm && ./mkdc sync --only audio
 ```
@@ -116,9 +117,8 @@ Full flag reference: `./mkdc <command> --help`. Highlights:
 
 - `dc [--release] [--rend pvr|gldc] [--snd aica|aldc|off] [--mcmd2] [--with-q2save]` (default `pvr` + `config.mk` SND_BACKEND; `--mcmd2` compiles MCMD2 support)
 - `pc [--release] [--rend gl] [--arch 32|64] [--editor] [--mcmd2] [--with-q2save]`
-- `build [--release] [--rend gldc|pvr] [--snd off|aldc|aica] [--mcmd2] [--skip-assets] [--with-q2save]` (full DC build; `--mcmd2` compiles support and packages `.mcmd2`)
 - `cook --png [--pvr] [--dxt] | --adpcm [--wav] [--ogg] | --roq | --mcbsp | --fanstrip | --mcmd2 | --flares | --atlas | presets --dc/--pc`
-  (`--dc` expands to png+pvr+adpcm+roq + mcbsp/fanstrip/flare/glowmask/glowlist; `--pc` expands to dxt+fanstrip; MD2 glcmd fans are rewritten to strips)
+  (`--dc` expands to png+pvr+adpcm+roq + atlas/mcbsp/fanstrip/flare/glowmask/glowlist; `--pc` expands to dxt+fanstrip; MD2 glcmd fans are rewritten to strips)
 - `sync [dc|pc] --only <groups> --mcmd2 --prune [--prune-other] --dry-run` — product-based views (`sync/views.py`):
   default `dc`; groups `textures,pics,models,maps,audio,video,core,cfg,bench`.
   One product per logical asset: models **MD2 by default**, `.mcmd2` only with
@@ -276,9 +276,9 @@ The shared header `r_shared.h` defines the geometry types used by the GL rendere
 
 Animated models ship as classic MD2 by default. `MCMD` containers
 (`players|models/**/*.mcmd2`, `cook --mcmd2`, best v1-lossless/Q-lossy per
-file) are opt-in: compile with `./mkdc dc|pc|build --mcmd2` (Make
+file) are opt-in: compile with `./mkdc dc|pc --mcmd2` (Make
 `MCMD2=1` -> `-DWITH_MCMD2` + `mcmd2.o`) and package with `sync --mcmd2` /
-`cdi --mcmd2` / `build --mcmd2`. The default binary compiles MCMD2 support
+`cdi --mcmd2`. The default binary compiles MCMD2 support
 out (no `mcmd2.o`, no loader/validator/renderer remaps, no `r_mcmd2`, no
 MCMD debug stats; `MCMD2` menu entries are hidden via `#ifdef WITH_MCMD2`).
 The engine
@@ -359,25 +359,27 @@ The `.bsp` → `.mcbsp` fallback row in `FS_LoadFileInternal()` (fs_api.c)
 still serves a `.mcbsp` when a raw `.bsp` is requested, covering any path
 that still calls `FS_LoadFile`/`FS_LoadFileHunk` with a `.bsp` name.
 
-### Texture deduplication (`textures/common/`)
+### Texture deduplication (`textures/cmon/`)
 
 Identical textures repeated across per-map folders (buttons, lights, metals)
-are deduplicated into a single `textures/common/` copy to save disc space:
+are deduplicated into a single `textures/cmon/` copy to save disc space:
 
 - `./mkdc dedup` fingerprints every cooked PNG (SHA-256) into
   `build/textures.db` and reports the dedup opportunity per output format
   (PNG / PVR for DC / DDS for PC), collisions (same basename, different
   content — never mergeable) and `_glow` consistency risk.
 - `./mkdc dedup --apply` moves the canonical copy of each safe basename to
-  `textures/common/` in staging (PNG/PVR/DDS) and mirror (PVR), deleting the
+  `textures/cmon/` in staging (PNG/PVR/DDS) and mirror (PVR), deleting the
   per-folder duplicates.
 - **Only basenames byte-identical in EVERY folder are moved.** Collisions stay
   per-folder. `_glow` twins move only with their base (so a rewrite never
   orphans a glow), and special engine-meaningful prefixes (`*` water/lava,
   `sky`) are never relocated because the runtime matches them by name.
 - The bake step (`cook --mcbsp`) rewrites the texinfo name from `folder/name`
-  to `common/name` for every texture in the DB `movable` table, so the engine
-  resolves the shared copy with zero runtime cost (no engine change). Re-bake
+  to `cmon/name` (constant `DEDUP_TEXDIR` in `cook/dedup.py`) for every
+  texture in the DB `movable` table, so the engine resolves the shared copy
+  with zero runtime cost (no engine change). The short folder name leaves more
+  of `csurface_t.name[16]` for the basename in collision surfaces. Re-bake
   maps with `--force` after `dedup --apply`.
 
 ---
@@ -696,7 +698,7 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 ## Build Instructions
 - `./mkdc pc` or `./mkdc pc --arch 32` - PC build (`--mcmd2` for MCMD2 support)
 - `./mkdc dc` - Dreamcast build (MD2-only by default; `--mcmd2` enables MCMD2)
-- `./mkdc build` - Full Dreamcast build (binaries + assets + CDI; `--mcmd2` for MCMD2)
+- `./mkdc cdi` - Package the Dreamcast CDI from sources
 - `make pc` or `make pc.gl` - Direct Makefile targets (`MCMD2=1` opts into MCMD2)
 - `./mkdc cook --png --pvr` - Full texture cook pipeline (WAL→PNG→PVR)
 - `./mkdc cook --fanstrip` - MD2 glcmd fan→strip pass (`--dc`/`--pc` include it; `--mcmd2` also runs it)
