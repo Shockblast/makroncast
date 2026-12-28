@@ -391,7 +391,7 @@ Qcommon_Init(int argc, char **argv)
 
 	// Zone malloc statistics. DC already has mem_stats (same output);
 	// keep the legacy Yamagi name only where mem_stats isn't registered.
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	Cmd_AddCommand("z_stats", Z_Stats_f);
 #endif
 

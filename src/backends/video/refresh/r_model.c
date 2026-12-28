@@ -495,8 +495,6 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 						mod->name);
 				Com_Printf("Mod_ForName: failed to load '%s'\n",
 					mod->name);
-#ifdef PLATFORM_DC
-#endif
 				Mem_Zero(mod->name, sizeof(mod->name));
 				return NULL;
 			}
@@ -516,8 +514,6 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 						mod->name);
 				Com_Printf("Mod_ForName: unusable MCMD for '%s'\n",
 					mod->name);
-#ifdef PLATFORM_DC
-#endif
 				Mem_Zero(mod->name, sizeof(mod->name));
 				return NULL;
 			}
@@ -556,8 +552,6 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		if (crash)
 			Com_Error(ERR_DROP, "Mod_ForName: %s not found", mod->name);
 		Com_Printf("Mod_ForName: failed to load '%s'\n", mod->name);
-#ifdef PLATFORM_DC
-#endif
 		Mem_Zero(mod->name, sizeof(mod->name));
 		return NULL;
 	}

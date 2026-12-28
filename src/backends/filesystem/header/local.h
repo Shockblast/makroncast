@@ -2,7 +2,7 @@
 #define FILESYSTEM_LOCAL_H
 
 #include "../../../common/header/common.h"
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 #include "../unzip/unzip.h"
 #endif
 
@@ -22,7 +22,7 @@ typedef struct
 	char name[MAX_QPATH];
 	fsMode_t mode;
 	FILE *file;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	unzFile *zip;
 #endif
 	int base_offset; /* PAK member start in pack file; 0 for loose files */
@@ -51,7 +51,7 @@ typedef struct
 	char name[MAX_OSPATH];
 	int numFiles;
 	FILE *pak;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	unzFile *pk3;
 #endif
 	qboolean isProtectedPak;
@@ -75,7 +75,7 @@ typedef struct fsSearchPath_s
 typedef enum
 {
 	PAK,
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	PK3
 #endif
 } fsPackFormat_t;
@@ -112,7 +112,7 @@ fsHandle_t *FS_GetFileByHandle(fileHandle_t f);
 
 /* Pack loading (implemented in files/pak.c / files/pk3.c) */
 fsPack_t *FS_LoadPAK(const char *pakname);
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 fsPack_t *FS_LoadPK3(const char *pakname);
 #endif
 

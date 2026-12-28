@@ -243,8 +243,6 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	{
 		Com_Printf("LoadPVR: FS_LoadFile failed for %s (size=%d)\n",
 			   name, raw_size);
-#ifdef PLATFORM_DC
-#endif
 		if (pvr_failed && (pvr_failed_count < PVR_FAILED_MAX))
 		{
 			pvr_failed[pvr_failed_count++] = nhash;
@@ -561,8 +559,6 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 
 fail:
 	Com_Printf("LoadPVR: failed for %s\n", name);
-#ifdef PLATFORM_DC
-#endif
 	FS_FreeFile(raw);
 	return NULL;
 }

@@ -536,7 +536,7 @@ int Music_Status(void) { return ogg_status; }
  * Bridge: music streaming state and implementation
  */
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 ALuint al_music_source = 0;
 static qboolean   al_music_playing = false;
 static float      al_music_volume = 1.0f;
@@ -583,7 +583,7 @@ static void cleanup_adpcm(void)
 }
 #endif
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 static qboolean is_adpcm_file(const char *filename)
 {
 	int len = strlen(filename);

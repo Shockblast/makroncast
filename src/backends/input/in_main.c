@@ -263,10 +263,10 @@ void In_FlushQueue(void) { joy_altselector_pressed = false; }
 void IN_GetClipboardText(char *out, size_t n) { if (n > 0) out[0] = 0; }
 int  IN_SetClipboardText(const char *s) { return 0; }
 
-/* Stubs for controller feedback/rumble on platforms without a native
- * backend. The Dreamcast Maple backend implements Controller_Rumble
- * with the Puru-Puru pack. */
-#if !defined(PLATFORM_DC) || defined(USE_SDL2)
+/* Stubs for controller feedback/rumble on PC and SDL2 builds. The Dreamcast
+ * Maple backend implements Controller_Rumble with the Puru-Puru pack; a new
+ * platform with a native backend must implement it too. */
+#if defined(PLATFORM_PC) || defined(USE_SDL2)
 void Controller_Rumble(const char *name, vec3_t source, qboolean from_player, unsigned int duration, unsigned short int volume)
 {
 }

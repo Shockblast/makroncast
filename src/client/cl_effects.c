@@ -1444,7 +1444,7 @@ CL_RailTrail(vec3_t start, vec3_t end)
 	int j;
 	cparticle_t *p;
 	float stride;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	float dec;
 #endif
 	vec3_t right, up;

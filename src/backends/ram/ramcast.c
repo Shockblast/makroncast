@@ -405,7 +405,7 @@ void MEM_StatsEmit(mem_emit_fn emit)
 			st.fragmentation_score);
 		emit(line);
 	}
-#ifdef PLATFORM_DREAMCAST
+#ifdef PLATFORM_DC
 	{
 		size_t floor_used = (size_t)(ramcast_current_floor - ramcast_pool);
 		size_t kos_overhead = (size_t)(ramcast_pool -
@@ -473,7 +473,7 @@ void MEM_DumpTagEmit(int tag, size_t min_size, mem_emit_fn emit)
 
 void MEM_DumpMapEmit(mem_emit_fn emit)
 {
-#ifdef PLATFORM_DREAMCAST
+#ifdef PLATFORM_DC
 	extern uint32_t _arch_mem_top;
 	extern char end[];
 	const int SECTORS_PER_LINE = 8;

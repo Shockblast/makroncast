@@ -107,7 +107,7 @@ FS_LoadPAK(const char *packPath)
 	}
 	Q_strlcpy(pack->name, packPath, sizeof(pack->name));
 	pack->pak = handle;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	pack->pk3 = NULL;
 #endif
 	pack->numFiles = numFiles;

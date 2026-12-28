@@ -44,7 +44,6 @@
 #define TEXNUM_IMAGES (TEXNUM_SCRAPS + MAX_SCRAPS)
 #define MAX_GLTEXTURES 4096
 
-#if defined(DC_GLDC) || defined(PLATFORM_PC)
 GLuint qGL_TextureID(int q2_id);
 int qGL_NewTextureID(void);
 void qGL_ReleaseTextureID(int q2_id);
@@ -54,7 +53,6 @@ void qGL_ClearTextureMap(void);
 #define glBindTexture(target, name) (glBindTexture)(target, qGL_TextureID(name))
 #endif
 #define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
-#endif
 
 #ifdef DC_GLDC
 #ifndef GL_TEXTURE_TWIDDLE_KOS

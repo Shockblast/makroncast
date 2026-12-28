@@ -40,7 +40,7 @@ fsSearchPath_t *fs_baseSearchPaths = NULL;
 
 fsPackTypes_t fs_packtypes[] = {
 	{"pak", PAK},
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	{"pk2", PK3},
 	{"pk3", PK3},
 	{"pkz", PK3},
@@ -223,10 +223,10 @@ FS_HandleForFile(const char *path, fileHandle_t *f)
 
 	for (i = 0; i < MAX_HANDLES; i++, handle++)
 	{
-#ifdef PLATFORM_DC
-		if (handle->file == NULL)
-#else
+#ifdef PLATFORM_PC
 		if ((handle->file == NULL) && (handle->zip == NULL))
+#else
+		if (handle->file == NULL)
 #endif
 		{
 			Q_strlcpy(handle->name, path, sizeof(handle->name));
@@ -279,7 +279,7 @@ FS_FCloseFile(fileHandle_t f)
 			IO_FClose(handle->file);
 		}
 	}
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	else if (handle->zip)
 	{
 		unzCloseCurrentFile(handle->zip);
@@ -460,7 +460,7 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 					handle->pack_shared = true;
 					return pack->files[i].size;
 				}
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 				else if (pack->pk3)
 				{
 					/* PK3 */
@@ -582,10 +582,10 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 
 	handle = FS_GetFileByHandle(f);
 
-#ifdef PLATFORM_DC
-	if (!handle || !handle->file)
-#else
+#ifdef PLATFORM_PC
 	if (!handle || (!handle->file && !handle->zip))
+#else
+	if (!handle || !handle->file)
 #endif
 	{
 		return 0;
@@ -612,7 +612,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 			}
 			r = IO_FRead(buf, 1, remaining, handle->file);
 		}
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 		else if (handle->zip)
 		{
 			r = unzReadCurrentFile(handle->zip, buf, remaining);
@@ -645,7 +645,7 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 				break; 
 			}
 			
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 			if (handle->zip && r == 0)
 			{
 				break;
@@ -717,7 +717,7 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 				}
 				r = IO_FRead(buf, 1, remaining, handle->file);
 			}
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 			else if (handle->zip)
 			{
 				r = unzReadCurrentFile(handle->zip, buf, remaining);
@@ -777,7 +777,7 @@ int
 FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 {
 	fsHandle_t *handle;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	byte discard[4096];
 	long remaining;
 #endif
@@ -833,7 +833,7 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 		return (IO_FSeek(handle->file, offset, whence) == 0) ? 0 : -1;
 	}
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	if (handle->zip)
 	{
 		if ((origin != FS_SEEK_SET) || (offset < 0))
@@ -1026,8 +1026,6 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 		if (size < 0 && buffer)
 		{
 			Com_Printf("FS_LoadFile: open failed for '%s'\n", path);
-#ifdef PLATFORM_DC
-#endif
 		}
 
 		return size;
@@ -1064,8 +1062,6 @@ load_file:
 	if (!buf) {
 		Com_Printf("FS_LoadFile: alloc %d failed for '%s' (%s)\n",
 			size + pad, path, use_hunk ? "hunk" : "zone");
-#ifdef PLATFORM_DC
-#endif
 		FS_FCloseFile(f);
 		if (buffer) *buffer = NULL;
 		return -1;
@@ -1106,8 +1102,6 @@ load_file:
 			 * fallback), both clearer than a magic mismatch. */
 			Com_Printf("FS_LoadFile: short read %d/%d persisted for '%s'\n",
 				got, size, load_path);
-#ifdef PLATFORM_DC
-#endif
 			if (buffer)
 				*buffer = NULL;
 
@@ -1198,7 +1192,7 @@ FS_FreeSearchPaths(fsSearchPath_t *start, fsSearchPath_t *end)
 				IO_FClose(cur->pack->pak);
 			}
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 			if (cur->pack->pk3)
 			{
 				unzClose(cur->pack->pk3);
@@ -1297,10 +1291,10 @@ FS_Path_f(void)
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
 		handle = &fs_handles[i];
-#ifdef PLATFORM_DC
-		if (handle->file != NULL)
-#else
+#ifdef PLATFORM_PC
 		if (handle->file != NULL || handle->zip != NULL)
+#else
+		if (handle->file != NULL)
 #endif
 		{
 			Com_Printf("Handle %i: '%s'.\n", i + 1, handle->name);
@@ -1314,10 +1308,10 @@ FS_Path_f(void)
 
 	Com_Printf("----------------------\n");
 
-#ifdef PLATFORM_DC
-	Com_Printf("%i files in PAK files.\n", totalFiles);
-#else
+#ifdef PLATFORM_PC
 	Com_Printf("%i files in PAK/PK2/PK3/ZIP files.\n", totalFiles);
+#else
+	Com_Printf("%i files in PAK files.\n", totalFiles);
 #endif
 }
 
@@ -1945,7 +1939,7 @@ FS_AddPAKFromGamedir(const char *pak)
 			case PAK:
 				pakfile = FS_LoadPAK(path);
 				break;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 			case PK3:
 				pakfile = FS_LoadPK3(path);
 				break;
@@ -2079,7 +2073,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 						}
 
 						break;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 					case PK3:
 						pack = FS_LoadPK3(path);
 
@@ -2153,7 +2147,7 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 				case PAK:
 					pack = FS_LoadPAK(list[j]);
 					break;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 				case PK3:
 					pack = FS_LoadPK3(list[j]);
 					break;
@@ -2288,11 +2282,11 @@ FS_BuildGameSpecificSearchPath(const char *dir)
 	/* Close open files for game dir. */
 	for (i = 0; i < MAX_HANDLES; i++)
 	{
-#ifdef PLATFORM_DC
-		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
-#else
+#ifdef PLATFORM_PC
 		if (strstr(fs_handles[i].name, dir) &&
 			((fs_handles[i].file != NULL) || (fs_handles[i].zip != NULL)))
+#else
+		if (strstr(fs_handles[i].name, dir) && (fs_handles[i].file != NULL))
 #endif
 		{
 			FS_FCloseFile(i + 1);
@@ -2429,7 +2423,7 @@ FS_BuildRawPath(void)
 {
 	// Home directory logic removed as it is not applicable for Dreamcast
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	// Add binary dir. Required, because the renderer
 	// libraries are loaded from it.
 	const char *binarydir = Sys_GetBinaryDir();
@@ -2438,7 +2432,7 @@ FS_BuildRawPath(void)
 	{
 		FS_AddDirToRawPath(binarydir, false, true);
 	}
-#else
+#elif defined(PLATFORM_DC)
 	/* DC renderer is statically linked and cwd is unreliable (DreamShell
 	 * launches from whatever directory the loader was in). Adding it as a
 	 * raw path made it the LAST entry in FS_BuildGenericSearchPath, so

@@ -13,7 +13,7 @@
 
 int active_buffers;
 int al_music_queued = 0;
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 static qboolean streamPlaying;
 #endif
 
@@ -168,7 +168,7 @@ AL_DeleteSfx(sfx_t *s)
 	active_buffers--;
 }
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 void
 AL_RawSamples(int samples, int rate, int width, int channels,
 		const byte *data, float volume)
@@ -226,8 +226,10 @@ void SND_RawSamples(int samples, int rate, int width, int channels, const byte *
 {
 #ifdef PLATFORM_DC
 	KOS_Stream_RawSamples(samples, rate, width, channels, data, volume);
-#else
+#elif defined(PLATFORM_PC)
 	AL_RawSamples(samples, rate, width, channels, data, volume);
+#else
+#error "SND_RawSamples: add a raw-sample backend for this platform"
 #endif
 }
 

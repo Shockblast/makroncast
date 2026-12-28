@@ -559,7 +559,7 @@ S_LoadSound(sfx_t *s)
 	 * cooked assets are ADPCM-only, so honor it regardless of a stale
 	 * s_adpcm=0 saved in config.cfg (otherwise every SFX fails). */
 	if (!data
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 		&& s_adpcm->value
 #endif
 		)
@@ -580,7 +580,7 @@ S_LoadSound(sfx_t *s)
 		}
 	}
 
-#ifndef PLATFORM_DC
+#ifdef PLATFORM_PC
 	/* Fallback to the cooked .adpcm twin when the raw .wav is absent
 	 * (mirrors ship only .adpcm and s_adpcm=0 may be saved). */
 	if (!data && !s_adpcm->value)
@@ -599,8 +599,6 @@ S_LoadSound(sfx_t *s)
 		   audible (measured ~70 ms/frame of disc probes in base3). */
 		s->load_failed = true;
 		Com_Printf("Couldn't load %s\n", namebuffer);
-#ifdef PLATFORM_DC
-#endif
 		return NULL;
 	}
 
@@ -644,8 +642,6 @@ S_LoadSound(sfx_t *s)
 				s->load_failed = true;
 				Com_Printf("S_LoadSound: SFXStream upload failed for %s\n",
 					namebuffer);
-#ifdef PLATFORM_DC
-#endif
 				FS_FreeFile(data);
 				return NULL;
 			}
@@ -677,8 +673,6 @@ S_LoadSound(sfx_t *s)
 			s->load_failed = true;
 			Com_Printf("S_LoadSound: upload failed for %s\n",
 				namebuffer);
-#ifdef PLATFORM_DC
-#endif
 			FS_FreeFile(data);
 			return NULL;
 		}
