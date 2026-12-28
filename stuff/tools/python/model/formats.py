@@ -97,7 +97,8 @@ VMU_ICON_SIZE = 32
 #   VMU_LCD_ICONS        static icons fit/centered in the 48x32 screen
 #   VMU_LCD_SCROLL_ICONS wide strips scrolled horizontally (UV wrap) on
 #                         the 48x32 screen, with VMU_LCD_SCROLL_GAP blank
-#                         columns before the next repeat
+#                         columns before the next repeat (q2logo is the
+#                         default idle animation)
 VMU_LCD_MAGIC = b"VLCD"
 VMU_LCD_HEADER_BYTES = 8
 VMU_LCD_W = 48
@@ -113,14 +114,16 @@ VMU_LCD_SCROLL_ICONS = (
 )
 VMU_LCD_SCROLL_GAP = 16
 
-# Default idle VMU LCD animation: every m_cursor frame packed side by side
-# (48x32 each) into one .lcd atlas (pics/vmu_default.lcd); played when no
-# other VMU screen (idlog icon / q2logo scroll) is active.
-VMU_LCD_DEFAULT_SRC_PREFIX = "m_cursor"
-VMU_LCD_DEFAULT_FRAMES = 15
-VMU_LCD_DEFAULT_OUT = "vmu_default"
+# Gameplay/demo VMU LCD animation: every m_cursor frame packed side by
+# side (48x32 each) into one .lcd atlas (pics/vmu_cursor.lcd); shown while
+# a gameplay/demo session is active and visible. The q2logo scrolling
+# strip (VMU_LCD_SCROLL_ICONS) is the default animation when no gameplay
+# screen (or static idlog icon) is active.
+VMU_LCD_CURSOR_SRC_PREFIX = "m_cursor"
+VMU_LCD_CURSOR_FRAMES = 15
+VMU_LCD_CURSOR_OUT = "vmu_cursor"
 VMU_LCD_ALL = (VMU_LCD_ICONS + VMU_LCD_SCROLL_ICONS
-               + ((None, VMU_LCD_DEFAULT_OUT),))
+               + ((None, VMU_LCD_CURSOR_OUT),))
 
 SKIP_EXTS = frozenset({".py", ".sh", ".psd", ".xcf"})
 

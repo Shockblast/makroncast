@@ -966,10 +966,10 @@ CL_Frame(int packetdelta, int renderdelta, int timedelta, qboolean packetframe, 
 		SCR_UpdateScreen();
 
 #ifdef PLATFORM_DC
-		/* VMU LCD: scrolling Quake II wordmark during gameplay/demos;
-		 * the default cursor animation plays whenever no other VMU
-		 * screen is active (menus, console, loading, other cinematics).
-		 * Assets are loaded on demand, never embedded. */
+		/* VMU LCD: animated m_cursor frames during gameplay/demos; the
+		 * default idle scrolling Quake II wordmark plays whenever no
+		 * gameplay screen is active (menus, console, loading, other
+		 * cinematics). Assets are loaded on demand, never embedded. */
 		vmu_lcd_session = (cls.state == ca_active) &&
 			cl.refresh_prepped &&
 			(cl.cinematictime <= 0) &&

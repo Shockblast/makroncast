@@ -220,8 +220,9 @@ static int cl_roq_render_cb(unsigned short *buf, int width, int height, int stri
 	if (roq_paused)
 		return ROQ_SUCCESS; /* menu/console open: leave its frame on screen */
 
-	/* No dedicated cinematic VMU icon: keep the idle default animation
-	 * running while the movie blocks the client loop. */
+	/* No dedicated cinematic VMU icon: keep the default idle animation
+	 * (scrolling Quake II wordmark) running while the movie blocks the
+	 * client loop. */
 	if (!roq_vmu_static)
 	{
 		FS_VMU_LCDUpdate(false, false, Sys_Milliseconds());
@@ -706,7 +707,7 @@ qboolean SCR_PlayRoq(const char *arg, const char *dot) {
 		 * fragmented 2.5 MB managed heap (see MEM_CinemaArena). */
 		lcd_shown = false;
 		roq_vmu_static = 0;
-		FS_VMU_LCDScrollStop();
+		FS_VMU_LCDGameplayStop();
 		if (!Q_stricmp(roq_name, "video/idlog.roq"))
 		{
 			if (FS_VMU_LCDShowFile("pics/vmu_idlogo.lcd") == 0)

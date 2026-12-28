@@ -22,7 +22,7 @@ fixes stay in their own phases.
 | `mapfixes/` | Map entity lump fixes, originally from Yamagi Quake with Makroncast-specific modifications (e.g. `city3`, `power2`; `baseq2/`, `juggernaut/` live, `rogue/`, `xatrix/` pending) | Read directly by `cook --mcbsp`; see [mapfixes/README.md](mapfixes/README.md). Raw `.ent` files are never shipped |
 | `quake_sound/` | Pre-cooked pieces of the original Quake `world/quake.wav` (`quake_{start,mid,end}.wav`), prepared to make engine playback lighter | Staged to `sound/world/` and cooked into the audio group |
 | `spinner2/` | Spinner key item art and model, created in Makroncast to fix a problem in `city2` and `city3` involving VMU saves and the key itself | Materialized by `cook.spinner2` into the spinner model and item icon |
-| `vmu_icons/` | Curated VMU screen icon sources (`idlogo.png`, `q2logo.png`, both id Software marks included for convenience; see [vmu_icons/README.md](vmu_icons/README.md)) | Read directly by `cook/vmuicon.py` into loose 1bpp `pics/*.lcd` (loaded on demand, not embedded): `idlogo.png` is the 48x32 VMU LCD icon shown during `idlog.roq`; `q2logo.png` becomes a wide 32-row strip with a trailing blank gap, scrolled left-to-right with UV wrap on the VMU LCD during gameplay and demos only. The default VMU animation atlas is baked from the game's `m_cursor0..14` frames (`pics/vmu_default.lcd`) |
+| `vmu_icons/` | Curated VMU screen icon sources (`idlogo.png`, `q2logo.png`, both id Software marks included for convenience; see [vmu_icons/README.md](vmu_icons/README.md)) | Read directly by `cook/vmuicon.py` into loose 1bpp `pics/*.lcd` (loaded on demand, not embedded): `idlogo.png` is the 48x32 VMU LCD icon shown during `idlog.roq`; `q2logo.png` becomes a wide 32-row strip with a trailing blank gap, scrolled left-to-right with UV wrap as the default idle VMU animation (menus, loading, non-idlog cinematics). The gameplay/demo animation atlas is baked from the game's `m_cursor0..14` frames (`pics/vmu_cursor.lcd`) |
 
 ## Provenance & licensing
 
@@ -52,9 +52,9 @@ for the full project inventory. In short:
   shipping.
 - **`vmu_icons/`**: `idlogo.png` and `q2logo.png` contain id Software
   marks/artwork and are included for convenience; they are **not**
-  GPL-licensed. See [vmu_icons/README.md](vmu_icons/README.md). The default
-  VMU animation (`pics/vmu_default.lcd`) is generated from the game's
-  `m_cursor` frames at cook time and is not stored here.
+  GPL-licensed. See [vmu_icons/README.md](vmu_icons/README.md). The
+  gameplay/demo VMU animation (`pics/vmu_cursor.lcd`) is generated from the
+  game's `m_cursor` frames at cook time and is not stored here.
 
 ## glow.zip changelog
 

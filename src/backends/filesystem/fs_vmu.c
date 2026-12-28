@@ -455,11 +455,11 @@ FS_VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
    and height, then 1bpp rows MSB-left top-left). vmu_draw_lcd_rotated()
    needs 4-byte aligned input, so compose into a stack buffer. */
 #define FS_VMU_LCD_HEADER_BYTES 8
-#define FS_VMU_LCD_SCROLL_MS 100
 #define FS_VMU_LCD_DEFAULT_MS 100
+#define FS_VMU_LCD_GAMEPLAY_MS 100
 #define FS_VMU_LCD_KIND_NONE 0
-#define FS_VMU_LCD_KIND_SCROLL 1
-#define FS_VMU_LCD_KIND_DEFAULT 2
+#define FS_VMU_LCD_KIND_DEFAULT 1
+#define FS_VMU_LCD_KIND_GAMEPLAY 2
 
 static void
 FS_VMU_LCDDrawAll(const uint32_t *bitmap)
@@ -582,23 +582,27 @@ FS_VMU_LCDComposeScroll(const uint8_t *bits, int w, int h, int stride,
 	}
 }
 
-static uint8_t *fs_vmu_lcd_scroll_bits = NULL;
-static int fs_vmu_lcd_scroll_w = 0;
-static int fs_vmu_lcd_scroll_h = 0;
-static int fs_vmu_lcd_scroll_stride = 0;
-static int fs_vmu_lcd_scroll_offset = 0;
-static int fs_vmu_lcd_scroll_next_ms = 0;
-static qboolean fs_vmu_lcd_scroll_tried = false;
-
+/* Default idle animation: q2logo scrolling strip (loaded lazily once and
+   kept; shown whenever no gameplay/demo or static icon is active). */
 static uint8_t *fs_vmu_lcd_default_bits = NULL;
+static int fs_vmu_lcd_default_w = 0;
 static int fs_vmu_lcd_default_h = 0;
 static int fs_vmu_lcd_default_stride = 0;
-static int fs_vmu_lcd_default_frames = 0;
-static int fs_vmu_lcd_default_frame = -1;
+static int fs_vmu_lcd_default_offset = 0;
+static int fs_vmu_lcd_default_next_ms = 0;
 static qboolean fs_vmu_lcd_default_tried = false;
 
+/* Gameplay/demo animation: m_cursor atlas, loaded with the active session
+   and freed when the session ends or a cinematic takes over. */
+static uint8_t *fs_vmu_lcd_gameplay_bits = NULL;
+static int fs_vmu_lcd_gameplay_h = 0;
+static int fs_vmu_lcd_gameplay_stride = 0;
+static int fs_vmu_lcd_gameplay_frames = 0;
+static int fs_vmu_lcd_gameplay_frame = -1;
+static qboolean fs_vmu_lcd_gameplay_tried = false;
+
 /* What is physically on the VMU LCD right now (so we know when it must be
-   redrawn after switching between default/scroll/static/blank). */
+   redrawn after switching between default/gameplay/static/blank). */
 static int fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_NONE;
 
 int
@@ -648,30 +652,29 @@ FS_VMU_LCDClear(void)
 }
 
 void
-FS_VMU_LCDScrollStop(void)
+FS_VMU_LCDGameplayStop(void)
 {
-	if (fs_vmu_lcd_scroll_bits)
+	if (fs_vmu_lcd_gameplay_bits)
 	{
-		Z_Free(fs_vmu_lcd_scroll_bits);
+		Z_Free(fs_vmu_lcd_gameplay_bits);
 	}
-	fs_vmu_lcd_scroll_bits = NULL;
-	fs_vmu_lcd_scroll_w = 0;
-	fs_vmu_lcd_scroll_h = 0;
-	fs_vmu_lcd_scroll_stride = 0;
-	fs_vmu_lcd_scroll_offset = 0;
-	fs_vmu_lcd_scroll_next_ms = 0;
-	fs_vmu_lcd_scroll_tried = false;
+	fs_vmu_lcd_gameplay_bits = NULL;
+	fs_vmu_lcd_gameplay_h = 0;
+	fs_vmu_lcd_gameplay_stride = 0;
+	fs_vmu_lcd_gameplay_frames = 0;
+	fs_vmu_lcd_gameplay_frame = -1;
+	fs_vmu_lcd_gameplay_tried = false;
 }
 
 static int
-FS_VMU_LCDScrollLoad(const char *path)
+FS_VMU_LCDDefaultLoad(void)
 {
 	void *ibuf = NULL;
 	int ilen;
 	int w, h, stride;
 	uint8_t *copy;
 
-	ilen = FS_LoadFile(path, &ibuf);
+	ilen = FS_LoadFile("pics/vmu_q2logo.lcd", &ibuf);
 	if ((ilen <= 0) || !ibuf)
 	{
 		if (ibuf)
@@ -694,15 +697,17 @@ FS_VMU_LCDScrollLoad(const char *path)
 	memcpy(copy, (const uint8_t *)ibuf + FS_VMU_LCD_HEADER_BYTES,
 		(size_t)stride * (size_t)h);
 	FS_FreeFile(ibuf);
-	fs_vmu_lcd_scroll_bits = copy;
-	fs_vmu_lcd_scroll_w = w;
-	fs_vmu_lcd_scroll_h = h;
-	fs_vmu_lcd_scroll_stride = stride;
+	fs_vmu_lcd_default_bits = copy;
+	fs_vmu_lcd_default_w = w;
+	fs_vmu_lcd_default_h = h;
+	fs_vmu_lcd_default_stride = stride;
+	fs_vmu_lcd_default_offset = 0;
+	fs_vmu_lcd_default_next_ms = 0;
 	return 0;
 }
 
 static int
-FS_VMU_LCDDefaultLoad(void)
+FS_VMU_LCDGameplayLoad(void)
 {
 	void *ibuf = NULL;
 	int ilen;
@@ -710,7 +715,7 @@ FS_VMU_LCDDefaultLoad(void)
 	int frames;
 	uint8_t *copy;
 
-	ilen = FS_LoadFile("pics/vmu_default.lcd", &ibuf);
+	ilen = FS_LoadFile("pics/vmu_cursor.lcd", &ibuf);
 	if ((ilen <= 0) || !ibuf)
 	{
 		if (ibuf)
@@ -740,16 +745,16 @@ FS_VMU_LCDDefaultLoad(void)
 	memcpy(copy, (const uint8_t *)ibuf + FS_VMU_LCD_HEADER_BYTES,
 		(size_t)stride * (size_t)h);
 	FS_FreeFile(ibuf);
-	fs_vmu_lcd_default_bits = copy;
-	fs_vmu_lcd_default_h = h;
-	fs_vmu_lcd_default_stride = stride;
-	fs_vmu_lcd_default_frames = frames;
-	fs_vmu_lcd_default_frame = -1;
+	fs_vmu_lcd_gameplay_bits = copy;
+	fs_vmu_lcd_gameplay_h = h;
+	fs_vmu_lcd_gameplay_stride = stride;
+	fs_vmu_lcd_gameplay_frames = frames;
+	fs_vmu_lcd_gameplay_frame = -1;
 	return 0;
 }
 
 static void
-FS_VMU_LCDComposeDefault(int frame, uint8_t *out)
+FS_VMU_LCDComposeGameplay(int frame, uint8_t *out)
 {
 	uint8_t *dst;
 	const uint8_t *src;
@@ -757,76 +762,65 @@ FS_VMU_LCDComposeDefault(int frame, uint8_t *out)
 	int frame_bytes = FS_VMU_LCD_W / 8;
 
 	memset(out, 0, FS_VMU_LCD_BYTES);
-	if (!fs_vmu_lcd_default_bits || (frame < 0) ||
-		(frame >= fs_vmu_lcd_default_frames))
+	if (!fs_vmu_lcd_gameplay_bits || (frame < 0) ||
+		(frame >= fs_vmu_lcd_gameplay_frames))
 	{
 		return;
 	}
-	for (y = 0; y < fs_vmu_lcd_default_h; y++)
+	for (y = 0; y < fs_vmu_lcd_gameplay_h; y++)
 	{
 		dst = out + (size_t)y * frame_bytes;
-		src = fs_vmu_lcd_default_bits +
-			(size_t)y * fs_vmu_lcd_default_stride +
+		src = fs_vmu_lcd_gameplay_bits +
+			(size_t)y * fs_vmu_lcd_gameplay_stride +
 			(size_t)frame * frame_bytes;
 		memcpy(dst, src, frame_bytes);
 	}
 }
 
 void
-FS_VMU_LCDUpdate(qboolean scroll_session, qboolean scroll_show, int now_ms)
+FS_VMU_LCDUpdate(qboolean gameplay_session, qboolean gameplay_show,
+	int now_ms)
 {
 	uint32_t bmp[FS_VMU_LCD_BYTES / sizeof(uint32_t)];
 	uint8_t *out = (uint8_t *)bmp;
 	int frame;
 
-	/* Keep/free the gameplay scroll strip with the active session. */
-	if (!scroll_session)
+	/* Keep/free the gameplay/demo animation atlas with the active session. */
+	if (!gameplay_session)
 	{
-		if (fs_vmu_lcd_scroll_bits || fs_vmu_lcd_scroll_tried)
+		if (fs_vmu_lcd_gameplay_bits || fs_vmu_lcd_gameplay_tried)
 		{
-			FS_VMU_LCDScrollStop();
+			FS_VMU_LCDGameplayStop();
 		}
 	}
-	else if (!fs_vmu_lcd_scroll_tried)
+	else if (!fs_vmu_lcd_gameplay_tried)
 	{
-		fs_vmu_lcd_scroll_tried = true;
-		if (FS_VMU_LCDScrollLoad("pics/vmu_q2logo.lcd") == 0)
-		{
-			fs_vmu_lcd_scroll_offset = 0;
-			fs_vmu_lcd_scroll_next_ms = now_ms;
-		}
+		fs_vmu_lcd_gameplay_tried = true;
+		FS_VMU_LCDGameplayLoad();
 	}
 
-	if (scroll_session && scroll_show && fs_vmu_lcd_scroll_bits)
+	if (gameplay_session && gameplay_show && fs_vmu_lcd_gameplay_bits)
 	{
-		if (fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_SCROLL)
+		/* Gameplay/demos: animated m_cursor frames. */
+		frame = (now_ms / FS_VMU_LCD_GAMEPLAY_MS) %
+			fs_vmu_lcd_gameplay_frames;
+		if (frame < 0)
 		{
-			FS_VMU_LCDComposeScroll(fs_vmu_lcd_scroll_bits,
-				fs_vmu_lcd_scroll_w, fs_vmu_lcd_scroll_h,
-				fs_vmu_lcd_scroll_stride, fs_vmu_lcd_scroll_offset, out);
-			FS_VMU_LCDDrawAll(bmp);
-			fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_SCROLL;
-			fs_vmu_lcd_scroll_next_ms = now_ms + FS_VMU_LCD_SCROLL_MS;
-			return;
+			frame += fs_vmu_lcd_gameplay_frames;
 		}
-		if ((now_ms - fs_vmu_lcd_scroll_next_ms) >= 0)
+		if ((fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_GAMEPLAY) ||
+			(frame != fs_vmu_lcd_gameplay_frame))
 		{
-			fs_vmu_lcd_scroll_offset++;
-			if (fs_vmu_lcd_scroll_offset >= fs_vmu_lcd_scroll_w)
-			{
-				fs_vmu_lcd_scroll_offset = 0;
-			}
-			FS_VMU_LCDComposeScroll(fs_vmu_lcd_scroll_bits,
-				fs_vmu_lcd_scroll_w, fs_vmu_lcd_scroll_h,
-				fs_vmu_lcd_scroll_stride, fs_vmu_lcd_scroll_offset, out);
+			FS_VMU_LCDComposeGameplay(frame, out);
 			FS_VMU_LCDDrawAll(bmp);
-			fs_vmu_lcd_scroll_next_ms = now_ms + FS_VMU_LCD_SCROLL_MS;
+			fs_vmu_lcd_gameplay_frame = frame;
+			fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_GAMEPLAY;
 		}
 		return;
 	}
 
-	/* No gameplay scroll (or static cinematic icon): idle default cursor
-	 * animation from the m_cursor atlas. */
+	/* Default idle animation: scrolling Quake II wordmark (loaded lazily
+	 * once; the strip is tiny). */
 	if (!fs_vmu_lcd_default_tried)
 	{
 		fs_vmu_lcd_default_tried = true;
@@ -840,18 +834,28 @@ FS_VMU_LCDUpdate(qboolean scroll_session, qboolean scroll_show, int now_ms)
 		}
 		return;
 	}
-	frame = (now_ms / FS_VMU_LCD_DEFAULT_MS) % fs_vmu_lcd_default_frames;
-	if (frame < 0)
+	if (fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_DEFAULT)
 	{
-		frame += fs_vmu_lcd_default_frames;
-	}
-	if ((fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_DEFAULT) ||
-		(frame != fs_vmu_lcd_default_frame))
-	{
-		FS_VMU_LCDComposeDefault(frame, out);
+		FS_VMU_LCDComposeScroll(fs_vmu_lcd_default_bits,
+			fs_vmu_lcd_default_w, fs_vmu_lcd_default_h,
+			fs_vmu_lcd_default_stride, fs_vmu_lcd_default_offset, out);
 		FS_VMU_LCDDrawAll(bmp);
-		fs_vmu_lcd_default_frame = frame;
 		fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_DEFAULT;
+		fs_vmu_lcd_default_next_ms = now_ms + FS_VMU_LCD_DEFAULT_MS;
+		return;
+	}
+	if ((now_ms - fs_vmu_lcd_default_next_ms) >= 0)
+	{
+		fs_vmu_lcd_default_offset++;
+		if (fs_vmu_lcd_default_offset >= fs_vmu_lcd_default_w)
+		{
+			fs_vmu_lcd_default_offset = 0;
+		}
+		FS_VMU_LCDComposeScroll(fs_vmu_lcd_default_bits,
+			fs_vmu_lcd_default_w, fs_vmu_lcd_default_h,
+			fs_vmu_lcd_default_stride, fs_vmu_lcd_default_offset, out);
+		FS_VMU_LCDDrawAll(bmp);
+		fs_vmu_lcd_default_next_ms = now_ms + FS_VMU_LCD_DEFAULT_MS;
 	}
 }
 

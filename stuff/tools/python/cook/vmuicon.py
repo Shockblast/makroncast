@@ -21,9 +21,10 @@ Also bakes the VMU LCD screen bitmaps (loose pics/<name>.lcd files: 8-byte
 header "VLCD" + u16 LE width + u16 LE height, then 1bpp rows, row-major
 MSB-left top-left, no color/gradient):
   - stuff/q2stuff/vmu_icons/*.png: static 48x32 icons and wider scrolling
-    strips (with a blank gap before the repeat);
-  - every staging pics/m_cursor0..14.png frame: the default idle animation,
-    packed side by side into one 48*N x 32 atlas (pics/vmu_default.lcd).
+    strips (with a blank gap before the repeat; q2logo is the default idle
+    animation);
+  - every staging pics/m_cursor0..14.png frame: the gameplay/demo animation,
+    packed side by side into one 48*N x 32 atlas (pics/vmu_cursor.lcd).
 The engine loads them on demand and never embeds them in the executable.
 """
 
@@ -43,9 +44,9 @@ from model.formats import (
     VMU_LCD_ICONS,
     VMU_LCD_SCROLL_ICONS,
     VMU_LCD_SCROLL_GAP,
-    VMU_LCD_DEFAULT_SRC_PREFIX,
-    VMU_LCD_DEFAULT_FRAMES,
-    VMU_LCD_DEFAULT_OUT,
+    VMU_LCD_CURSOR_SRC_PREFIX,
+    VMU_LCD_CURSOR_FRAMES,
+    VMU_LCD_CURSOR_OUT,
 )
 
 VMU_ICON_PALETTE_BYTES = 32
@@ -229,31 +230,31 @@ def _cook_vmu_lcd_icons(staging_dir: str, force: bool = False) -> int:
         canvas.paste(scaled, (0, (VMU_LCD_H - h) // 2))
         write(out, _pack_vmu_lcd(canvas))
 
-    # Default idle animation atlas: all m_cursor frames side by side
+    # Gameplay/demo animation atlas: all m_cursor frames side by side
     # (48x32 each) in one .lcd. The 22x29 art is kept at native pixel size
     # and centered in each 48x32 cell so the motion stays stable.
-    default_out = pics / f"{VMU_LCD_DEFAULT_OUT}{VMU_LCD_EXT}"
-    default_srcs = []
+    cursor_out = pics / f"{VMU_LCD_CURSOR_OUT}{VMU_LCD_EXT}"
+    cursor_srcs = []
     missing = None
-    for i in range(VMU_LCD_DEFAULT_FRAMES):
-        stem = f"{VMU_LCD_DEFAULT_SRC_PREFIX}{i}"
+    for i in range(VMU_LCD_CURSOR_FRAMES):
+        stem = f"{VMU_LCD_CURSOR_SRC_PREFIX}{i}"
         src_png = pics / f"{stem}.png"
         src_pcx = pics / f"{stem}.pcx"
         src = src_png if src_png.is_file() else src_pcx
         if not src.is_file():
             missing = src
             break
-        default_srcs.append(src)
+        cursor_srcs.append(src)
     if missing is not None:
-        print(f"  [VMU] skip {VMU_LCD_DEFAULT_OUT}: source missing ({missing})")
+        print(f"  [VMU] skip {VMU_LCD_CURSOR_OUT}: source missing ({missing})")
     else:
         src_mtime_max = max(
-            [script_mtime] + [src.stat().st_mtime for src in default_srcs])
-        if (force or not default_out.is_file()
-                or default_out.stat().st_mtime < src_mtime_max):
+            [script_mtime] + [src.stat().st_mtime for src in cursor_srcs])
+        if (force or not cursor_out.is_file()
+                or cursor_out.stat().st_mtime < src_mtime_max):
             atlas = Image.new(
-                "L", (VMU_LCD_W * VMU_LCD_DEFAULT_FRAMES, VMU_LCD_H), 0)
-            for i, src in enumerate(default_srcs):
+                "L", (VMU_LCD_W * VMU_LCD_CURSOR_FRAMES, VMU_LCD_H), 0)
+            for i, src in enumerate(cursor_srcs):
                 img = Image.open(str(src)).convert("RGBA")
                 alpha = img.getchannel("A")
                 if alpha.getextrema()[0] == 255:
@@ -268,7 +269,7 @@ def _cook_vmu_lcd_icons(staging_dir: str, force: bool = False) -> int:
                     mask = mask.resize((w, h), Image.LANCZOS)
                 atlas.paste(mask, (i * VMU_LCD_W + (VMU_LCD_W - w) // 2,
                                    (VMU_LCD_H - h) // 2))
-            write(default_out, _pack_vmu_lcd(atlas))
+            write(cursor_out, _pack_vmu_lcd(atlas))
     return written
 
 

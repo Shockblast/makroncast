@@ -227,17 +227,17 @@ int FS_VMU_List(fs_vmu_list_cb_t cb, void *user, fs_vmu_list_info_t *info);
  * width/height + 1bpp rows, row-major MSB-left top-left). ShowFile loads a
  * static 48x32 icon on demand, draws it on every attached VMU LCD and frees
  * it immediately; Clear blanks the screen. Update runs the gameplay/demo
- * scroll strip when scroll_session/scroll_show are true, otherwise the
- * default idle cursor-frame atlas animation. ScrollStop frees the scroll
- * strip; the default atlas is loaded lazily once on demand. */
+ * cursor-frame atlas when gameplay_session/gameplay_show are true, otherwise
+ * the default idle scrolling wordmark animation. GameplayStop frees the
+ * gameplay atlas; the default scroll strip is loaded lazily once on demand. */
 #define FS_VMU_LCD_W 48
 #define FS_VMU_LCD_H 32
 #define FS_VMU_LCD_BYTES 192
 int FS_VMU_LCDShowFile(const char *path);
 void FS_VMU_LCDClear(void);
-void FS_VMU_LCDUpdate(qboolean scroll_session, qboolean scroll_show,
+void FS_VMU_LCDUpdate(qboolean gameplay_session, qboolean gameplay_show,
 		int now_ms);
-void FS_VMU_LCDScrollStop(void);
+void FS_VMU_LCDGameplayStop(void);
 #endif
 
 /* Async/menu helpers (PC implementations are immediate/synchronous). */
