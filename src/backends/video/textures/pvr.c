@@ -219,8 +219,8 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int raw_size = FS_LoadFile(name, (void**)&raw);
 
 	/* Dedup fallback: world textures whose canonical copy was moved to
-	 * textures/common/ (the mcbsp texinfo rewrite only covers re-baked maps;
-	 * bench/dev maps still reference the per-map folder). Retry the common/
+	 * textures/cmon/ (the mcbsp texinfo rewrite only covers re-baked maps;
+	 * bench/dev maps still reference the per-map folder). Retry the cmon/
 	 * copy before declaring the texture missing. */
 	if (!raw || raw_size <= 0)
 	{
@@ -232,7 +232,7 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 			{
 				char common_path[MAX_QPATH];
 				Com_sprintf(common_path, sizeof(common_path),
-					    "textures/common/%s", slash + 1);
+					    "textures/cmon/%s", slash + 1);
 				raw = NULL;
 				raw_size = FS_LoadFile(common_path, (void**)&raw);
 			}

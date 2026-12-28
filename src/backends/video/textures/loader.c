@@ -515,12 +515,12 @@ GetTexImage(const char *name, findimage_t find_image)
 	Com_sprintf(pathname, sizeof(pathname), "textures/%s.wal", name);
 	image = find_image(pathname, it_wall);
 
-	/* Dedup fallback: textures relocated to textures/common/ by
+	/* Dedup fallback: textures relocated to textures/cmon/ by
 	   `mkdc dedup --apply` (with the mcbsp texinfo rewrite covering
 	   re-baked maps). Stale maps (raw .bsp bench/dev, pre-apply .mcbsp)
 	   still reference the per-folder name: retry the shared copy so
-	   they resolve without a re-bake. Already-common names skip this. */
-	if (!image && strncmp(name, "common/", 7) != 0)
+	   they resolve without a re-bake. Already-cmon names skip this. */
+	if (!image && strncmp(name, "cmon/", 5) != 0)
 	{
 		const char *slash = strrchr(name, '/');
 
@@ -528,7 +528,7 @@ GetTexImage(const char *name, findimage_t find_image)
 		{
 			char common[MAX_QPATH];
 
-			Com_sprintf(common, sizeof(common), "common/%s", slash + 1);
+			Com_sprintf(common, sizeof(common), "cmon/%s", slash + 1);
 
 			Com_sprintf(pathname, sizeof(pathname), "textures/%s.wal", common);
 			image = find_image(pathname, it_wall);
@@ -589,18 +589,18 @@ GetGlowImage(const char *name, imagetype_t type, findimage_t find_image)
 	image = find_image(glowname, type);
 
 	/* Dedup fallback, mirroring GetTexImage: a stale per-folder glow name
-	   retries the textures/common/ shared copy. */
+	   retries the textures/cmon/ shared copy. */
 	if (!image)
 	{
 		const char *t = strstr(glowname, "textures/");
 		const char *slash = strrchr(glowname, '/');
 
 		if (t && slash && slash > t + 9 &&
-		    strncmp(t + 9, "common/", 7) != 0)
+		    strncmp(t + 9, "cmon/", 5) != 0)
 		{
 			char common[MAX_QPATH];
 
-			Com_sprintf(common, sizeof(common), "textures/common/%s",
+			Com_sprintf(common, sizeof(common), "textures/cmon/%s",
 				    slash + 1);
 			image = find_image(common, type);
 		}

@@ -6,7 +6,7 @@ PNG / PVR / DDS outputs, and persists the result in an SQLite database.
 
 The analysis classifies each texture basename as:
   * common      - every occurrence across all folders is byte-identical, so a
-                  single canonical copy in textures/common/ is safe.
+                  single canonical copy in textures/cmon/ is safe.
   * collision   - the same basename exists in >1 folder with DIFFERENT content;
                   these can never be merged and must stay per-folder.
 
@@ -24,6 +24,13 @@ from collections import defaultdict
 
 from lib import report
 import config
+
+
+# Canonical folder for relocated duplicate textures. Short on purpose:
+# csurface_t.name is only 16 bytes, so the prefix should stay close to
+# classic Q2 map-folder lengths (e.g. "e1u1/") to limit collision-side
+# truncation of the texture basename.
+DEDUP_TEXDIR = "cmon"
 
 
 SCHEMA = """
@@ -130,13 +137,13 @@ def _classify(rows: list[dict]):
 
 
 def movable_from_rows(rows: list[dict]) -> set[str]:
-    """Basenames safe to move to textures/common/ and rewrite in the mcbsp.
+    """Basenames safe to move to textures/cmon/ and rewrite in the mcbsp.
 
     A basename is movable only when EVERY occurrence (across folders) is
     byte-identical AND any partner texture it depends on is also movable:
       * a base texture needs its `_glow` twin to be common too (the glow is
         derived from the base name at runtime), otherwise rewriting the base
-        to common/ would orphan a per-folder glow;
+        to cmon/ would orphan a per-folder glow;
       * a `_glow` needs its base to be common too, for the same reason.
     """
     by_name = defaultdict(list)
@@ -157,7 +164,7 @@ def movable_from_rows(rows: list[dict]) -> set[str]:
     # Textures with special engine-meaningful prefixes are never relocated:
     #   '*'   - brush water/lava/teleport (matched exactly, e.g. "*brwater")
     #   "sky" - skybox surfaces (matched by prefix in the impact code)
-    # Rewriting them to common/ would change the runtime name and break those
+    # Rewriting them to cmon/ would change the runtime name and break those
     # name-based checks. This costs nothing today (no '*' texture dedups).
     def special(name: str) -> bool:
         return name.startswith("*") or name.startswith("sky")
@@ -193,20 +200,20 @@ def _fmt_savings(group: list[dict]):
 
 def _apply_move(staging: str, mirror: str, movable: set[str], exts=("png", "pvr", "dds")):
     """Relocate one canonical copy of each movable basename into
-    textures/common/ (staging and mirror), deleting the per-folder duplicates.
+    textures/{DEDUP_TEXDIR}/ (staging and mirror), deleting the per-folder duplicates.
 
     `movable` is the set of basenames whose every occurrence is identical AND
     whose glow partner is also movable, so the move can never orphan a glow.
     """
-    common_stage = os.path.join(staging, "textures", "common")
-    common_mirror = os.path.join(mirror, "baseq2", "textures", "common")
+    common_stage = os.path.join(staging, "textures", DEDUP_TEXDIR)
+    common_mirror = os.path.join(mirror, "baseq2", "textures", DEDUP_TEXDIR)
 
     # Group occurrences by basename.
     by_name = defaultdict(list)
     for root, _, files in os.walk(os.path.join(staging, "textures")):
         folder = os.path.relpath(root, os.path.join(staging, "textures"))
         folder = "" if folder == "." else folder
-        if folder == "common":
+        if folder == DEDUP_TEXDIR:
             continue
         for f in files:
             stem, ext = os.path.splitext(f)
@@ -252,7 +259,7 @@ def cmd_dedup(flags: dict):
     if flags.get("apply"):
         _build_db(rows, db_path, movable)  # persist pre-move snapshot
         moved, deleted = _apply_move(staging, str(config.cfg.QUAKE2_DIR), movable)
-        print(f"[DEDUP] Applied: {moved} moved to textures/common/, {deleted} duplicates deleted")
+        print(f"[DEDUP] Applied: {moved} moved to textures/{DEDUP_TEXDIR}/, {deleted} duplicates deleted")
         rows = _scan_tree(staging)
         _build_db(rows, db_path, None)  # rebuild texture table, keep movable snapshot
     else:
@@ -344,7 +351,7 @@ def main():
     parser.add_argument("--db", default=None, help="Path to SQLite database (default build/textures.db)")
     parser.add_argument("--assets-dir", default=None, help="Staging assets dir (default ASSETS_DIR)")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable summary as JSON")
-    parser.add_argument("--apply", action="store_true", help="Move duplicates to textures/common/ (staging + mirror)")
+    parser.add_argument("--apply", action="store_true", help=f"Move duplicates to textures/{DEDUP_TEXDIR}/ (staging + mirror)")
     args = parser.parse_args()
     cmd_dedup(vars(args))
 

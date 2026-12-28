@@ -9,7 +9,7 @@ loader zero-fills them.
 
 File layout (all little-endian):
     header 32B: magic "MCB1", version, flags, bsp_size, bsp_crc32,
-                num_sections, reserved[2]
+                num_sections, bsp_checksum, bake_input_sig
     dir: num_sections x (u32 id, u32 offset, u32 size)
     sections contiguous, each 4-byte aligned
 
@@ -20,6 +20,7 @@ Usage:
 
 import argparse
 import array
+import hashlib
 import multiprocessing
 import os
 import struct
@@ -30,20 +31,21 @@ from math import ceil, floor, sqrt
 
 from lib import report
 from model.paths import get_resolver
+from cook.dedup import DEDUP_TEXDIR
 
-# ── Texture dedup (common/) ────────────────────────────────────────────
+# ── Texture dedup (cmon/) ──────────────────────────────────────────────
 #
 # Textures whose every occurrence across folders is byte-identical (and whose
-# _glow partner is likewise identical) are relocated to textures/common/ by
+# _glow partner is likewise identical) are relocated to textures/cmon/ by
 # `mkdc dedup --apply`. At bake time their texinfo name is rewritten from
-# `folder/name` to `common/name` so the engine resolves the shared copy.
+# `folder/name` to `cmon/name` so the engine resolves the shared copy.
 #
 # The movable set is loaded from build/textures.db (produced by `mkdc dedup`),
 # falling back to a live scan of the staging textures when the DB is missing.
 
 def _rewrite_texname(raw32: bytes, movable: set) -> bytes:
-    """Rewrite a texinfo name slot (32 bytes) to textures/common/ when its
-    basename is in the movable set; otherwise return it unchanged.
+    """Rewrite a texinfo name slot (32 bytes) to textures/{DEDUP_TEXDIR}/
+    when its basename is in the movable set; otherwise return it unchanged.
 
     Matching is case-insensitive and the output is lowercased: the cooked
     texture files on disk are always lowercase, while the BSP texinfo names
@@ -56,8 +58,95 @@ def _rewrite_texname(raw32: bytes, movable: set) -> bytes:
     s = name.decode("latin1")
     base = s.rsplit("/", 1)[-1] if "/" in s else s
     if base.lower() in movable:
-        return ("common/" + base.lower()).encode("latin1").ljust(32, b"\0")
+        rewritten = (DEDUP_TEXDIR + "/" + base.lower()).encode("latin1")
+        # Fixed-width 32-byte slot; keep a NUL terminator.
+        if len(rewritten) > 31:
+            raise ValueError(
+                f"texinfo name {s!r} too long after {DEDUP_TEXDIR}/ rewrite "
+                f"({len(rewritten)} bytes > 31)")
+        return rewritten.ljust(32, b"\0")
     return raw32
+
+
+def _bake_source_digest() -> bytes:
+    """Digest of the baker/fuse sources (changes force re-bakes)."""
+    h = hashlib.sha256()
+    h.update(BAKER_SIG_TAG)
+    h.update(struct.pack("<I", VERSION))
+    here = os.path.dirname(os.path.abspath(__file__))
+    for fn in ("mcbsp.py", "fuse.py"):
+        with open(os.path.join(here, fn), "rb") as f:
+            h.update(fn.encode("latin1") + b"\0" + f.read() + b"\0")
+    return h.digest()
+
+
+def bake_input_state(movable: set, fuse: bool, apply_path: str = None) -> bytes:
+    """Shared per-invocation state for the stored input signature."""
+    h = hashlib.sha256()
+    h.update(_bake_source_digest())
+    h.update(b"fuse\0" + (b"1" if fuse else b"0") + b"\0")
+    names = sorted(movable or ())
+    h.update(b"movable\0")
+    for name in names:
+        h.update(name.encode("latin1") + b"\n")
+    h.update(b"\0")
+    if apply_path:
+        with open(apply_path, "rb") as f:
+            h.update(b"apply\0" + f.read() + b"\0")
+    return h.digest()
+
+
+def map_input_sig(state: bytes, mapname: str, src_path: str,
+                  apply_path: str = None) -> int:
+    """32-bit input signature for one map (stored in the header tail)."""
+    h = hashlib.sha256()
+    h.update(state)
+    h.update(b"map\0" + mapname.encode("latin1") + b"\0")
+    try:
+        h.update(struct.pack("<Q", os.path.getsize(src_path)))
+    except OSError:
+        pass
+    # Entity fixes are resolved by map name + ent-lump CRC; include every
+    # candidate file for this map so adding/changing/removing one re-bakes.
+    fixdir = _mapfixes_dir()
+    if os.path.isdir(fixdir):
+        fixes = sorted(e for e in os.listdir(fixdir)
+                       if e == mapname + ".ent" or
+                       (e.startswith(mapname + "@") and e.endswith(".ent")))
+        for entry in fixes:
+            try:
+                with open(os.path.join(fixdir, entry), "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            h.update(b"fix\0" + entry.encode("latin1") + b"\0" + data + b"\0")
+    # Review marks in fused space depend on the sidecar written by the
+    # previous bake; include it so a changed mapping re-bakes too.
+    if apply_path:
+        sidecar = os.path.splitext(src_path)[0] + ".fusemap.json"
+        try:
+            with open(sidecar, "rb") as f:
+                h.update(b"fusemap\0" + f.read() + b"\0")
+        except OSError:
+            pass
+    sig = zlib.crc32(h.digest()) & 0xFFFFFFFF
+    return sig if sig else 1
+
+
+def _stored_input_sig(path: str):
+    """Header input signature of an existing .mcbsp, or None."""
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(HEADER_SIZE)
+    except OSError:
+        return None
+    if len(hdr) != HEADER_SIZE:
+        return None
+    magic, ver, _flags, _size, _crc, _nsec, _checksum, sig = \
+        F_HEADER.unpack(hdr)
+    if magic != MAGIC or ver != VERSION:
+        return None
+    return sig
 
 
 def _load_movable() -> set:
@@ -73,13 +162,15 @@ def _load_movable() -> set:
     movable = dedup.movable_from_rows(rows)
     if not movable:
         # Post-apply staging without DB (e.g. wiped build dir): relocated
-        # names live only in textures/common/ as single occurrences, so the
-        # row analysis above yields an empty set. Anything present in common/
-        # with no per-folder counterpart left was relocated there by
+        # names live only in textures/{DEDUP_TEXDIR}/ as single occurrences,
+        # so the row analysis above yields an empty set. Anything present in
+        # there with no per-folder counterpart left was relocated by
         # definition, so treat it as movable to avoid a silent no-rewrite.
-        per_folder = {r["name"] for r in rows if r["folder"] != "common"}
+        per_folder = {r["name"] for r in rows
+                      if r["folder"] != DEDUP_TEXDIR}
         movable |= {r["name"] for r in rows
-                    if r["folder"] == "common" and r["name"] not in per_folder}
+                    if r["folder"] == DEDUP_TEXDIR and
+                    r["name"] not in per_folder}
     return movable
 
 # ── Format constants ──────────────────────────────────────────────────
@@ -89,6 +180,11 @@ VERSION = 3
 HEADER_SIZE = 32
 DIR_ENTRY_SIZE = 12
 ALIGN = 4
+
+# Baker input signature stored in the header's last word. It covers the
+# baker/fuse sources, dedup movable set, entity fixes and review marks, so
+# `cook --mcbsp` can detect stale containers without a manual --force.
+BAKER_SIG_TAG = b"mcb1-bake-input-v1\0"
 
 # Section ids (collision first, then render)
 SEC_CMODEL      = 1   # {3f mins, 3f maxs, 3f origin, i headnode}          40B
@@ -671,6 +767,35 @@ def bake_collision(bsp: BspSource, ctx: dict, ent_fix=None) -> None:
 
 # ── Render bake (mirrors models.c / gl_model.c Mod_Load*) ────────────
 
+_RGB565_R5 = [((v * 31 + 127) // 255) << 11 for v in range(256)]
+_RGB565_G6 = [((v * 63 + 127) // 255) << 5 for v in range(256)]
+_RGB565_B5 = [(v * 31 + 127) // 255 for v in range(256)]
+
+
+def pack_light_rgb565(data: bytes) -> bytes:
+    """RGB888 lightdata (sequential luxel triplets) -> packed RGB565 LE."""
+    if len(data) % 3:
+        raise ValueError(f"lighting lump not RGB888 triplets: {len(data)} B")
+    r5, g6, b5 = _RGB565_R5, _RGB565_G6, _RGB565_B5
+    out = bytearray((len(data) // 3) * 2)
+    o = 0
+    for i in range(0, len(data), 3):
+        v = r5[data[i]] | g6[data[i + 1]] | b5[data[i + 2]]
+        out[o] = v & 0xFF
+        out[o + 1] = v >> 8
+        o += 2
+    return bytes(out)
+
+
+def _lightofs_to_565(lightofs: int, light_len: int) -> int:
+    if lightofs < 0:
+        return lightofs
+    if lightofs % 3 or lightofs > light_len:
+        raise ValueError(
+            f"face lightofs {lightofs} not aligned to {light_len}B lightdata")
+    return (lightofs // 3) * 2
+
+
 def bake_render(bsp: BspSource, ctx: dict) -> None:
     nv = bsp.count(L_VERTEXES, 12)
     ne = bsp.count(L_EDGES, 4)
@@ -692,6 +817,11 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
     edges.frombytes(bsp.lump_bytes(L_EDGES))
     surfedges = array.array('i')
     surfedges.frombytes(bsp.lump_bytes(L_SURFEDGES))
+
+    light_raw = bsp.lump_bytes(L_LIGHTING)
+    if len(light_raw) > MAX_MAP_LIGHTING:
+        raise ValueError("lighting lump too large")
+    light_565 = pack_light_rgb565(light_raw) if light_raw else b''
 
     # vertexes: bulk copy; rings are baked below as direct uint16 vertex
     # indexes (no edges/surfedges at runtime).
@@ -903,7 +1033,8 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
         out += F_RFACE.pack(clean_firstedge, clean_numedges, flags,
                             planenum, ti,
                             tmins[0], tmins[1], extents[0], extents[1],
-                            s0, s1, s2, s3, lightofs)
+                            s0, s1, s2, s3,
+                            _lightofs_to_565(lightofs, len(light_raw)))
 
         # glpoly estimate (calcTexinfoAndFacesSize logic, DC-sized)
         poly_est += (128 + max(0, clean_numedges - 4) * 28 + 31) & ~31
@@ -990,12 +1121,11 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
                                 m[10], m[11])
     ctx['sections'][SEC_RSUBMODEL] = bytes(out)
 
-    # lighting (embedded so the mirror needs no .light sidecar)
-    light = bsp.lump_bytes(L_LIGHTING)
-    if len(light) > MAX_MAP_LIGHTING:
-        raise ValueError("lighting lump too large")
-    if light:
-        ctx['sections'][SEC_LIGHTDATA] = light
+    # lighting: embedded (no .light sidecar) and packed RGB565 (2 B/luxel).
+    # Faces above already carry lightofs scaled from RGB888 byte offsets.
+    if light_565:
+        ctx['sections'][SEC_LIGHTDATA] = light_565
+        ctx['counts']['lighting'] = len(light_565)
 
 
 # ── Container assembly ────────────────────────────────────────────────
@@ -1003,6 +1133,7 @@ def bake_render(bsp: BspSource, ctx: dict) -> None:
 FLAG_HAS_COLLISION = 1 << 0
 FLAG_HAS_RENDER = 1 << 1
 FLAG_HAS_LIGHTDATA = 1 << 2
+FLAG_LIGHT565 = 1 << 3
 
 
 # ── On-disc section order (read order, not ID order) ─────────────────
@@ -1034,7 +1165,7 @@ def assemble(ctx: dict) -> bytes:
     if SEC_RVERTEX in sections:
         flags |= FLAG_HAS_RENDER
     if SEC_LIGHTDATA in sections:
-        flags |= FLAG_HAS_LIGHTDATA
+        flags |= FLAG_HAS_LIGHTDATA | FLAG_LIGHT565
 
     offset = HEADER_SIZE + len(ids) * DIR_ENTRY_SIZE
     body = bytearray()
@@ -1049,7 +1180,7 @@ def assemble(ctx: dict) -> bytes:
 
     header = F_HEADER.pack(MAGIC, VERSION, flags, ctx['bsp_size'],
                            ctx['bsp_crc32'], len(ids),
-                           ctx['bsp_checksum'], 0)
+                           ctx['bsp_checksum'], ctx.get('input_sig', 0))
     return header + b''.join(entries) + bytes(body)
 
 
@@ -1057,7 +1188,7 @@ def parse_mcbsp(data: bytes) -> dict:
     """Re-parse a .mcbsp container (structural validation helper)."""
     if len(data) < HEADER_SIZE:
         raise ValueError("truncated header")
-    magic, ver, flags, bsp_size, crc, nsec, checksum, _ = \
+    magic, ver, flags, bsp_size, crc, nsec, checksum, input_sig = \
         F_HEADER.unpack_from(data, 0)
     if magic != MAGIC:
         raise ValueError("bad magic")
@@ -1079,13 +1210,15 @@ def parse_mcbsp(data: bytes) -> dict:
         sections[sid] = (soff, ssize)
         end = soff + ssize + ((-ssize) % ALIGN)
     return {'version': ver, 'flags': flags, 'bsp_size': bsp_size,
-            'crc': crc, 'checksum': checksum, 'sections': sections}
+            'crc': crc, 'checksum': checksum, 'input_sig': input_sig,
+            'sections': sections}
 
 
 # ── Per-map driver ────────────────────────────────────────────────────
 
 def bake_map(src_path: str, dst_path: str, movable: set = None,
-             fuse: bool = True, apply: str = None) -> dict:
+             fuse: bool = True, apply: str = None,
+             input_sig: int = 0) -> dict:
     """Bake one map. Returns stats dict; raises on validation failure.
 
     With fuse=True (default) the IBSP38 blob goes through the surface-fusion
@@ -1197,6 +1330,7 @@ def bake_map(src_path: str, dst_path: str, movable: set = None,
         'bsp_size': len(raw),
         'bsp_crc32': zlib.crc32(raw) & 0xFFFFFFFF,
         'bsp_checksum': com_block_checksum(hash_raw),
+        'input_sig': input_sig,
         'counts': counts,
         'movable': movable or set(),
     }
@@ -1308,9 +1442,9 @@ def projections(r: dict) -> dict:
 # ── Multiprocessing worker ────────────────────────────────────────────
 
 def _bake_worker(task):
-    src, dst, movable, fuse, apply = task
+    src, dst, movable, fuse, apply, input_sig = task
     try:
-        r = bake_map(src, dst, movable, fuse, apply)
+        r = bake_map(src, dst, movable, fuse, apply, input_sig)
         r.update(projections(r))
         return r
     except Exception as e:  # noqa: BLE001 - worker boundary
@@ -1357,7 +1491,9 @@ def cmd_cook_mcbsp(flags: dict):
 
     movable = _load_movable()
     if movable:
-        print(f"[MCBSP] Rewriting {len(movable)} dedup textures to textures/common/")
+        print(f"[MCBSP] Rewriting {len(movable)} dedup textures to textures/{DEDUP_TEXDIR}/")
+
+    sig_state = bake_input_state(movable, fuse, apply)
 
     sources = []
     if out_override:
@@ -1376,13 +1512,16 @@ def cmd_cook_mcbsp(flags: dict):
         if name_filter and name_filter.lower() not in entry.lower():
             continue
         src = os.path.join(maps_dir, entry)
+        mapname = os.path.splitext(entry)[0]
         dst = (out_override if out_override else
-               os.path.join(maps_dir, os.path.splitext(entry)[0] + '.mcbsp'))
+               os.path.join(maps_dir, mapname + '.mcbsp'))
+        input_sig = map_input_sig(sig_state, mapname, src, apply)
         if (not out_override and not force and os.path.exists(dst)
-                and os.path.getmtime(dst) >= os.path.getmtime(src)):
+                and os.path.getmtime(dst) >= os.path.getmtime(src)
+                and _stored_input_sig(dst) == input_sig):
             print(report.conv_skip(entry, 'BSP', 'mcbsp up to date'))
             continue
-        sources.append((src, dst, movable, fuse, apply))
+        sources.append((src, dst, movable, fuse, apply, input_sig))
 
     if not sources:
         print("[MCBSP] Nothing to do.")

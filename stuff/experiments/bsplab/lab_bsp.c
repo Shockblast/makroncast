@@ -468,7 +468,7 @@ image_add(lab_map_t *m, const char *entry, const lab_tex_t *tex)
 	return idx;
 }
 
-/* Load textures/<name>.pvr or textures/common/<base>.pvr if present. */
+/* Load textures/<name>.pvr or textures/cmon/<base>.pvr if present. */
 static int
 map_load_texname(lab_map_t *m, lab_pak_t *pak, const char *texname,
 		 int glow, int *missing)
@@ -489,7 +489,7 @@ map_load_texname(lab_map_t *m, lab_pak_t *pak, const char *texname,
 			slash = strrchr(low, '/');
 			if (!slash)
 				break;
-			snprintf(cand, sizeof(cand), "textures/common/%s%s.pvr",
+			snprintf(cand, sizeof(cand), "textures/cmon/%s%s.pvr",
 				 slash + 1, glow ? "_glow" : "");
 		}
 		slot = image_find(m, cand);

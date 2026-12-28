@@ -105,17 +105,21 @@ SUBDIV_STEPS = (16, 32, 64)
 BAKE_DENSITY = (1, 2, 4)
 
 
+MCB_FLAG_LIGHT565 = 1 << 3
+
+
 def read_mcbsp(path):
     with open(path, "rb") as f:
         data = f.read()
     if data[:4] != b"MCB1":
         raise ValueError("bad magic")
+    flags = struct.unpack_from("<I", data, 8)[0]
     nsec = struct.unpack("<I", data[20:24])[0]
     secs = {}
     for i in range(nsec):
         sid, ofs, ln = struct.unpack("<III", data[32 + i * 12:44 + i * 12])
         secs[sid] = (ofs, ln)
-    return data, secs
+    return data, secs, flags
 
 
 def section_blob(data, secs, sid):
@@ -141,24 +145,35 @@ def parse_faces(blob):
                texmin_s, texmin_t, ext_s, ext_t, styles, lightofs)
 
 
-def lm_stats(lightdata, lightofs, lx, ly):
+def lm_stats(lightdata, lightofs, lx, ly, light565=False):
     """(mean, stddev, min, max) of luminance over the first style map.
 
     Same sampling the engine does in PVR_LightVertex: texel (x, y) at
-    lightofs + (y * lx + x) * 3, RGB triplets. Sampling is strided to at
-    most ~2048 texels per face; the estimate is for classification, not
-    for baking.
+    lightofs + (y * lx + x) * lb, RGB triplets (lb=3) or packed RGB565
+    LE (lb=2, MCB_FLAG_LIGHT565). Sampling is strided to at most ~2048
+    texels per face; the estimate is for classification, not for baking.
     """
     count = lx * ly
-    if count <= 0 or lightofs < 0 or lightofs + count * 3 > len(lightdata):
+    lb = 2 if light565 else 3
+    if count <= 0 or lightofs < 0 or lightofs + count * lb > len(lightdata):
         return None
     step = max(1, count // 2048)
     vals = []
     base = lightofs
     for i in range(0, count, step):
-        o = base + i * 3
-        vals.append((lightdata[o] + lightdata[o + 1] +
-                     lightdata[o + 2]) / 3.0)
+        o = base + i * lb
+        if light565:
+            v = lightdata[o] | (lightdata[o + 1] << 8)
+            r5 = (v >> 11) & 31
+            g6 = (v >> 5) & 63
+            b5 = v & 31
+            r = (r5 << 3) | (r5 >> 2)
+            g = (g6 << 2) | (g6 >> 4)
+            b = (b5 << 3) | (b5 >> 2)
+            vals.append((r + g + b) / 3.0)
+        else:
+            vals.append((lightdata[o] + lightdata[o + 1] +
+                         lightdata[o + 2]) / 3.0)
     if not vals:
         return None
     mean = sum(vals) / len(vals)
@@ -210,7 +225,8 @@ def find_texture(dirs, name):
 
 
 def analyze(map_path, tex_dirs):
-    data, secs = read_mcbsp(map_path)
+    data, secs, flags = read_mcbsp(map_path)
+    light565 = bool(flags & MCB_FLAG_LIGHT565)
     faces = list(parse_faces(section_blob(data, secs, SEC_RFACE)))
     texinfo = parse_texinfo(section_blob(data, secs, SEC_RTEXINFO))
     names = parse_texnames(section_blob(data, secs, SEC_RTEXNAME))
@@ -260,7 +276,7 @@ def analyze(map_path, tex_dirs):
 
         # classification record for the flat/bake layers
         nstyles = sum(1 for b in styles if b != 0xFF)
-        st = lm_stats(lightblob, lightofs, lx, ly)
+        st = lm_stats(lightblob, lightofs, lx, ly, light565)
         if st is not None:
             _mean, std, lo, hi = st
             area = max(ws * wt, 1.0)

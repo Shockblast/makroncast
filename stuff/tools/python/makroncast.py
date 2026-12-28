@@ -66,7 +66,7 @@ dedup_cmd = CommandDef("dedup", "Texture dedup: analyze (default), --apply moves
 dedup_cmd.flag("--json",       type="bool",  desc="Machine-readable report")
 dedup_cmd.flag("--db",         type="value", desc="Fingerprints DB path")
 dedup_cmd.flag("--assets-dir", type="value", desc="Staging root override")
-dedup_cmd.flag("--apply",      type="bool",  desc="Move dupes to textures/common/")
+dedup_cmd.flag("--apply",      type="bool",  desc="Move dupes to textures/cmon/")
 
 
 def main():
@@ -117,7 +117,7 @@ def main():
     elif cmd == "dedup":
         if args and args[0] in ("--help", "-h"):
             print("Usage: ./mkdc dedup [--json] [--db PATH] [--apply]")
-            print("  Texture dedup: analyze (default), --apply moves dupes to textures/common/")
+            print("  Texture dedup: analyze (default), --apply moves dupes to textures/cmon/")
             print()
             print("Examples:")
             print("  ./mkdc dedup")

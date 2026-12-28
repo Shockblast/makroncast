@@ -77,7 +77,7 @@ def _collect_entries(staging, name_filter=None):
 
     # Only list twins that actually have a cooked artifact for a sync view
     # (.pvr on DC / .dds on PC). Staging can hold source-only PNGs restored
-    # by q2stuff/glow.zip after dedup moved the cooked copy to common/, or
+    # by q2stuff/glow.zip after dedup moved the cooked copy to cmon/, or
     # from models excluded from the shipped set; listing those would make
     # the engine probe files that are not on disc.
     for stem, exts in glow_exts.items():
