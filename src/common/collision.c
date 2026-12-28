@@ -32,23 +32,8 @@
 typedef struct
 {
 	cplane_t	*plane;
-	int			children[2]; /* negative numbers are leafs */
-} cnode_t;
-
-typedef struct
-{
-	cplane_t	*plane;
 	mapsurface_t	*surface;
 } cbrushside_t;
-
-typedef struct
-{
-	int			contents;
-	int			cluster;
-	int			area;
-	unsigned short	firstleafbrush;
-	unsigned short	numleafbrushes;
-} cleaf_t;
 
 typedef struct
 {
@@ -154,10 +139,10 @@ static cbrushside_t *map_brushsides;
 static char map_name[MAX_QPATH];
 static char *map_entitystring;
 static cbrush_t *box_brush;
-static cleaf_t *box_leaf;
-static cleaf_t	*map_leafs;
+static mleaf_t *box_leaf;
+static mleaf_t	*map_leafs;
 static cmodel_t *map_cmodels;
-static cnode_t	*map_nodes; /* dynamically allocated, extra +6 for box hull */
+static mnode_t	*map_nodes; /* renderer/collision shared, extra +6 for box hull */
 static cplane_t *box_planes;
 static cplane_t *map_planes; /* dynamically allocated, extra +12 for box hull */
 extern cvar_t *map_noareas;
@@ -167,10 +152,6 @@ static int box_headnode;
 static int checkcount;
 static int emptyleaf, solidleaf;
 static int floodvalid;
-static float *leaf_mins, *leaf_maxs;
-static int leaf_count, leaf_maxcount;
-static int *leaf_list;
-static int leaf_topnode;
 static int numareaportals;
 static int numareas = 1;
 static int numbrushes;
@@ -186,6 +167,7 @@ int numtexinfo;
 static int numvisibility;
 static int trace_contents;
 mapsurface_t *map_surfaces;
+static char *map_surface_names;
 static mapsurface_t nullsurface;
 static qboolean *portalopen;
 static qboolean trace_ispoint; /* optimized case */
@@ -391,6 +373,49 @@ CM_ReadPortalState(fileHandle_t f)
 	FloodAreaConnections();
 }
 
+static int
+CM_LeafIndex(const mleaf_t *leaf)
+{
+	return (int)(leaf - map_leafs);
+}
+
+static const mnode_t *
+CM_HeadnodePtr(int headnode)
+{
+	if (headnode < 0)
+	{
+		return (const mnode_t *)(map_leafs + (-1 - headnode));
+	}
+	return map_nodes + headnode;
+}
+
+static qboolean
+CM_NodeVisible(const mnode_t *node, const byte *visbits)
+{
+	const mleaf_t *leaf;
+	int cluster;
+
+	if (node->contents != CONTENTS_NODE)
+	{
+		leaf = (const mleaf_t *)node;
+		cluster = leaf->cluster;
+
+		if (cluster == -1)
+		{
+			return false;
+		}
+
+		return (visbits[cluster >> 3] & (1 << (cluster & 7))) != 0;
+	}
+
+	if (CM_NodeVisible(node->children[0], visbits))
+	{
+		return true;
+	}
+
+	return CM_NodeVisible(node->children[1], visbits);
+}
+
 /*
  * Returns true if any leaf under headnode has a cluster that
  * is potentially visible
@@ -398,8 +423,6 @@ CM_ReadPortalState(fileHandle_t f)
 qboolean
 CM_HeadnodeVisible(int nodenum, const byte *visbits)
 {
-	const cnode_t *node;
-
 	if (nodenum < 0)
 	{
 		int leafnum1;
@@ -421,14 +444,7 @@ CM_HeadnodeVisible(int nodenum, const byte *visbits)
 		return false;
 	}
 
-	node = &map_nodes[nodenum];
-
-	if (CM_HeadnodeVisible(node->children[0], visbits))
-	{
-		return true;
-	}
-
-	return CM_HeadnodeVisible(node->children[1], visbits);
+	return CM_NodeVisible(&map_nodes[nodenum], visbits);
 }
 
 /*
@@ -469,7 +485,7 @@ CM_InitBoxHull(void)
 	for (i = 0; i < 6; i++)
 	{
 		cbrushside_t *s;
-		cnode_t *c;
+		mnode_t *c;
 		int side;
 
 		side = i & 1;
@@ -481,17 +497,18 @@ CM_InitBoxHull(void)
 
 		/* nodes */
 		c = &map_nodes[box_headnode + i];
+		c->contents = CONTENTS_NODE;
 		c->plane = map_planes + (numplanes + i * 2);
-		c->children[side] = -1 - emptyleaf;
+		c->children[side] = (mnode_t *)(map_leafs + emptyleaf);
 
 		if (i != 5)
 		{
-			c->children[side ^ 1] = box_headnode + i + 1;
+			c->children[side ^ 1] = &map_nodes[box_headnode + i + 1];
 		}
 
 		else
 		{
-			c->children[side ^ 1] = -1 - numleafs;
+			c->children[side ^ 1] = (mnode_t *)(map_leafs + numleafs);
 		}
 
 		/* planes */
@@ -544,18 +561,20 @@ static int
 CM_PointLeafnum_r(const vec3_t p, int num)
 {
 	float d;
-	cnode_t *node;
+	const mnode_t *node;
 	cplane_t *plane;
 
-	while (num >= 0)
+	if (num >= numnodes + 6)
 	{
-		if (num >= numnodes + 6)
-		{
-			Com_Printf("WARNING: CM_PointLeafnum_r: num=%d >= numnodes=%d. Stale collision ptr?\n",
-				num, numnodes);
-			return 0;
-		}
-		node = map_nodes + num;
+		Com_Printf("WARNING: CM_PointLeafnum_r: num=%d >= numnodes=%d. Stale collision ptr?\n",
+			num, numnodes);
+		return 0;
+	}
+
+	node = CM_HeadnodePtr(num);
+
+	while (node->contents == CONTENTS_NODE)
+	{
 		plane = node->plane;
 
 		if (plane->type < 3)
@@ -570,12 +589,12 @@ CM_PointLeafnum_r(const vec3_t p, int num)
 
 		if (d < 0)
 		{
-			num = node->children[1];
+			node = node->children[1];
 		}
 
 		else
 		{
-			num = node->children[0];
+			node = node->children[0];
 		}
 	}
 
@@ -583,7 +602,7 @@ CM_PointLeafnum_r(const vec3_t p, int num)
 	c_pointcontents++; /* optimize counter */
 #endif
 
-	return -1 - num;
+	return CM_LeafIndex((const mleaf_t *)node);
 }
 
 int
@@ -597,58 +616,62 @@ CM_PointLeafnum(const vec3_t p)
 	return CM_PointLeafnum_r(p, 0);
 }
 
+typedef struct
+{
+	float *mins;
+	float *maxs;
+	int *list;
+	int count;
+	int maxcount;
+	int topnode;
+} cm_boxleaf_ctx_t;
+
 /*
  * Fills in a list of all the leafs touched
  */
 static void
-CM_BoxLeafnums_r(int nodenum)
+CM_BoxLeafnums_r(const mnode_t *node, cm_boxleaf_ctx_t *ctx)
 {
 	while (1)
 	{
 		cplane_t *plane;
-		cnode_t *node;
 		int s;
 
-		if (nodenum < 0)
+		if (node->contents != CONTENTS_NODE)
 		{
-			if (leaf_count >= leaf_maxcount)
+			if (ctx->count >= ctx->maxcount)
 			{
 				return;
 			}
 
-			leaf_list[leaf_count++] = -1 - nodenum;
+			ctx->list[ctx->count++] =
+				CM_LeafIndex((const mleaf_t *)node);
 			return;
 		}
 
-		if (nodenum >= numnodes + 6)
-		{
-			return;
-		}
-
-		node = &map_nodes[nodenum];
 		plane = node->plane;
-		s = BOX_ON_PLANE_SIDE(leaf_mins, leaf_maxs, plane);
+		s = BOX_ON_PLANE_SIDE(ctx->mins, ctx->maxs, plane);
 
 		if (s == 1)
 		{
-			nodenum = node->children[0];
+			node = node->children[0];
 		}
 
 		else if (s == 2)
 		{
-			nodenum = node->children[1];
+			node = node->children[1];
 		}
 
 		else
 		{
 			/* go down both */
-			if (leaf_topnode == -1)
+			if (ctx->topnode == -1)
 			{
-				leaf_topnode = nodenum;
+				ctx->topnode = (int)(node - map_nodes);
 			}
 
-			CM_BoxLeafnums_r(node->children[0]);
-			nodenum = node->children[1];
+			CM_BoxLeafnums_r(node->children[0], ctx);
+			node = node->children[1];
 		}
 	}
 }
@@ -657,22 +680,32 @@ static int
 CM_BoxLeafnums_headnode(vec3_t mins, vec3_t maxs, int *list,
 		int listsize, int headnode, int *topnode)
 {
-	leaf_list = list;
-	leaf_count = 0;
-	leaf_maxcount = listsize;
-	leaf_mins = mins;
-	leaf_maxs = maxs;
+	cm_boxleaf_ctx_t ctx;
 
-	leaf_topnode = -1;
+	ctx.list = list;
+	ctx.count = 0;
+	ctx.maxcount = listsize;
+	ctx.mins = mins;
+	ctx.maxs = maxs;
+	ctx.topnode = -1;
 
-	CM_BoxLeafnums_r(headnode);
+	if (headnode >= numnodes + 6)
+	{
+		if (topnode)
+		{
+			*topnode = -1;
+		}
+		return 0;
+	}
+
+	CM_BoxLeafnums_r(CM_HeadnodePtr(headnode), &ctx);
 
 	if (topnode)
 	{
-		*topnode = leaf_topnode;
+		*topnode = ctx.topnode;
 	}
 
-	return leaf_count;
+	return ctx.count;
 }
 
 int
@@ -944,7 +977,7 @@ CM_TestBoxInBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 static void
 CM_TraceToLeaf(int leafnum)
 {
-	const cleaf_t *leaf;
+	const mleaf_t *leaf;
 	int k, maxleaf;
 
 	if (leafnum < 0 || leafnum > numleafs)
@@ -1009,7 +1042,7 @@ CM_TraceToLeaf(int leafnum)
 static void
 CM_TestInLeaf(int leafnum)
 {
-	const cleaf_t *leaf;
+	const mleaf_t *leaf;
 	int k, maxleaf;
 
 	if (leafnum < 0 || leafnum > numleafs)
@@ -1071,9 +1104,9 @@ CM_TestInLeaf(int leafnum)
 }
 
 static void
-CM_RecursiveHullCheck(int num, float p1f, float p2f, const vec3_t p1, const vec3_t p2)
+CM_RecursiveHullCheck(const mnode_t *node, float p1f, float p2f,
+		const vec3_t p1, const vec3_t p2)
 {
-	cnode_t *node;
 	cplane_t *plane;
 	float t1, t2, offset;
 	float frac, frac2;
@@ -1088,16 +1121,15 @@ CM_RecursiveHullCheck(int num, float p1f, float p2f, const vec3_t p1, const vec3
 		return; /* already hit something nearer */
 	}
 
-	/* if < 0, we are in a leaf node */
-	if (num < 0)
+	/* if not an internal node, we are in a leaf */
+	if (node->contents != CONTENTS_NODE)
 	{
-		CM_TraceToLeaf(-1 - num);
+		CM_TraceToLeaf(CM_LeafIndex((const mleaf_t *)node));
 		return;
 	}
 
 	/* find the point distances to the seperating plane
 	   and the offset for the size of the box */
-	node = map_nodes + num;
 	plane = node->plane;
 
 	if (plane->type < 3)
@@ -1278,7 +1310,7 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 	}
 
 	/* general sweeping through world */
-	CM_RecursiveHullCheck(headnode, 0, 1, start, end);
+	CM_RecursiveHullCheck(CM_HeadnodePtr(headnode), 0, 1, start, end);
 
 	if (trace_trace.fraction == 1)
 	{
@@ -1448,12 +1480,15 @@ CMod_LoadSurfaces(lump_t *l)
 
 	numtexinfo = count;
 	map_surfaces = Hunk_Alloc(count * sizeof(mapsurface_t));
+	map_surface_names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
 	out = map_surfaces;
 
 	for (i = 0; i < count; i++, in++, out++)
 	{
 		Q_strlcpy(out->c.name, in->texture, sizeof(out->c.name));
-		Q_strlcpy(out->rname, in->texture, sizeof(out->rname));
+		Q_strlcpy(map_surface_names + i * MCB_TEXNAME_SIZE,
+			in->texture, MCB_TEXNAME_SIZE);
+		out->rname = map_surface_names + i * MCB_TEXNAME_SIZE;
 		out->c.flags = LittleLong(in->flags);
 		out->c.value = LittleLong(in->value);
 	}
@@ -1464,7 +1499,7 @@ CMod_LoadNodes(const char *name, lump_t *l)
 {
 	dnode_t *in;
 	int child;
-	cnode_t *out;
+	mnode_t *out;
 	int i, j, count;
 
 	in = (void *)(cmod_base + l->fileofs);
@@ -1487,19 +1522,27 @@ CMod_LoadNodes(const char *name, lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many nodes");
 	}
 
-	map_nodes = Hunk_Alloc((count + 6) * sizeof(cnode_t));
+	map_nodes = Hunk_Alloc((count + 6) * sizeof(mnode_t));
 	out = map_nodes;
 
 	numnodes = count;
 
 	for (i = 0; i < count; i++, out++, in++)
 	{
+		out->contents = CONTENTS_NODE;
 		out->plane = map_planes + LittleLong(in->planenum);
 
 		for (j = 0; j < 2; j++)
 		{
 			child = LittleLong(in->children[j]);
-			out->children[j] = child;
+			if (child >= 0)
+			{
+				out->children[j] = map_nodes + child;
+			}
+			else
+			{
+				out->children[j] = (mnode_t *)(map_leafs + (-1 - child));
+			}
 		}
 	}
 }
@@ -1541,7 +1584,7 @@ static void
 CMod_LoadLeafs(lump_t *l)
 {
 	int i;
-	cleaf_t *out;
+	mleaf_t *out;
 	dleaf_t *in;
 	int count;
 
@@ -1565,7 +1608,7 @@ CMod_LoadLeafs(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too many leafs");
 	}
 
-	map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t)); /* +1 for box hull leaf (CM_InitBoxHull) */
+	map_leafs = Hunk_Alloc((count + 1) * sizeof(mleaf_t)); /* +1 for box hull leaf (CM_InitBoxHull) */
 	out = map_leafs;
 	numleafs = count;
 	numclusters = 0;
@@ -2115,6 +2158,7 @@ MCB_LoadSurfaces(int ofs, int len)
 
 	numtexinfo = count;
 	out = map_surfaces = Hunk_Alloc(count * sizeof(mapsurface_t));
+	map_surface_names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
 
 	i = 0;
 	while (i < count)
@@ -2128,7 +2172,9 @@ MCB_LoadSurfaces(int ofs, int len)
 		for (k = 0; k < n; k++, in++, out++, i++)
 		{
 			Q_strlcpy(out->c.name, in->name, sizeof(out->c.name));
-			Q_strlcpy(out->rname, in->rname, sizeof(out->rname));
+			Q_strlcpy(map_surface_names + i * MCB_TEXNAME_SIZE,
+				in->rname, MCB_TEXNAME_SIZE);
+			out->rname = map_surface_names + i * MCB_TEXNAME_SIZE;
 			out->c.flags = LittleLong(in->flags);
 			out->c.value = LittleLong(in->value);
 		}
@@ -2141,7 +2187,7 @@ static qboolean
 MCB_LoadLeafs(int ofs, int len)
 {
 	const mcb_leaf_t *in;
-	cleaf_t *out;
+	mleaf_t *out;
 	int i, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_leaf_t)))
@@ -2157,7 +2203,7 @@ MCB_LoadLeafs(int ofs, int len)
 		return false;
 	}
 
-	out = map_leafs = Hunk_Alloc((count + 1) * sizeof(cleaf_t));
+	out = map_leafs = Hunk_Alloc((count + 1) * sizeof(mleaf_t));
 	numleafs = count;
 	numclusters = 0;
 
@@ -2403,7 +2449,7 @@ static qboolean
 MCB_LoadNodes(int ofs, int len)
 {
 	const mcb_node_t *in;
-	cnode_t *out;
+	mnode_t *out;
 	int i, j, count, k, n;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_node_t)))
@@ -2418,7 +2464,7 @@ MCB_LoadNodes(int ofs, int len)
 		return false;
 	}
 
-	out = map_nodes = Hunk_Alloc((count + 6) * sizeof(cnode_t));
+	out = map_nodes = Hunk_Alloc((count + 6) * sizeof(mnode_t));
 	numnodes = count;
 
 	i = 0;
@@ -2439,11 +2485,22 @@ MCB_LoadNodes(int ofs, int len)
 				return false;
 			}
 
+			out->contents = CONTENTS_NODE;
 			out->plane = &map_planes[pidx];
 
 			for (j = 0; j < 2; j++)
 			{
-				out->children[j] = (int)LittleLong(in->children[j]);
+				int v = (int)LittleLong(in->children[j]);
+
+				if (v >= 0)
+				{
+					out->children[j] = map_nodes + v;
+				}
+				else
+				{
+					out->children[j] =
+						(mnode_t *)(map_leafs + (-1 - v));
+				}
 			}
 		}
 	}
@@ -2791,7 +2848,10 @@ MCB_HashSurfaces(uint32_t h)
 		h = MCB_HashBytes(h, s->c.name, sizeof(s->c.name));
 		h = MCB_HashBytes(h, &s->c.flags, sizeof(s->c.flags));
 		h = MCB_HashBytes(h, &s->c.value, sizeof(s->c.value));
-		h = MCB_HashBytes(h, s->rname, sizeof(s->rname));
+		if (s->rname)
+		{
+			h = MCB_HashBytes(h, s->rname, MCB_TEXNAME_SIZE);
+		}
 	}
 
 	return h;
@@ -2821,16 +2881,29 @@ MCB_HashPlanes(uint32_t h)
 static uint32_t
 MCB_HashNodes(uint32_t h)
 {
-	int i, total = numnodes + 6;
+	int i, j, total = numnodes + 6;
 
 	h = MCB_HashBytes(h, &total, sizeof(total));
 
 	for (i = 0; i < total; i++)
 	{
-		const cnode_t *n = &map_nodes[i];
+		const mnode_t *n = &map_nodes[i];
+		int child[2];
 
 		h = MCB_HashPtrAsIndex(h, n->plane, map_planes);
-		h = MCB_HashBytes(h, n->children, sizeof(n->children));
+		for (j = 0; j < 2; j++)
+		{
+			if (n->children[j]->contents == CONTENTS_NODE)
+			{
+				child[j] = (int)(n->children[j] - map_nodes);
+			}
+			else
+			{
+				child[j] = -1 - CM_LeafIndex(
+					(const mleaf_t *)n->children[j]);
+			}
+		}
+		h = MCB_HashBytes(h, child, sizeof(child));
 	}
 
 	return h;
@@ -2892,7 +2965,7 @@ MCB_HashLeafs(uint32_t h)
 
 	for (i = 0; i < total; i++)
 	{
-		const cleaf_t *l = &map_leafs[i];
+		const mleaf_t *l = &map_leafs[i];
 
 		h = MCB_HashBytes(h, &l->contents, sizeof(l->contents));
 		h = MCB_HashBytes(h, &l->cluster, sizeof(l->cluster));
@@ -3204,6 +3277,8 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	numleafs = 0;
 	numcmodels = 0;
 	numvisibility = 0;
+	numtexinfo = 0;
+	map_surface_names = NULL;
 	box_headnode = -1;  /* -1 = invalid, guards redirect to world node (0) */
 	numentitychars = 0;
 	map_name[0] = 0;
@@ -3417,12 +3492,13 @@ CM_GetHunkBytes(void)
 	   the renderer tracks separately (models + TAG_SURFACE_CACHE). */
 	total += (numcmodels       ?  numcmodels           : 1) * sizeof(cmodel_t);
 	total += (numtexinfo)          * sizeof(mapsurface_t);
+	total += (size_t)numtexinfo    * MCB_TEXNAME_SIZE;
 	total += (numleafbrushes + 1)  * sizeof(unsigned short);
 	total += (numbrushsides + 6)   * sizeof(cbrushside_t);
 	total += (numbrushes + 1)      * sizeof(cbrush_t);
-	total += (numleafs + 1)        * sizeof(cleaf_t);
+	total += (numleafs + 1)        * sizeof(mleaf_t);
 	total += (numplanes + 12)      * sizeof(cplane_t);
-	total += (numnodes + 6)        * sizeof(cnode_t);
+	total += (numnodes + 6)        * sizeof(mnode_t);
 	total += (numareas       ?  numareas           : 1) * sizeof(carea_t);
 	total += (numareaportals ?  numareaportals     : 1) * sizeof(dareaportal_t);
 	total += (size_t)numvisibility;          /* raw chunk bytes */
@@ -3565,6 +3641,62 @@ CM_GetVisibility(void)
  * is never disturbed. NULL (count 0) when no map is loaded; the renderer
  * then falls back to its private copy.
  */
+const char *
+CM_GetSurfaceNames(int *count)
+{
+	if (!map_surface_names || (numtexinfo <= 0) || (numnodes <= 0))
+	{
+		if (count)
+		{
+			*count = 0;
+		}
+		return NULL;
+	}
+
+	if (count)
+	{
+		*count = numtexinfo;
+	}
+
+	return map_surface_names;
+}
+
+qboolean
+CM_GetBspTree(mnode_t **nodes, int *nodes_count, mleaf_t **leafs,
+		int *leafs_count)
+{
+	if (!map_nodes || (numnodes <= 0) || !map_leafs || (numleafs <= 0))
+	{
+		if (nodes_count)
+		{
+			*nodes_count = 0;
+		}
+		if (leafs_count)
+		{
+			*leafs_count = 0;
+		}
+		return false;
+	}
+
+	if (nodes)
+	{
+		*nodes = map_nodes;
+	}
+	if (leafs)
+	{
+		*leafs = map_leafs;
+	}
+	if (nodes_count)
+	{
+		*nodes_count = numnodes;
+	}
+	if (leafs_count)
+	{
+		*leafs_count = numleafs;
+	}
+	return true;
+}
+
 const cplane_t *
 CM_GetPlanes(int *count)
 {

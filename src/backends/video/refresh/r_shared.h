@@ -69,6 +69,31 @@ typedef enum {
 	FMT_RAW		/* Dreamcast raw stride 16bpp (pvr.c) */
 } fmt_type_t;
 
+#ifdef RENDERER_PVR
+/* Slim PVR layout (ILP32/SH-4): ~120 B instead of ~172 B. Drops GL texnum,
+ * software pixels/mip_levels and the unused NPOT scale factors, and narrows
+ * dimensions to uint16_t. The UI atlas still needs sl/tl/sh/th; scrap is kept
+ * as a dormant byte for shared list/metrics code, and fmt + booleans fit in
+ * four bytes at the tail. */
+typedef struct image_s
+{
+	char name[MAX_QPATH];               /* game path, including extension */
+	struct msurface_s *texturechain;    /* for sort-by-texture world drawing */
+	void *pvr_vram;                     /* VRAM texture pointer (pvr_ptr_t); NULL = none */
+	uint32_t pvr_fmt;                   /* PVR_TXRFMT_* texture format (0 = untextured) */
+	size_t vram_bytes;                  /* exact VRAM bytes held (32B-rounded); 0 = none/unknown */
+	int registration_sequence;          /* 0 = free */
+	imagetype_t type;
+	float sl, tl, sh, th;               /* 0,0 - 1,1 unless part of the UI atlas */
+	uint16_t width, height;             /* source image */
+	uint16_t upload_width, upload_height; /* after power of two and picmip */
+	uint16_t asset_width, asset_height; /* original asset size before scaling */
+	byte fmt;                           /* fmt_type_t compression tag */
+	byte paletted;
+	byte transparent;                   /* true if any 255 pixels in image */
+	byte scrap;                         /* GL parity (unused on PVR) */
+} image_t;
+#else
 typedef struct image_s
 {
 	char name[MAX_QPATH];               /* game path, including extension */
@@ -99,6 +124,7 @@ typedef struct image_s
 	qboolean transparent;               /* true if any 255 pixels in image */
 	int asset_width, asset_height;      /* original asset size before scaling */
 } image_t;
+#endif /* RENDERER_PVR */
 
 typedef enum
 {
@@ -305,43 +331,7 @@ typedef struct mtexinfo_s
 	struct image_s	*glow_image; /* additive glow overlay (may be NULL) */
 } mtexinfo_t;
 
-#define	CONTENTS_NODE	-1
-typedef struct YQ2_ALIGNAS_SIZE(32) mnode_s
-{
-	/* common with leaf */
-	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
-	int		visframe;	/* node needs to be traversed if current */
-
-	float		minmaxs[6];	/* for bounding box culling */
-
-	struct mnode_s	*parent;
-
-	/* node specific */
-	cplane_t	*plane;
-	struct mnode_s	*children[2];
-
-	unsigned short	firstsurface;
-	unsigned short	numsurfaces;
-} mnode_t;
-
-typedef struct YQ2_ALIGNAS_SIZE(32) mleaf_s
-{
-	/* common with leaf */
-	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
-	int		visframe;	/* node needs to be traversed if current */
-
-	float		minmaxs[6];	/* for bounding box culling */
-
-	struct mnode_s	*parent;
-
-	/* leaf specific */
-	int		cluster;
-	int		area;
-
-	struct msurface_s	**firstmarksurface;
-	unsigned int nummarksurfaces;
-	int		key;	/* BSP sequence number for leaf's contents */
-} mleaf_t;
+/* mnode_t / mleaf_t live in common/header/shared.h (shared with collision). */
 
 #ifdef RENDERER_PVR
 /* Native PVR packed vertex (14 B, naturally 2-byte aligned on SH-4):
@@ -613,43 +603,43 @@ typedef struct msurface_s
 	int visframe; /* should be drawn when node is crossed */
 
 	cplane_t *plane;
-	int flags;
+	uint16_t flags;
 
 	int firstedge;          /* look up in model->surfedges[], negative numbers */
-	int numedges;           /* are backwards edges */
+	uint16_t numedges;      /* are backwards edges */
 
 	short texturemins[2];
 	short extents[2];
 
 	mtexinfo_t *texinfo;
 
-	/* --- OpenGL specific --- */
-	int light_s, light_t;           /* gl lightmap coordinates */
-	int dlight_s, dlight_t;         /* gl lightmap coordinates for dynamic lightmaps */
+	/* --- lightmap placement (shared GL/PVR) --- */
+	int light_s, light_t;           /* lightmap atlas coordinates */
+	int dlight_s, dlight_t;         /* dynamic lightmap atlas coordinates */
 
 	struct glpoly_s *polys;                /* multiple if warped */
 	struct msurface_s *texturechain;
+#ifdef RENDERER_GL
 	struct msurface_s *lightmapchain;
 	int lmchain_frame;
+#endif
 
 	/* lighting info */
 	int dlightframe;
 	int dlightbits;
+#ifdef RENDERER_GL
 	qboolean dirty_lightmap;
+#endif
 	/* Brush-model owner for the dlight-space transform (Q2DOS
 	 * surf->entity): NULL = world (identity). Set per frame wherever
 	 * surfaces are chained or walked for a potential dynamic rebuild;
 	 * read by R_BuildLightMap / PVR_LightVertex. */
 	const struct entity_s *entity;
 
-	int lightmaptexturenum;
+	int16_t lightmaptexturenum;
 	byte styles[MAXLIGHTMAPS];
 	float cached_light[MAXLIGHTMAPS];
 	byte *samples;                          /* [numstyles*surfsize] */
-
-	/* --- Software specific --- */
-	struct msurface_s *nextalphasurface;
-	struct surfcache_s *cachespots[4]; /* NUM_MIPS = 4 */
 } msurface_t;
 
 /* Baked glow-triangle masks (.glowmask sidecar, hunk-resident with the
@@ -737,9 +727,13 @@ typedef struct model_s
 
 	int lightdata_filelen;      /* current size of lightdata */
 
-	/* for alias models and skins */
-	struct image_s *skins[MAX_MD2SKINS];
-	struct image_s *glowskins[MAX_MD2SKINS]; /* additive glow overlays */
+	/* Skins/glow overlays for alias/sprite models. Allocated on demand
+	   as one hunk block (skins followed by glowskins) with numskins
+	   entries each; brush models keep these NULL. Avoids carrying
+	   2*MAX_MD2SKINS pointers in every registry slot and inline submodel. */
+	struct image_s **skins;
+	struct image_s **glowskins;
+	int numskins;
 
 	/* Baked glow-triangle masks (offline .glowmask sidecar, generated by
 	   glow_coverage.py --bake). NULL = unbaked model: glow falls back to
@@ -1109,7 +1103,8 @@ extern struct image_s* R_LoadImage(const char *name, const char* namewe, const c
 	imagetype_t type, qboolean r_retexturing, loadimage_t load_image);
 extern void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes,
 	mleaf_t *leafs, int numleafs, mnode_t **nodes, int *numnodes,
-	const byte *mod_base, const lump_t *l);
+	const byte *mod_base, const lump_t *l, qboolean share_tree);
+qboolean Mod_SharedBspTreeMatches(const char *name, int numnodes, int numleafs);
 extern void Mod_LoadVertexes(const char *name, mvertex_t **vertexes, int *numvertexes,
 	const byte *mod_base, const lump_t *l, int extra);
 extern void Mod_LoadVisibility(dvis_t **vis, const byte *mod_base, const lump_t *l);

@@ -5,13 +5,11 @@
 
 static void cin_close(void);
 
-static fileHandle_t fh;
 static short *hnodes1;
 static unsigned short *huff_lut1;
 static int numhnodes1[256];
 static int h_count[512];
 static byte *comp_buf;
-static byte *snd_buf;
 
 static int heap[512], heap_sz;
 static inline int h_less(int a, int b) { return h_count[a]!=h_count[b] ? h_count[a]<h_count[b] : a<b; }
@@ -59,20 +57,19 @@ static inline int pp(void) {
 }
 
 static qboolean huff_init(void) {
-	byte *tbl = Z_TagMalloc(65536, TAG_CINEMATIC);
-	int r = FS_Read(tbl, 65536, fh);
-
-	if (r < 65536) {
-		Z_Free(tbl);
-		return false;
-	}
-
 	for (int p = 0; p < 256; p++) {
+		byte counts[256];
+		int r = FS_Read(counts, sizeof(counts), cl.cinematic_file);
+
+		if (r < (int)sizeof(counts)) {
+			return false;
+		}
+
 		Mem_Zero(h_count, sizeof(h_count));
 		heap_sz = 0;
 
 		for (int j = 0; j < 256; j++) {
-			h_count[j] = tbl[p*256+j];
+			h_count[j] = counts[j];
 			if (h_count[j]) hp(j);
 		}
 
@@ -100,8 +97,6 @@ static qboolean huff_init(void) {
 			lut[i] = (unsigned short)((bits<<12)|node);
 		}
 	}
-
-	Z_Free(tbl);
 
 	return true;
 }
@@ -141,19 +136,18 @@ static void decompress(byte *in, int in_len, byte *out, int max_out) {
 
 static qboolean cin_open(const char *name) {
 	int w, h;
-	FS_FOpenFile(name, &fh, false);
-	if (!fh) return false;
-	FS_Read(&w,4,fh); FS_Read(&h,4,fh);
+	FS_FOpenFile(name, &cl.cinematic_file, false);
+	if (!cl.cinematic_file) return false;
+	FS_Read(&w,4,cl.cinematic_file); FS_Read(&h,4,cl.cinematic_file);
 	cin_decoder_cin.width = LittleLong(w);
 	cin_decoder_cin.height = LittleLong(h);
-	FS_Read(&cin_decoder_cin.s_rate,4,fh); cin_decoder_cin.s_rate = LittleLong(cin_decoder_cin.s_rate);
-	FS_Read(&cin_decoder_cin.s_width,4,fh); cin_decoder_cin.s_width = LittleLong(cin_decoder_cin.s_width);
-	FS_Read(&cin_decoder_cin.s_channels,4,fh); cin_decoder_cin.s_channels = LittleLong(cin_decoder_cin.s_channels);
+	FS_Read(&cin_decoder_cin.s_rate,4,cl.cinematic_file); cin_decoder_cin.s_rate = LittleLong(cin_decoder_cin.s_rate);
+	FS_Read(&cin_decoder_cin.s_width,4,cl.cinematic_file); cin_decoder_cin.s_width = LittleLong(cin_decoder_cin.s_width);
+	FS_Read(&cin_decoder_cin.s_channels,4,cl.cinematic_file); cin_decoder_cin.s_channels = LittleLong(cin_decoder_cin.s_channels);
 	hnodes1 = Z_TagMalloc(256*256*2*sizeof(short), TAG_CINEMATIC);
 	huff_lut1 = Z_TagMalloc(256*256*sizeof(unsigned short), TAG_CINEMATIC);
 	comp_buf = Z_TagMalloc(128*1024, TAG_CINEMATIC);
-	snd_buf = Z_TagMalloc(48*1024, TAG_SOUND);
-	if (!hnodes1||!huff_lut1||!comp_buf||!snd_buf) { cin_close(); return false; }
+	if (!hnodes1||!huff_lut1||!comp_buf) { cin_close(); return false; }
 	if (!huff_init()) { cin_close(); return false; }
 	return true;
 }
@@ -162,35 +156,34 @@ static void cin_close(void) {
 	if (hnodes1) { Z_Free(hnodes1); hnodes1=NULL; }
 	if (huff_lut1) { Z_Free(huff_lut1); huff_lut1=NULL; }
 	if (comp_buf) { Z_Free(comp_buf); comp_buf=NULL; }
-	if (snd_buf) { Z_Free(snd_buf); snd_buf=NULL; }
-	if (fh) { FS_FCloseFile(fh); fh=0; }
+	if (cl.cinematic_file) { FS_FCloseFile(cl.cinematic_file); cl.cinematic_file=0; }
 }
 
 static byte *cin_read_frame(byte *target) {
-	int hdr[2], r=FS_Read(hdr,8,fh);
+	int hdr[2], r=FS_Read(hdr,8,cl.cinematic_file);
 	if (r<4) return NULL;
 	int cmd = LittleLong(hdr[0]);
 	if (cmd==2) return NULL;
 	int sz;
 	if (cmd==1) {
 		if (r>=8) Mem_Copy(cl.cinematicpalette, &hdr[1], 4);
-		FS_Read(cl.cinematicpalette+((r>=8)?4:0), 768-((r>=8)?4:0), fh);
+		FS_Read(cl.cinematicpalette+((r>=8)?4:0), 768-((r>=8)?4:0), cl.cinematic_file);
 		cl.cinematicpalette_active=0;
-		FS_Read(&sz,4,fh); sz=LittleLong(sz);
+		FS_Read(&sz,4,cl.cinematic_file); sz=LittleLong(sz);
 	} else {
-		sz = (r<8) ? ({FS_Read(&sz,4,fh);LittleLong(sz);}) : LittleLong(hdr[1]);
+		sz = (r<8) ? ({FS_Read(&sz,4,cl.cinematic_file);LittleLong(sz);}) : LittleLong(hdr[1]);
 	}
 	int st = cl.cinematicframe*cin_decoder_cin.s_rate/14;
 	int en = (cl.cinematicframe+1)*cin_decoder_cin.s_rate/14;
 	int cnt = en-st;
 	int ss = cnt*cin_decoder_cin.s_width*cin_decoder_cin.s_channels;
 	if ((size_t)sz > 128*1024-(size_t)ss || sz<1) return NULL;
-	FS_Read(comp_buf, sz+ss, fh);
-	Mem_Copy(snd_buf, comp_buf+sz, ss);
-	if (cin_decoder_cin.s_width==2)
-		for (int i=0;i<cnt*cin_decoder_cin.s_channels;i++) ((short*)snd_buf)[i]=LittleShort(((short*)snd_buf)[i]);
+	FS_Read(comp_buf, sz+ss, cl.cinematic_file);
+	/* Both supported platforms are little-endian and both backends copy the
+	 * samples synchronously inside S_RawSamples, so the audio slice can be
+	 * fed straight from comp_buf without a second audio buffer or copy. */
 	S_RawSamples(cnt, cin_decoder_cin.s_rate, cin_decoder_cin.s_width,
-		cin_decoder_cin.s_channels, snd_buf, Cvar_VariableValue("s_volume"));
+		cin_decoder_cin.s_channels, comp_buf+sz, Cvar_VariableValue("s_volume"));
 	decompress(comp_buf, sz, target, cin_decoder_cin.width*cin_decoder_cin.height);
 	return target;
 }

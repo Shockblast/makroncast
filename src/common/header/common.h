@@ -647,6 +647,17 @@ const void *CM_GetVisibility(void);
    count gets the file plane count, NULL + 0 when no map is loaded. */
 const cplane_t *CM_GetPlanes(int *count);
 
+/* Shared per-map surface name table (collision's contiguous 32-byte slots).
+   The renderer's brush model points its ->texnames here instead of keeping a
+   duplicate copy; count gets the surface/texinfo count, NULL + 0 if none. */
+const char *CM_GetSurfaceNames(int *count);
+
+/* Shared BSP tree (collision-owned, renderer overlays traversal fields on
+   the same arrays instead of allocating a second mnode_t/mleaf_t copy).
+   Counts exclude the collision box-hull extras. */
+qboolean CM_GetBspTree(mnode_t **nodes, int *numnodes,
+		mleaf_t **leafs, int *numleafs);
+
 int CM_PointLeafnum(const vec3_t p);
 
 /* call with topnode set to the headnode, returns with topnode */

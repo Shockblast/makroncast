@@ -6,8 +6,9 @@
  * The AICA plays at most 65534 samples per static buffer, so ADPCM sounds
  * longer than ~5.9s @11025Hz mono cannot be uploaded with alBufferData
  * ("Too many samples in buffer"). Instead of dropping them, they are kept
- * resident in 4-bit form inside a per-map Hunk arena (256KB, freed whole on
- * map change) and played through a small pool of KOS snd_stream voices.
+ * resident in 4-bit form in per-slot Hunk blocks (allocated on demand and
+ * reclaimed whole on map change) and played through a small pool of KOS
+ * snd_stream voices.
  * Each voice streams the raw 4-bit data straight to the AICA via the
  * snd_stream direct callback + snd_stream_start_adpcm(), so the hardware
  * ADPCM decoder plays it (same path as HW music; no SH-4 decode, 4x less
@@ -40,12 +41,13 @@
 /* Divert threshold: AICA per-buffer sample limit (see ALdc buffer.c). */
 #define SFXSTREAM_MAX_SAMPLES 65534
 
-/* Per-map resident arena for long ADPCM data (4-bit, 11025Hz mono).
- * Sized by mapbudget.py over all 116 maps: worst stream set is 229KB /
- * 4 slots (mine1, entity ambients + full monster-voice roster as upper
- * bound), so 256KB leaves headroom and frees 256KB of hunk. */
-#define SFXSTREAM_ARENA_SIZE (256 * 1024)
+/* Per-map resident slots for long ADPCM data (4-bit, 11025Hz mono).
+ * Each slot owns its own hunk block sized to the actual ADPCM payload,
+ * allocated only when that long sound is registered (instead of a fixed
+ * 256KB arena on every map with any stream). Worst mapbudget stream set
+ * is 229KB / 4 slots; 12 slot descriptors keep the old eviction policy. */
 #define SFXSTREAM_ARENA_SLOTS 12
+#define SFXSTREAM_HUNK_MARGIN (32 * 1024)
 
 /* Stream voices (music owns the 4th KOS stream handle). */
 #define SFXSTREAM_VOICES 3
@@ -56,8 +58,9 @@
 #define SFXSTREAM_SCRATCH_BYTES (SFXSTREAM_BUF_BYTES / 2)
 
 typedef struct {
-	int off;		/* byte offset inside the arena */
-	int size;		/* bytes reserved */
+	byte *data;		/* hunk block backing this slot, NULL if none */
+	int cap;		/* allocated capacity (32-byte aligned) */
+	int size;		/* ADPCM bytes of the current sound */
 	sfx_t *sfx;		/* owner, NULL when free */
 	unsigned int touched;	/* LRU clock */
 	qboolean used;
@@ -79,7 +82,6 @@ typedef struct {
 	byte scratch[SFXSTREAM_SCRATCH_BYTES] MEM_ALIGNAS_SIZE(32);
 } sfxvoice_t;
 
-static byte *sfx_arena = NULL;
 static sfxslot_t sfx_slots[SFXSTREAM_ARENA_SLOTS];
 static unsigned int sfx_clock = 0;
 static sfxvoice_t sfx_voices[SFXSTREAM_VOICES];
@@ -112,51 +114,22 @@ static void arena_invalidate(void)
 
 	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
 	{
+		sfx_slots[i].data = NULL;
+		sfx_slots[i].cap = 0;
+		sfx_slots[i].size = 0;
 		sfx_slots[i].used = false;
 		sfx_slots[i].sfx = NULL;
-		sfx_slots[i].off = 0;
-		sfx_slots[i].size = 0;
+		sfx_slots[i].touched = 0;
 	}
 
-	sfx_arena = NULL;
-}
-
-static qboolean arena_reserve(void)
-{
-	size_t used, cap;
-
-	if (sfx_arena)
-		return true;
-
-	if (!hunk_island)
-		return false;
-
-	/* Hunk_Alloc is fatal on failure, so never call it blindly: the
-	 * arena is optional (worst map falls back to silence + log). */
-	used = MEM_GetIslandUsed(TAG_MAP);
-	cap = MEM_GetIslandCapacity(TAG_MAP);
-
-	if (cap < used || cap - used < SFXSTREAM_ARENA_SIZE + 32768)
-	{
-		Com_DPrintf("SFXStream: no Hunk room for %dKB arena (free %dKB), longs stay silent\n",
-			SFXSTREAM_ARENA_SIZE / 1024, (int)((cap - used) / 1024));
-		return false;
-	}
-
-	sfx_arena = (byte *)Hunk_Alloc(SFXSTREAM_ARENA_SIZE);
-
-	if (!sfx_arena)
-		return false;
-
-	Com_DPrintf("SFXStream: %dKB resident arena ready\n", SFXSTREAM_ARENA_SIZE / 1024);
-	return true;
+	sfx_clock = 0;
 }
 
 static sfxslot_t *arena_find(const sfx_t *s)
 {
 	int i;
 
-	if (!sfx_arena || !s)
+	if (!s)
 		return NULL;
 
 	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
@@ -181,56 +154,66 @@ static qboolean voice_uses_sfx(const sfx_t *s)
 	return false;
 }
 
-/* First-fit over free slots plus the bump tail, with split. */
+/* Reuse the hunk block of a free slot when it is large enough. */
 static sfxslot_t *arena_fit(int bytes)
 {
-	int i, top = 0;
+	int i;
 
-	if (!sfx_arena)
-		return NULL;
-
-	bytes = (bytes + 31) & ~31;
-
-	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
-	{
-		if (!sfx_slots[i].used)
-			continue;
-		if (sfx_slots[i].off + sfx_slots[i].size > top)
-			top = sfx_slots[i].off + sfx_slots[i].size;
-	}
-
-	/* Free slot descriptors for the split bookkeeping. */
 	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
 	{
 		sfxslot_t *sl = &sfx_slots[i];
 
-		if (sl->used)
-			continue;
-
-		/* Candidate extent: whole arena minus used extents is complex;
-		 * instead carve from the bump tail when it fits, else reuse the
-		 * largest fully-freed slot that fits. */
-		if (sl->size >= bytes && sl->off + sl->size <= SFXSTREAM_ARENA_SIZE)
+		if (!sl->used && sl->data && (sl->cap >= bytes))
 			return sl;
-	}
-
-	if (top + bytes <= SFXSTREAM_ARENA_SIZE)
-	{
-		for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
-		{
-			if (!sfx_slots[i].used && sfx_slots[i].size == 0)
-			{
-				sfx_slots[i].off = top;
-				sfx_slots[i].size = bytes;
-				return &sfx_slots[i];
-			}
-		}
 	}
 
 	return NULL;
 }
 
-static void arena_evict_lru(void)
+/* Allocate a fresh hunk block for a free slot. Hunk_Alloc is fatal on
+ * failure, so check the island free space first (the stream pool is
+ * optional and may fall back to silence). */
+static sfxslot_t *arena_new_block(int bytes)
+{
+	sfxslot_t *sl = NULL;
+	size_t used, cap;
+	int i;
+
+	if (!hunk_island)
+		return NULL;
+
+	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
+	{
+		if (!sfx_slots[i].used && !sfx_slots[i].data)
+		{
+			sl = &sfx_slots[i];
+			break;
+		}
+	}
+
+	if (!sl)
+		return NULL;
+
+	used = MEM_GetIslandUsed(TAG_MAP);
+	cap = MEM_GetIslandCapacity(TAG_MAP);
+
+	if ((cap < used) ||
+		((cap - used) < (size_t)bytes + SFXSTREAM_HUNK_MARGIN))
+	{
+		Com_DPrintf("SFXStream: no Hunk room for %dKB stream (free %dKB)\n",
+			bytes / 1024, (int)((cap > used) ? (cap - used) / 1024 : 0));
+		return NULL;
+	}
+
+	sl->data = (byte *)Hunk_Alloc((size_t)bytes);
+	if (!sl->data)
+		return NULL;
+
+	sl->cap = bytes;
+	return sl;
+}
+
+static void arena_evict_lru(int min_cap)
 {
 	int i, victim = -1;
 	unsigned int oldest = 0xFFFFFFFFu;
@@ -239,7 +222,7 @@ static void arena_evict_lru(void)
 	{
 		sfxslot_t *sl = &sfx_slots[i];
 
-		if (!sl->used || !sl->sfx)
+		if (!sl->used || !sl->sfx || (sl->cap < min_cap))
 			continue;
 
 		/* Never evict a sound with a voice on it. */
@@ -259,8 +242,8 @@ static void arena_evict_lru(void)
 	Com_DPrintf("SFXStream: evicting %s (%d bytes) for room\n",
 		sfx_slots[victim].sfx->name, sfx_slots[victim].size);
 
-	/* Clear the cache so it reloads on demand; the arena bytes are
-	 * simply marked free (no per-block Hunk free exists). */
+	/* Clear the cache so it reloads on demand; the hunk block stays
+	 * attached to the slot and can be reused by arena_fit(). */
 	if (sfx_slots[victim].sfx->cache)
 	{
 		Z_Free(sfx_slots[victim].sfx->cache);
@@ -269,32 +252,37 @@ static void arena_evict_lru(void)
 
 	sfx_slots[victim].used = false;
 	sfx_slots[victim].sfx = NULL;
-	/* Keep off/size: the extent is reusable as-is by arena_fit. */
+	sfx_slots[victim].size = 0;
 }
 
 static sfxslot_t *arena_alloc(sfx_t *s, int bytes)
 {
 	sfxslot_t *sl;
+	int aligned;
 
-	bytes = (bytes + 31) & ~31;
+	aligned = (bytes + 31) & ~31;
 
-	sl = arena_fit(bytes);
+	sl = arena_fit(aligned);
+
+	if (!sl)
+		sl = arena_new_block(aligned);
 
 	if (!sl)
 	{
-		arena_evict_lru();
-		sl = arena_fit(bytes);
+		arena_evict_lru(aligned);
+		sl = arena_fit(aligned);
 	}
 
 	if (!sl)
 	{
-		Com_DPrintf("SFXStream: arena full, cannot keep %s (%d bytes)\n",
+		Com_DPrintf("SFXStream: pool full, cannot keep %s (%d bytes)\n",
 			s->name, bytes);
 		return NULL;
 	}
 
 	sl->used = true;
 	sl->sfx = s;
+	sl->size = bytes;
 	sl->touched = ++sfx_clock;
 	return sl;
 }
@@ -615,7 +603,7 @@ void SFXStream_Shutdown(void)
 	}
 
 	sfx_stream_ready = false;
-	sfx_arena = NULL;
+	Mem_Zero(sfx_slots, sizeof(sfx_slots));
 }
 
 sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
@@ -642,10 +630,7 @@ sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
 	if (bytes <= 0)
 		return NULL;
 
-	if (!sfx_stream_ready)
-		return NULL;
-
-	if (!arena_reserve())
+	if (!sfx_stream_ready || !hunk_island)
 		return NULL;
 
 	sl = arena_find(s);
@@ -657,7 +642,7 @@ sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
 		if (!sl)
 			return NULL;
 
-		memcpy(sfx_arena + sl->off, data, bytes);
+		memcpy(sl->data, data, bytes);
 	}
 	else
 	{
@@ -760,7 +745,7 @@ void SFXStream_Play(channel_t *ch)
 	v->active = true;
 	v->sfx = ch->sfx;
 	v->ch_idx = ch_idx;
-	v->data = sfx_arena + sl->off;
+	v->data = sl->data;
 	v->total_bytes = sc->size;
 	v->pos = 0;
 	v->loop = ch->autosound ? true : false;
@@ -863,6 +848,7 @@ void SFXStream_ReleaseChannel(int ch_idx)
 
 void SFXStream_FreeSfx(sfx_t *s)
 {
+	sfxslot_t *sl;
 	int i;
 
 	if (!s)
@@ -874,31 +860,31 @@ void SFXStream_FreeSfx(sfx_t *s)
 			voice_release(&sfx_voices[i]);
 	}
 
-	if (sfx_arena)
+	sl = arena_find(s);
+	if (sl)
 	{
-		sfxslot_t *sl = arena_find(s);
-
-		if (sl)
-		{
-			sl->used = false;
-			sl->sfx = NULL;
-		}
+		sl->used = false;
+		sl->sfx = NULL;
+		sl->size = 0;
 	}
 }
 
 void SFXStream_Reset(void)
 {
-	/* Map change: the Hunk wipe reclaims the arena, voices go quiet.
-	 * Handles stay allocated for the session. */
+	/* Map change: the Hunk wipe reclaims the per-slot blocks, voices
+	 * go quiet. Handles stay allocated for the session. */
 	arena_invalidate();
 }
 
 void SFXStream_Info(void)
 {
 	int i, used = 0, voices = 0;
+	qboolean any_blocks = false;
 
 	for (i = 0; i < SFXSTREAM_ARENA_SLOTS; i++)
 	{
+		if (sfx_slots[i].data)
+			any_blocks = true;
 		if (sfx_slots[i].used)
 			used += sfx_slots[i].size;
 	}
@@ -909,8 +895,8 @@ void SFXStream_Info(void)
 			voices++;
 	}
 
-	if (sfx_arena || voices)
-		Com_Printf("  SFX streams:       %8d bytes (%.2f MB) arena, %d voices\n",
+	if (any_blocks || voices)
+		Com_Printf("  SFX streams:       %8d bytes (%.2f MB) resident, %d voices\n",
 			used, (float)used / 1024 / 1024, voices);
 }
 

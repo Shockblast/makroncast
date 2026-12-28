@@ -367,7 +367,8 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 	const mcb_rtexinfo_t *in;
 	mtexinfo_t *out;
 	char *names;
-	int i, count, k, n;
+	const char *shared_names;
+	int shared_count, i, count, k, n;
 
 	count = MCBR_Count(MCB_SEC_RTEXINFO, (int)sizeof(mcb_rtexinfo_t));
 
@@ -383,9 +384,22 @@ MCBSP_LoadTexinfo(model_t *loadmodel)
 	loadmodel->texinfo = out;
 	loadmodel->numtexinfo = count;
 
-	/* persistent name slots for vid_restart re-resolution */
-	names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
-	MCBR_ReadDirect(MCB_SEC_RTEXNAME, names, count * MCB_TEXNAME_SIZE);
+	/* persistent name slots for vid_restart re-resolution. Share the
+	   collision loader's contiguous table when it matches this map; only
+	   fall back to a private copy when the collision world didn't load
+	   the same map (renderer-only / classic-BSP fallback). */
+	shared_count = 0;
+	shared_names = CM_GetSurfaceNames(&shared_count);
+	if (shared_names && (shared_count == count))
+	{
+		names = (char *)shared_names;
+	}
+	else
+	{
+		names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
+		MCBR_ReadDirect(MCB_SEC_RTEXNAME, names,
+			count * MCB_TEXNAME_SIZE);
+	}
 	loadmodel->texnames = names;
 
 	i = 0;
@@ -662,14 +676,29 @@ MCBSP_LoadVisibility(model_t *loadmodel)
 }
 
 static void
-MCBSP_LoadLeafs(model_t *loadmodel)
+MCBSP_LoadLeafs(model_t *loadmodel, qboolean share_tree)
 {
 	const mcb_rleaf_t *in;
 	mleaf_t *out;
+	mnode_t *shared_nodes = NULL;
+	mleaf_t *shared_leafs = NULL;
+	int shared_nn = 0, shared_nl = 0;
 	int i, count, k, n;
 
 	count = MCBR_Count(MCB_SEC_RLEAF, (int)sizeof(mcb_rleaf_t));
-	out = Hunk_Alloc(count * sizeof(*out));
+	if (share_tree)
+	{
+		if (!CM_GetBspTree(&shared_nodes, &shared_nn, &shared_leafs,
+				&shared_nl) || (shared_nl != count))
+		{
+			Com_Error(ERR_DROP, "MCBSP: shared leaf tree mismatch");
+		}
+		out = shared_leafs;
+	}
+	else
+	{
+		out = Hunk_Alloc(count * sizeof(*out));
+	}
 
 	loadmodel->leafs = out;
 	loadmodel->numleafs = count;
@@ -715,14 +744,30 @@ MCBSP_LoadLeafs(model_t *loadmodel)
 }
 
 static void
-MCBSP_LoadNodes(model_t *loadmodel)
+MCBSP_LoadNodes(model_t *loadmodel, qboolean share_tree)
 {
 	const mcb_rnode_t *in;
 	mnode_t *out;
+	mnode_t *shared_nodes = NULL;
+	mleaf_t *shared_leafs = NULL;
+	int shared_nn = 0, shared_nl = 0;
 	int i, count, k, n;
 
 	count = MCBR_Count(MCB_SEC_RNODE, (int)sizeof(mcb_rnode_t));
-	out = Hunk_Alloc(count * sizeof(*out));
+	if (share_tree)
+	{
+		if (!CM_GetBspTree(&shared_nodes, &shared_nn, &shared_leafs,
+				&shared_nl) || (shared_nn != count) ||
+			(shared_leafs != loadmodel->leafs))
+		{
+			Com_Error(ERR_DROP, "MCBSP: shared node tree mismatch");
+		}
+		out = shared_nodes;
+	}
+	else
+	{
+		out = Hunk_Alloc(count * sizeof(*out));
+	}
 
 	loadmodel->nodes = out;
 	loadmodel->numnodes = count;
@@ -749,7 +794,8 @@ MCBSP_LoadNodes(model_t *loadmodel)
 				out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
 			}
 
-			out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+			if (!share_tree)
+				out->plane = loadmodel->planes + LittleLong(in->plane_idx);
 			out->firstsurface = LittleShort(in->firstsurface);
 			out->numsurfaces = LittleShort(in->numsurfaces);
 			out->contents = CONTENTS_NODE;
@@ -849,7 +895,7 @@ MCBSP_LoadSubmodels(model_t *loadmodel)
  * face records (same formula, same slack).
  */
 static int
-MCBSP_CalcFacesSize(int nti)
+MCBSP_CalcFacesSize(int nti, qboolean share_names)
 {
 	const mcb_rface_t *in;
 	int count = MCBR_Count(MCB_SEC_RFACE, (int)sizeof(mcb_rface_t));
@@ -857,7 +903,10 @@ MCBSP_CalcFacesSize(int nti)
 
 	ret = HUNK_ALIGN_SIZE(count * sizeof(msurface_t));
 	ret += HUNK_ALIGN_SIZE(nti * sizeof(mtexinfo_t));
-	ret += HUNK_ALIGN_SIZE(nti * MCB_TEXNAME_SIZE);
+	if (!share_names)
+	{
+		ret += HUNK_ALIGN_SIZE(nti * MCB_TEXNAME_SIZE);
+	}
 
 	i = 0;
 	while (i < count)
@@ -904,9 +953,13 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	fileHandle_t f;
 	int length, hunkSize = 0, nsec;
 	int np, nti, nm, nl, nn, ns;
+	int name_count;
+	const char *shared_names;
 	size_t nl2;
 	size_t temp_mark;
 	qboolean share_planes;
+	qboolean share_names = false;
+	qboolean share_tree;
 
 	/* Maps are referenced by their .bsp name; the pre-cooked sibling is
 	   the actual data on disk. */
@@ -1005,6 +1058,16 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	nn = mcbr_sec_len[MCB_SEC_RNODE] / (int)sizeof(mcb_rnode_t);
 	ns = mcbr_sec_len[MCB_SEC_RSUBMODEL] / (int)sizeof(mcb_rsubmodel_t);
 
+	/* Share collision's contiguous 32-byte texname table when present
+	   and matching this map's texinfo count (same pattern as planes/vis). */
+	name_count = 0;
+	shared_names = CM_GetSurfaceNames(&name_count);
+	share_names = (shared_names && name_count == nti);
+
+	/* The collision loader owns the parsed BSP tree (mnode_t/mleaf_t) for
+	   this map; overlay renderer fields instead of allocating a second copy. */
+	share_tree = Mod_SharedBspTreeMatches(mod->name, nn, nl);
+
 	/* vertexes/ringverts are high-end temporaries: they are released
 	   right after MCBSP_LoadFaces(), so they are not part of the
 	   resident hunk estimate below. */
@@ -1016,12 +1079,15 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	/* NOTE: no HUNK for SEC_RPLANE when shared - MCBSP_LoadPlanes borrows
 	   the collision copy via CM_GetPlanes() instead of allocating (same
 	   pattern as SEC_RVIS above). */
-	hunkSize += MCBSP_CalcFacesSize(nti);
+	hunkSize += MCBSP_CalcFacesSize(nti, share_names);
 	hunkSize += HUNK_ALIGN_SIZE(nm * sizeof(msurface_t *));
 	/* NOTE: no HUNK for SEC_RVIS - MCBSP_LoadVisibility shares the
 	   collision copy via CM_GetVisibility() instead of allocating. */
-	hunkSize += HUNK_ALIGN_SIZE(nl * sizeof(mleaf_t));
-	hunkSize += HUNK_ALIGN_SIZE(nn * sizeof(mnode_t));
+	if (!share_tree)
+	{
+		hunkSize += HUNK_ALIGN_SIZE(nl * sizeof(mleaf_t));
+		hunkSize += HUNK_ALIGN_SIZE(nn * sizeof(mnode_t));
+	}
 	hunkSize += HUNK_ALIGN_SIZE(ns * sizeof(model_t));
 
 	mod->extradata = Hunk_Begin(hunkSize);
@@ -1052,8 +1118,8 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	mod->numringverts = 0;
 	MCBSP_MEASURED(MCB_SEC_RMARKSURF, "mcbsp:marksurf", MCBSP_LoadMarksurfaces(mod));
 	MCBSP_MEASURED(MCB_SEC_RVIS, "mcbsp:vis", MCBSP_LoadVisibility(mod));
-	MCBSP_MEASURED(MCB_SEC_RLEAF, "mcbsp:leaf", MCBSP_LoadLeafs(mod));
-	MCBSP_MEASURED(MCB_SEC_RNODE, "mcbsp:node", MCBSP_LoadNodes(mod));
+	MCBSP_MEASURED(MCB_SEC_RLEAF, "mcbsp:leaf", MCBSP_LoadLeafs(mod, share_tree));
+	MCBSP_MEASURED(MCB_SEC_RNODE, "mcbsp:node", MCBSP_LoadNodes(mod, share_tree));
 	MCBSP_MEASURED(MCB_SEC_RSUBMODEL, "mcbsp:submodel", MCBSP_LoadSubmodels(mod));
 
 	FS_FCloseFile(f);

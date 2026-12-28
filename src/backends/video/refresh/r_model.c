@@ -6,7 +6,11 @@
 #include "../../../common/header/mcmd.h"
 #endif
 
-#define MAX_MOD_KNOWN 512
+/* MAX_MODELS is 256 (configstrings); inline *N submodels live in the
+ * world hunk and never occupy registry slots. 256 slots leave room for
+ * the persistent pool plus map/UI models without reserving 512 entries
+ * (the registry lives in the 512 KB DC StaticPool). */
+#define MAX_MOD_KNOWN 256
 
 model_t *mod_known = NULL;
 static mem_buffer_t mod_known_buf = NULL;
@@ -169,13 +173,18 @@ Mod_TouchPersistentModels(void)
 			if (!mod || !mod->extradata)
 				continue;
 
-			Mem_Zero(mod->skins, sizeof(mod->skins));
-			Mem_Zero(mod->glowskins, sizeof(mod->glowskins));
+			if (!mod->skins || !mod->glowskins || (mod->numskins <= 0))
+				continue;
+
+			Mem_Zero(mod->skins,
+				(size_t)mod->numskins * sizeof(*mod->skins));
+			Mem_Zero(mod->glowskins,
+				(size_t)mod->numskins * sizeof(*mod->glowskins));
 			if (mod->type == mod_alias || mod->type == mod_sprite)
 			{
-				Mod_ReLoadSkins((struct image_s **)mod->skins,
+				Mod_ReLoadSkins(mod->skins,
 					(findimage_t)R_FindImage, mod->extradata, mod->type);
-				Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+				Mod_ResolveGlowSkins(mod->glowskins,
 					mod->extradata, (findimage_t)R_FindImage, mod->type);
 			}
 		}
@@ -190,7 +199,10 @@ Mod_TouchPersistentModels(void)
 			continue;
 
 		mod->registration_sequence = registration_sequence;
-		for (j = 0; j < MAX_MD2SKINS; j++)
+		if (!mod->skins || !mod->glowskins)
+			continue;
+
+		for (j = 0; j < mod->numskins; j++)
 		{
 			if (mod->skins[j])
 				mod->skins[j]->registration_sequence = registration_sequence;
@@ -346,13 +358,75 @@ Mod_OpenBrushFile(const char *name, fileHandle_t *f)
 	return FS_FOpenFile(name, f, false);
 }
 
+/* Allocate the per-model skins block only for alias/sprite models.
+ * Layout: numskins pointers for skins followed by numskins for glowskins.
+ * At least one slot exists so skins[0] is always safe for the renderers. */
+static qboolean
+Mod_AllocSkins(model_t *mod, struct image_s **loaded)
+{
+	int count;
+	size_t bytes;
+	struct image_s **block;
+
+	if (!mod || !mod->extradata)
+		return false;
+
+	if (mod->type == mod_alias)
+	{
+		count = ((const dmdl_t *)mod->extradata)->num_skins;
+	}
+	else if (mod->type == mod_sprite)
+	{
+		count = ((const dsprite_t *)mod->extradata)->numframes;
+	}
+	else
+	{
+		return true;
+	}
+
+	if (count < 1)
+		count = 1;
+	if (count > MAX_MD2SKINS)
+		count = MAX_MD2SKINS;
+
+	bytes = (size_t)count * 2 * sizeof(*block);
+	block = (struct image_s **)Hunk_Alloc(bytes);
+	if (!block)
+		return false;
+
+	mod->skins = block;
+	mod->glowskins = block + count;
+	mod->numskins = count;
+
+	if (loaded)
+		Mem_Copy(mod->skins, loaded, (size_t)count * sizeof(*loaded));
+
+	return true;
+}
+
+static int
+Mod_SkinBytes(const model_t *mod)
+{
+	size_t bytes;
+
+	if (!mod || (mod->numskins <= 0))
+		return 0;
+
+	bytes = (size_t)mod->numskins * 2 * sizeof(*mod->skins);
+	return (int)HUNK_ALIGN_SIZE(bytes);
+}
+
 model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 {
 	model_t *mod;
 	void *buf;
+	struct image_s *loaded_skins[MAX_MD2SKINS];
 	int i;
 	int modfilelen;
+	int skin_bytes;
 	size_t nl;
+
+	Mem_Zero(loaded_skins, sizeof(loaded_skins));
 
 	if (!name || !name[0])
 		Com_Error(ERR_DROP, "Mod_ForName: NULL name");
@@ -501,8 +575,9 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 			mod->type = mod_alias;
 			resident_len = 0;
+			Mem_Zero(loaded_skins, sizeof(loaded_skins));
 			mod->extradata = Mod_LoadMCMD2(mod->name, buf, modfilelen,
-				mod->mins, mod->maxs, (struct image_s **)mod->skins,
+				mod->mins, mod->maxs, loaded_skins,
 				(findimage_t)R_FindImage, &(mod->type), &resident_len);
 
 			if (!mod->extradata)
@@ -518,14 +593,20 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 				return NULL;
 			}
 
-			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+			if (!Mod_AllocSkins(mod, loaded_skins))
+			{
+				Com_Error(ERR_DROP, "Mod_ForName: out of hunk for %s skins",
+					mod->name);
+			}
+			Mod_ResolveGlowSkins(mod->glowskins,
 				mod->extradata, (findimage_t)R_FindImage, mod->type);
 
 			/* Baked glow-triangle masks (hunk-resident with the model). */
 			Mod_LoadGlowMask(mod);
 
 			/* File plus scaffolding (header + 2 draw slots). */
-			mod->extradatasize = modfilelen + resident_len;
+			skin_bytes = Mod_SkinBytes(mod);
+			mod->extradatasize = modfilelen + resident_len + skin_bytes;
 
 #ifdef PLATFORM_PC
 			/* Name the resident file so the mem-tree shows per-model
@@ -558,16 +639,17 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 
 	/* call the appropriate loader */
 	mod->type = mod_brush;
+	Mem_Zero(loaded_skins, sizeof(loaded_skins));
 	switch (LittleLong(*(unsigned *)buf))
 	{
 	case IDALIASHEADER:
 		mod->extradata = Mod_LoadMD2(mod->name, buf, modfilelen,
-			mod->mins, mod->maxs, (struct image_s **)mod->skins,
+			mod->mins, mod->maxs, loaded_skins,
 			(findimage_t)R_FindImage, &(mod->type));
 		break;
 	case IDSPRITEHEADER:
 		mod->extradata = Mod_LoadSP2(mod->name, buf, modfilelen,
-			(struct image_s **)mod->skins, (findimage_t)R_FindImage,
+			loaded_skins, (findimage_t)R_FindImage,
 			&(mod->type));
 		break;
 	case IDBSPHEADER:
@@ -583,20 +665,35 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 		break;
 	}
 
-/* Resolve optional glow overlays for MD2/SP2 skins alongside their skins. */
-	Mod_ResolveGlowSkins((struct image_s **)mod->glowskins, mod->extradata,
-		(findimage_t)R_FindImage, mod->type);
+	/* Alias/sprite models get their skin/glow pointer block here, sized
+	   to the actual skin count instead of reserving MAX_MD2SKINS in
+	   every model_t (including brush submodels). */
+	if (mod->extradata &&
+		(mod->type == mod_alias || mod->type == mod_sprite))
+	{
+		if (!Mod_AllocSkins(mod, loaded_skins))
+		{
+			Com_Error(ERR_DROP, "Mod_ForName: out of hunk for %s skins",
+				mod->name);
+		}
+
+		/* Resolve optional glow overlays alongside their skins. */
+		Mod_ResolveGlowSkins(mod->glowskins, mod->extradata,
+			(findimage_t)R_FindImage, mod->type);
+	}
 
 	/* Baked glow-triangle masks (hunk-resident with the model). */
 	Mod_LoadGlowMask(mod);
 
 	mod->extradatasize = Hunk_End();
+	skin_bytes = Mod_SkinBytes(mod);
 
 	/* MD2/SP2 are parsed in-place into the hunk-resident file buffer (no
 	   fresh Hunk_Alloc), so Hunk_End() above returns 0 for them; report the
-	   real resident size (the file buffer) for modellist/memory stats. */
+	   real resident size (the file buffer + skin pointer block) for
+	   modellist/memory stats. */
 	if (mod->type == mod_alias || mod->type == mod_sprite)
-		mod->extradatasize = modfilelen;
+		mod->extradatasize = modfilelen + skin_bytes;
 
 #ifdef PLATFORM_PC
 	/* Named region for the world brush model's lightdata on the hunk island.
@@ -944,12 +1041,12 @@ struct model_s *R_RegisterModel(const char *name)
 		{
 			R_ResolveBrushTextures(mod);
 		}
-		else
+		else if (mod->extradata && mod->skins && mod->glowskins)
 		{
 			/* numframes is unused for SP2 but lets set it also  */
-			mod->numframes = Mod_ReLoadSkins((struct image_s **)mod->skins,
+			mod->numframes = Mod_ReLoadSkins(mod->skins,
 				(findimage_t)R_FindImage, mod->extradata, mod->type);
-			Mod_ResolveGlowSkins((struct image_s **)mod->glowskins,
+			Mod_ResolveGlowSkins(mod->glowskins,
 				mod->extradata, (findimage_t)R_FindImage, mod->type);
 		}
 	}

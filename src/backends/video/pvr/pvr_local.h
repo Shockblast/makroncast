@@ -330,7 +330,8 @@ void     PVR_SetupGunMatrices(void);
  *==========================================================================*/
 void     PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 			     qboolean translucent);
-qboolean PVR_AliasScratch(void);   /* eager-alloc at R_Init (see pvr_alias.c) */
+#define PVR_ALIAS_SCRATCH_INIT 1024 /* stock max is 936; grows on demand to MAX_VERTS */
+qboolean PVR_AliasScratch(int nverts); /* eager-alloc at R_Init (see pvr_alias.c) */
 void     PVR_DrawEntitiesOnList(void);
 void     PVR_DrawViewModel(void);
 void     PVR_AliasGlowsReset(void);

@@ -104,7 +104,8 @@ qboolean R_Init(void)
 	R_BuildIntensityTable();
 	R_BuildMinlightTable();
 	PVR_Backend_Init();           /* VRAM/TexAlloc listo ANTES de cargar texturas */
-	(void)PVR_AliasScratch();     /* eager: lazy-first-draw alloc OOMs in the
+	(void)PVR_AliasScratch(PVR_ALIAS_SCRATCH_INIT);
+	                               /* eager: lazy-first-draw alloc OOMs in the
 	                               * post-precache fragmented heap and silently
 	                               * skips every alias model on the first map */
 	/* Palette RAM died with pvr_shutdown on a vid_restart; the banks are

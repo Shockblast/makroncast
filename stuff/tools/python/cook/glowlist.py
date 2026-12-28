@@ -123,13 +123,18 @@ def cmd_cook_glowlist(flags: dict):
             print(f"    ... ({len(entries) - 20} more)")
         return
 
-    if not force and os.path.exists(dst):
+    if not force and name_filter is None and os.path.exists(dst):
+        # Compare content, not just mtime: dedup moves/deletes files while
+        # preserving their old mtimes, so an older list can look "newer"
+        # than every remaining glow twin even though its entries are stale.
         try:
-            if name_filter is None and os.path.getmtime(dst) >= newest:
+            with open(dst, "r", encoding="ascii") as f:
+                old_lines = [line.strip() for line in f if line.strip()]
+            if old_lines == [GLOWLIST_MAGIC] + entries:
                 print(report.conv_skip(GLOWLIST_RELPATH, 'TXT',
                                        'glowlist up to date'))
                 return
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             pass
 
     os.makedirs(os.path.dirname(dst), exist_ok=True)

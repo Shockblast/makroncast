@@ -508,8 +508,6 @@ image_t *R_LoadPic(const char *name, byte *pic, uint32_t *palette, int width,
 	image->upload_height = height;
 	image->asset_width = width;
 	image->asset_height = height;
-	image->scale_u = 1.0f;
-	image->scale_v = 1.0f;
 	image->sl = image->tl = 0.0f;
 	image->sh = image->th = 1.0f;
 

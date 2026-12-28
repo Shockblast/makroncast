@@ -39,11 +39,13 @@ PVR_SpriteNeedsBlend(const entity_t *e, const model_t *m)
 	if (!m)
 		return false;
 	psprite = (dsprite_t *)m->extradata;
-	if (!psprite || psprite->numframes <= 0)
+	if (!psprite || psprite->numframes <= 0 || !m->skins)
 		return false;
 	f = e->frame % psprite->numframes;
 	if (f < 0)
 		f += psprite->numframes;
+	if (f >= m->numskins)
+		return false;
 	skin = m->skins[f];
 	return skin && skin->transparent;
 }
@@ -62,12 +64,14 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	int i;
 
 	psprite = (dsprite_t *)currentmodel->extradata;
-	if (!psprite || psprite->numframes <= 0)
+	if (!psprite || psprite->numframes <= 0 || !currentmodel->skins)
 		return;
 
 	currententity->frame %= psprite->numframes;
 	if (currententity->frame < 0)
 		currententity->frame += psprite->numframes;
+	if (currententity->frame >= currentmodel->numskins)
+		return;
 	frame = &psprite->frames[currententity->frame];
 
 	if (currententity->flags & RF_TRANSLUCENT)

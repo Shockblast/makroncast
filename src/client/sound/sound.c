@@ -615,17 +615,33 @@ S_LoadSound(sfx_t *s)
 		return NULL;
 	}
 
-	if (S_IsSilencedMuzzleFlash(&info, data, namebuffer))
+	/* The PCM helpers interpret data as 8/16-bit samples. ADPCM stores
+	 * two 4-bit samples per byte and sets info.samples = size*2, so
+	 * calling them here would read past the buffer and compute garbage
+	 * attack/fade values. ADPCM playback only needs the metadata above.
+	 *
+	 * Accepted tradeoff: ADPCM deliberately does not participate in the
+	 * PCM-derived metadata (volume/RMS, begin/end/attack/fade, silenced
+	 * muzzle-flash detection). sound_volume stays 0, so sc->volume is 0:
+	 * Controller_Rumble() ignores volume 0 (no Puru-Puru/rumble from ADPCM)
+	 * and the soundinfo dB column is not meaningful for ADPCM entries.
+	 * Revisit in the future by precomputing these fields in cook --adpcm
+	 * or with a cheap safe ADPCM analysis pass; never feed compressed data
+	 * to the PCM helpers again. */
+	if (info.format != ADPCM_FORMAT)
 	{
-		s->is_silenced_muzzle_flash = true;
+		if (S_IsSilencedMuzzleFlash(&info, data, namebuffer))
+		{
+			s->is_silenced_muzzle_flash = true;
+		}
+
+		S_GetVolume(data + info.dataofs, info.samples,
+			info.width, &sound_volume);
+
+		S_GetStatistics(data + info.dataofs, info.samples,
+			info.width, info.channels, sound_volume, &begin_length,
+			&end_length, &attack_length, &fade_length);
 	}
-
-	S_GetVolume(data + info.dataofs, info.samples,
-		info.width, &sound_volume);
-
-	S_GetStatistics(data + info.dataofs, info.samples,
-		info.width, info.channels, sound_volume, &begin_length, &end_length,
-		&attack_length, &fade_length);
 
 #if USE_OPENAL
 	if (sound.hardware_managed)
@@ -1998,6 +2014,8 @@ S_SoundList(void)
 				srcfmt = "WAV";
 			}
 
+			/* ADPCM sc->volume is intentionally 0 (see S_LoadSound): its
+			 * dB column is not meaningful until cook precomputes metadata. */
 			Com_Printf("%c %s %8i(%d ch) %-40s %-5s %2.1f dB %.1fs:%.1f..%.1f..%.1f..%.1f\n",
 					sc->loopstart != -1 ? 'L' : ' ',
 					codecbuf, size,

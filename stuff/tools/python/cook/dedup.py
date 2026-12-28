@@ -17,6 +17,7 @@ NOT move, rename or rewrite anything.
 
 import os
 import sys
+import shutil
 import hashlib
 import sqlite3
 import argparse
@@ -262,6 +263,18 @@ def cmd_dedup(flags: dict):
         print(f"[DEDUP] Applied: {moved} moved to textures/{DEDUP_TEXDIR}/, {deleted} duplicates deleted")
         rows = _scan_tree(staging)
         _build_db(rows, db_path, None)  # rebuild texture table, keep movable snapshot
+
+        # Moving glow twins to textures/cmon/ invalidates the pre-dedup
+        # allowlist (which still named the old per-folder/common paths and
+        # did not list the new cmon queries). Regenerate it now so maps
+        # rewritten to cmon/<name> can still resolve <name>_glow.wal.
+        from cook.glowlist import cmd_cook_glowlist
+        cmd_cook_glowlist({"dir": staging, "force": True})
+        stage_glow = os.path.join(staging, "textures", "glow.list")
+        mirror_glow = os.path.join(str(config.cfg.QUAKE2_DIR),
+                                  "baseq2", "textures", "glow.list")
+        if os.path.exists(stage_glow) and os.path.isdir(os.path.dirname(mirror_glow)):
+            shutil.copy2(stage_glow, mirror_glow)
     else:
         _build_db(rows, db_path, None)  # analysis only: never clobber the snapshot
     print(f"  Indexed {len(rows)} textures -> {db_path}")

@@ -38,10 +38,18 @@ static mem_buffer_t s_clip_buf = NULL;
 static mem_buffer_t s_scr_buf = NULL;
 static float *s_lerp = NULL;
 static shz_vec4_t *s_clip = NULL; /* per-unique-vert clip coords (hoisted:
-				     * the glcmd index stream repeats shared
+				     * glcmd index stream repeats shared
 				     * verts ~2x, so per-index FTRV here
 				     * recomputes the same transform) */
 static pvr_alias_scr_t *s_scr = NULL; /* per-unique-vert screen x/y/z + ARGB */
+static byte *s_vis = NULL;            /* per-unique-vert near-plane bit */
+static byte *s_maskseen = NULL;       /* masked-glow visited bits */
+static int s_scratch_verts = 0;       /* capacity of the scratch buffers */
+
+/* Stock models top out at 936 vertices; start at 1024 so the common case
+ * allocates half the old MAX_VERTS=2048 scratch. Larger mods grow on demand
+ * up to MAX_VERTS. */
+#define PVR_ALIAS_SCRATCH_STEP 256
 
 /* Light LUT breakeven threshold. The full LUT costs a fixed 256 packs per
  * entity + 1 lookup per vert; the direct path costs ~1 pack per vert.
@@ -74,54 +82,102 @@ PVR_MetricCount(int *id, const char *name, uint64_t n)
 #endif
 
 /* Alias scratch in the managed heap (named buffers, renderer lifetime,
- * OOM path below skips draw): 88 KB of permanent scratch does not fit
- * the bump-only StaticPool. */
+ * OOM path below skips draw). Sized to the largest num_xyz actually drawn
+ * instead of always MAX_VERTS (2048): stock max is 936, so the initial
+ * 1024-vert allocation halves the old ~96 KB scratch; higher mods grow on
+ * demand via Mem_BufferResize up to MAX_VERTS. s_vis/s_maskseen ride in
+ * the tail of the s_scr buffer (no permanent BSS arrays). */
 qboolean
-PVR_AliasScratch(void)
+PVR_AliasScratch(int nverts)
 {
-	size_t sz;
+	int cap;
+	size_t lerp_sz, clip_sz, scr_sz;
+	size_t lerp_max, clip_max, scr_max;
+	byte *base;
+	uintptr_t aligned;
 
-	if (s_lerp && s_clip && s_scr)
+	if (nverts <= 0 || nverts > MAX_VERTS)
+		return false;
+
+	if (s_lerp && s_clip && s_scr && s_vis && s_maskseen &&
+		(s_scratch_verts >= nverts))
 		return true;
+
+	cap = s_scratch_verts ? s_scratch_verts : PVR_ALIAS_SCRATCH_INIT;
+	if (cap > MAX_VERTS)
+		cap = MAX_VERTS;
+	if (cap < nverts)
+	{
+		cap = (nverts + PVR_ALIAS_SCRATCH_STEP - 1) &
+			~(PVR_ALIAS_SCRATCH_STEP - 1);
+		if (cap > MAX_VERTS)
+			cap = MAX_VERTS;
+	}
+	if (cap < nverts)
+		return false;
+
+	lerp_sz = sizeof(float) * 4 * (size_t)cap;
+	clip_sz = sizeof(shz_vec4_t) * (size_t)cap + 16;
+	scr_sz = sizeof(pvr_alias_scr_t) * (size_t)cap + 16 +
+		(size_t)cap * 2;
+	lerp_max = sizeof(float) * 4 * (size_t)MAX_VERTS;
+	clip_max = sizeof(shz_vec4_t) * (size_t)MAX_VERTS + 16;
+	scr_max = sizeof(pvr_alias_scr_t) * (size_t)MAX_VERTS + 16 +
+		(size_t)MAX_VERTS * 2;
 
 	if (!s_lerp_buf)
 	{
-		sz = sizeof(float) * 4 * MAX_VERTS;
-		s_lerp_buf = Mem_BufferCreateDynamic("pvr_alias_lerp", sz, sz,
-			TAG_RENDERER);
-		s_lerp = Mem_BufferData(s_lerp_buf);
+		s_lerp_buf = Mem_BufferCreateDynamic("pvr_alias_lerp", lerp_sz,
+			lerp_max, TAG_RENDERER);
 	}
+	else if (Mem_BufferSize(s_lerp_buf) < lerp_sz &&
+		Mem_BufferResize(s_lerp_buf, lerp_sz) != 0)
+	{
+		return false;
+	}
+	if (s_lerp_buf)
+		s_lerp = Mem_BufferData(s_lerp_buf);
 
 	if (!s_clip_buf)
 	{
-		/* +16 over-alloc: shz_vec4_t wants 16B alignment and the
-		 * allocator's guarantee is unknown, so align manually. */
-		sz = sizeof(shz_vec4_t) * MAX_VERTS + 16;
-		s_clip_buf = Mem_BufferCreateDynamic("pvr_alias_clip", sz, sz,
-			TAG_RENDERER);
-		s_clip = (shz_vec4_t *)(((uintptr_t)Mem_BufferData(s_clip_buf)
-			+ 15u) & ~(uintptr_t)15u);
+		s_clip_buf = Mem_BufferCreateDynamic("pvr_alias_clip", clip_sz,
+			clip_max, TAG_RENDERER);
+	}
+	else if (Mem_BufferSize(s_clip_buf) < clip_sz &&
+		Mem_BufferResize(s_clip_buf, clip_sz) != 0)
+	{
+		return false;
+	}
+	if (s_clip_buf)
+	{
+		base = (byte *)Mem_BufferData(s_clip_buf);
+		s_clip = (shz_vec4_t *)(((uintptr_t)base + 15u) &
+			~(uintptr_t)15u);
 	}
 
 	if (!s_scr_buf)
 	{
-		/* Screen-space data: x, y, depth (invw+bias) and lit
-		 * ARGB per UNIQUE vert, packed so the emit loop uses one
-		 * pointer/cache line per vertex. */
-		sz = sizeof(pvr_alias_scr_t) * MAX_VERTS + 16;
-		s_scr_buf = Mem_BufferCreateDynamic("pvr_alias_scr", sz, sz,
-			TAG_RENDERER);
-		if (Mem_BufferData(s_scr_buf))
-		{
-			uintptr_t base = (uintptr_t)Mem_BufferData(s_scr_buf);
-			s_scr = (pvr_alias_scr_t *)((base + 15u) &
-				~(uintptr_t)15u);
-			Com_DPrintf("PVR_AliasScr: screen-hoist + LUT>%d on\n",
-				PVR_ALIAS_LUT_MIN);
-		}
+		s_scr_buf = Mem_BufferCreateDynamic("pvr_alias_scr", scr_sz,
+			scr_max, TAG_RENDERER);
+	}
+	else if (Mem_BufferSize(s_scr_buf) < scr_sz &&
+		Mem_BufferResize(s_scr_buf, scr_sz) != 0)
+	{
+		return false;
+	}
+	if (s_scr_buf)
+	{
+		base = (byte *)Mem_BufferData(s_scr_buf);
+		aligned = ((uintptr_t)base + 15u) & ~(uintptr_t)15u;
+		s_scr = (pvr_alias_scr_t *)aligned;
+		s_vis = (byte *)(s_scr + cap);
+		s_maskseen = s_vis + cap;
+		if (!s_scratch_verts)
+			Com_DPrintf("PVR_AliasScr: screen-hoist + LUT>%d on (cap %d)\n",
+				PVR_ALIAS_LUT_MIN, cap);
 	}
 
-	if (!s_lerp || !s_clip || !s_scr)
+	if (!s_lerp || !s_clip || !s_scr || !s_vis || !s_maskseen)
 	{
 		static qboolean scratch_warned;
 
@@ -134,6 +190,8 @@ PVR_AliasScratch(void)
 		return false;
 	}
 
+	if (cap > s_scratch_verts)
+		s_scratch_verts = cap;
 	return true;
 }
 
@@ -284,7 +342,7 @@ PVR_GlowPoolEnsure(void)
 		else
 		{
 			glows = 0;
-			for (k = 0; k < MAX_MD2SKINS; k++)
+			for (k = 0; (mod->glowskins && k < mod->numskins); k++)
 			{
 				if (mod->glowskins[k])
 				{
@@ -643,7 +701,6 @@ static int PVR_EmitAliasPrim(int count, int is_fan, const shz_vec4_t *clip,
  * packed LUT per entity (shadedots[yaw] * shadelight + gamma), then one
  * table lookup per UNIQUE model vert into s_scr.argb. Strip indices repeat
  * shared verts across prims, so per-index lighting recomputes ~2x. */
-static byte s_vis[MAX_VERTS]; /* per-unique-vert near-plane bit (xform) */
 
 /* Lazy per-normal shade cache for the direct (<= PVR_ALIAS_LUT_MIN)
  * path: generation stamps avoid clearing a 256-byte table per entity.
@@ -1235,9 +1292,6 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	float shedd2, shedmax2;
 	float minlight, scale, minv;
 
-	if (!PVR_AliasScratch())
-		return;	/* OOM: skip draw (same policy as blob shadows) */
-
 	Metrics_Begin("R_AliasCull");
 
 	if (!(currententity->flags & RF_WEAPONMODEL) &&
@@ -1256,6 +1310,9 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 	}
 
 	Metrics_End();   /* R_AliasCull */
+
+	if (!PVR_AliasScratch(paliashdr->num_xyz))
+		return;	/* OOM: skip draw (same policy as blob shadows) */
 
 	/* TA-overload shed: while the vertex buffer is hot, skip far alias
 	 * models outright (few pixels on screen; near ones stay). Only
@@ -1396,12 +1453,15 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 		skin = currententity->skin;
 	else
 	{
-		skin = ((currententity->skinnum >= 0) &&
-			(currententity->skinnum < MAX_MD2SKINS))
-			? currentmodel->skins[currententity->skinnum]
-			: currentmodel->skins[0];
-		if (!skin)
-			skin = currentmodel->skins[0];
+		skin = NULL;
+		if (currentmodel->skins)
+		{
+			if ((currententity->skinnum >= 0) &&
+				(currententity->skinnum < currentmodel->numskins))
+				skin = currentmodel->skins[currententity->skinnum];
+			if (!skin)
+				skin = currentmodel->skins[0];
+		}
 	}
 	if (!skin)
 		skin = r_notexture;
@@ -1573,10 +1633,10 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
 
 		if (!glow_far)
 		{
-			if (!currententity->skin)
+			if (!currententity->skin && currentmodel->glowskins)
 			{
 				if ((currententity->skinnum >= 0) &&
-					(currententity->skinnum < MAX_MD2SKINS))
+					(currententity->skinnum < currentmodel->numskins))
 					glow_skin = currentmodel->glowskins[currententity->skinnum];
 				else
 					glow_skin = currentmodel->glowskins[0];
@@ -1634,8 +1694,6 @@ void PVR_DrawAliasModel(entity_t *currententity, const model_t *currentmodel,
  * vert. Floats/shorts are copied out with memcpy: the hunk soup has no
  * alignment guarantee and the file is little-endian (native order here).
  */
-static byte s_maskseen[MAX_VERTS];
-
 static void
 PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
 			const float *preclip)
@@ -1826,16 +1884,18 @@ PVR_DrawAliasGlowOne(pvr_alias_glow_t *g)
 	e = &g->ent;
 	model = g->model;
 
-	if (!PVR_AliasScratch())
-		return;
-
 	paliashdr = (dmdl_t *)model->extradata;
 	if (!Mod_AliasHeaderValid(paliashdr))
 		return;
 
+	if (!PVR_AliasScratch(paliashdr->num_xyz))
+		return;
+
 	if (e->skin)
 		return;  /* custom player skin: no glow twin (GL parity) */
-	if ((e->skinnum >= 0) && (e->skinnum < MAX_MD2SKINS))
+	if (!model->glowskins)
+		return;
+	if ((e->skinnum >= 0) && (e->skinnum < model->numskins))
 		glow_skin = model->glowskins[e->skinnum];
 	else
 		glow_skin = model->glowskins[0];
@@ -2186,7 +2246,9 @@ static const image_t *PVR_AliasSortSkin(entity_t *e, const model_t *m)
 {
 	if (e->skin)
 		return e->skin;
-	if ((e->skinnum >= 0) && (e->skinnum < MAX_MD2SKINS) &&
+	if (!m->skins)
+		return r_notexture;
+	if ((e->skinnum >= 0) && (e->skinnum < m->numskins) &&
 		m->skins[e->skinnum])
 		return m->skins[e->skinnum];
 	return m->skins[0];

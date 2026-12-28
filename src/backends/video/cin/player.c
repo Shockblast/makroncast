@@ -11,15 +11,13 @@ extern qboolean DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, 
 
 cvar_t *cin_force43;
 int abort_cinematic;
-static qboolean cin_restart_sound;
-
 static cin_decoder_t *decoder;
-static byte *buffers[3], *buffers_raw[3];
-static byte *pic, *pic_pending, *pic_pending2;
+static byte *buffers[2], *buffers_raw[2];
+static byte *pic;
 static int static_w, static_h, static_bits;
 
 static void alloc_buffers(int frame_bytes) {
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 2; i++) {
 		buffers_raw[i] = Z_TagMalloc(frame_bytes + 32, TAG_CINEMATIC);
 		if (buffers_raw[i])
 			buffers[i] = (byte *)(((uintptr_t)buffers_raw[i] + 31) & ~(uintptr_t)31);
@@ -27,14 +25,16 @@ static void alloc_buffers(int frame_bytes) {
 }
 
 static void free_buffers(void) {
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 2; i++) {
 		if (buffers_raw[i]) { Z_Free(buffers_raw[i]); buffers_raw[i] = NULL; buffers[i] = NULL; }
 	}
 }
 
 void SCR_StopCinematic(void) {
 	cl.cinematictime = 0;
-	pic = pic_pending = pic_pending2 = NULL;
+	if (pic && pic != buffers[0] && pic != buffers[1])
+		Z_Free(pic);
+	pic = NULL;
 	static_w = static_h = static_bits = 0;
 
 	if (cl.cinematicpalette_active) {
@@ -55,11 +55,6 @@ void SCR_StopCinematic(void) {
 	free_buffers();
 
 	R_DrawFreeCinematicBuffer();
-
-	if (cin_restart_sound) {
-		cin_restart_sound = false;
-		CL_Snd_Restart_f();
-	}
 }
 
 void SCR_FinishCinematic(void) {
@@ -73,7 +68,8 @@ void SCR_FinishCinematic(void) {
 static byte *read_next_frame(byte *target) {
 	if (decoder) {
 		byte *result = decoder->read_frame(target);
-		cl.cinematicframe++;
+		if (result)
+			cl.cinematicframe++;
 		return result;
 	}
 	return NULL;
@@ -82,6 +78,9 @@ static byte *read_next_frame(byte *target) {
 void SCR_RunCinematic(void) {
 	const char *ns;
 	qboolean chained;
+	byte *free_buf;
+	byte *next;
+	int frame;
 
 	if (cl.cinematictime <= 0 || cl.cinematicframe == -1) return;
 
@@ -90,40 +89,33 @@ void SCR_RunCinematic(void) {
 		return;
 	}
 
-	int frame = (cls.realtime - cl.cinematictime) * 14.0 / 1000;
+	frame = (cls.realtime - cl.cinematictime) * 14.0 / 1000;
 	if (frame <= cl.cinematicframe) return;
 	if (frame > cl.cinematicframe + 1)
 		cl.cinematictime = cls.realtime - cl.cinematicframe * 1000 / 14;
 
+	free_buf = (pic == buffers[0]) ? buffers[1] : buffers[0];
+	next = read_next_frame(free_buf);
+	if (next) {
+		pic = next;
+		return;
+	}
+
+	ns = Cvar_VariableString("nextserver");
+	chained = (ns && ns[0]) ? true : false;
+	SCR_FinishCinematic();
+	if (!chained)
+	{
+		/* Terminal: same vanilla parity as the ROQ tail (see
+		 * roq_dc.c): an empty nextserver would make the server
+		 * kill itself instead of idling the cinematic server. */
+		Cbuf_AddText("killserver\n");
+	}
+	cl.cinematictime = -1;
 	pic = NULL;
-	if (pic_pending) {
-		pic = pic_pending;
-		pic_pending = pic_pending2;
-		pic_pending2 = NULL;
-	}
-
-	byte *free_buf = NULL;
-	for (int i = 0; i < 3; i++)
-		if (buffers[i] != pic && buffers[i] != pic_pending) { free_buf = buffers[i]; break; }
-
-	pic_pending2 = read_next_frame(free_buf);
-
-	if (!pic && !pic_pending) {
-		ns = Cvar_VariableString("nextserver");
-		chained = (ns && ns[0]) ? true : false;
-		SCR_FinishCinematic();
-		if (!chained)
-		{
-			/* Terminal: same vanilla parity as the ROQ tail (see
-			 * roq_dc.c): an empty nextserver would make the server
-			 * kill itself instead of idling the cinematic server. */
-			Cbuf_AddText("killserver\n");
-		}
-		cl.cinematictime = -1;
-		free_buffers();
-		SCR_BeginLoadingPlaque();
-		if (cl.cinematictime == -1) SCR_StopCinematic();
-	}
+	free_buffers();
+	SCR_BeginLoadingPlaque();
+	if (cl.cinematictime == -1) SCR_StopCinematic();
 }
 
 static int minimal_color(void) {
@@ -142,9 +134,13 @@ qboolean SCR_DrawCinematic(void) {
 		return true;
 	}
 
-	if (!cl.cinematicpalette_active && decoder && decoder->color_bits == 8) {
-		R_SetPalette(cl.cinematicpalette);
-		cl.cinematicpalette_active = true;
+	if (!cl.cinematicpalette_active) {
+		int palette_bits = decoder ? decoder->color_bits : static_bits;
+
+		if (palette_bits == 8) {
+			R_SetPalette(cl.cinematicpalette);
+			cl.cinematicpalette_active = true;
+		}
 	}
 
 	if (!pic) return true;
@@ -184,7 +180,12 @@ static byte *load_hicolor(const char *namewe, const char *ext, int *w, int *h, b
 	Q_strlcpy(fn, namewe, sizeof(fn)); Q_strlcat(fn, ".", sizeof(fn)); Q_strlcat(fn, ext, sizeof(fn));
 	SCR_LoadImageWithPalette(fn, &data, &pal_in, w, h, bpp);
 	if (!data) return NULL;
-	if (pal_in) { *pal = Z_Malloc(768); Z_Free(pal_in); }
+	if (pal_in) {
+		*pal = Z_Malloc(768);
+		if (*pal)
+			Mem_Copy(*pal, pal_in, 768);
+		Z_Free(pal_in);
+	}
 	byte *pixels = Mem_AllocTagged((*h) * (*w) * (*bpp) / 8, TAG_CINEMATIC);
 	Mem_Copy(pixels, data, (*h) * (*w) * (*bpp) / 8);
 	Z_Free(data);
@@ -232,7 +233,10 @@ void SCR_PlayCinematic(char *arg) {
 			pic = load_hicolor(namewe, dot+1, &static_w, &static_h, &palette, &static_bits);
 		}
 
-		if (palette) R_SetPalette(palette);
+		if (palette) {
+			R_SetPalette(palette);
+			cl.cinematicpalette_active = true;
+		}
 		cl.cinematicframe = -1; cl.cinematictime = Sys_Milliseconds();
 		SCR_EndLoadingPlaque(); cls.state = ca_active;
 		if (!pic) { cl.cinematictime = 0; }
@@ -263,39 +267,32 @@ void SCR_PlayCinematic(char *arg) {
 #endif
 
 	Com_sprintf(name, sizeof(name), "video/%s", arg);
-	FS_FOpenFile(name, &cl.cinematic_file, false);
-	if (!cl.cinematic_file) {
+
+	decoder = &cin_decoder_cin;
+	if (!decoder->open(name)) {
+		decoder = NULL;
 		Com_Printf("CIN: %s not found on disc, skipping\n", name);
 		/* Clear CL_Init's disable_screen / loading plaque: skipping a
 		 * boot cinematic must not leave SCR_UpdateScreen wedged for
 		 * the 120 s plaque timeout. */
 		SCR_EndLoadingPlaque();
-		SCR_FinishCinematic(); cl.cinematictime = 0; return;
+		SCR_FinishCinematic(); cl.cinematictime = 0;
+		return;
 	}
 
 	SCR_EndLoadingPlaque();
 	cls.state = ca_active;
 
-	decoder = &cin_decoder_cin;
-	if (!decoder->open(name)) {
-		decoder = NULL;
-		FS_FCloseFile(cl.cinematic_file); cl.cinematic_file = 0;
-		SCR_FinishCinematic(); cl.cinematictime = 0;
-		return;
-	}
-
 #ifdef PLATFORM_PC
 start_video:
 #endif
 	alloc_buffers(decoder->width * decoder->height * (decoder->color_bits / 8));
-	if (!buffers[0] || !buffers[1] || !buffers[2]) {
+	if (!buffers[0] || !buffers[1]) {
 		SCR_StopCinematic(); SCR_FinishCinematic(); return;
 	}
 
 	cl.cinematicframe = 0;
 	pic = read_next_frame(buffers[0]);
-	pic_pending = read_next_frame(buffers[1]);
-	pic_pending2 = read_next_frame(buffers[2]);
 	if (!pic) { SCR_StopCinematic(); SCR_FinishCinematic(); return; }
 
 	cl.cinematictime = Sys_Milliseconds();

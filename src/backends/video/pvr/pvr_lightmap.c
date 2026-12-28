@@ -495,7 +495,6 @@ PVR_LM_SealAtlas(int idx)
 	slot->width = slot->height = PVR_LM_BLOCK;
 	slot->upload_width = slot->upload_height = PVR_LM_BLOCK;
 	slot->asset_width = slot->asset_height = PVR_LM_BLOCK;
-	slot->scale_u = slot->scale_v = 1.0f;
 	slot->sl = slot->tl = 0.0f;
 	slot->sh = slot->th = 1.0f;
 	slot->pvr_vram = vram;
@@ -812,7 +811,6 @@ void PVR_LM_UploadDynamic(void)
 		pvr_lm_dyn_img->width = pvr_lm_dyn_img->height = PVR_LM_BLOCK;
 		pvr_lm_dyn_img->upload_width = pvr_lm_dyn_img->upload_height = PVR_LM_BLOCK;
 		pvr_lm_dyn_img->asset_width = pvr_lm_dyn_img->asset_height = PVR_LM_BLOCK;
-		pvr_lm_dyn_img->scale_u = pvr_lm_dyn_img->scale_v = 1.0f;
 		pvr_lm_dyn_img->sl = pvr_lm_dyn_img->tl = 0.0f;
 		pvr_lm_dyn_img->sh = pvr_lm_dyn_img->th = 1.0f;
 		pvr_lm_dyn_img->pvr_vram = vram;

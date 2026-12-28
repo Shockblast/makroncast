@@ -851,7 +851,6 @@ static void R_DrawDitherScreenAlpha(void)
 		dither_img_a->width = dither_img_a->height = PVR_DITHER_SIZE;
 		dither_img_a->upload_width = dither_img_a->upload_height = PVR_DITHER_SIZE;
 		dither_img_a->asset_width = dither_img_a->asset_height = PVR_DITHER_SIZE;
-		dither_img_a->scale_u = dither_img_a->scale_v = 1.0f;
 		dither_img_a->sl = dither_img_a->tl = 0.0f;
 		dither_img_a->sh = dither_img_a->th = 1.0f;
 		dither_img_a->registration_sequence = registration_sequence;
@@ -968,7 +967,6 @@ void R_DrawDitherScreen(void)
 		dither_img->width = dither_img->height = PVR_DITHER_SIZE;
 		dither_img->upload_width = dither_img->upload_height = PVR_DITHER_SIZE;
 		dither_img->asset_width = dither_img->asset_height = PVR_DITHER_SIZE;
-		dither_img->scale_u = dither_img->scale_v = 1.0f;
 		dither_img->sl = dither_img->tl = 0.0f;
 		dither_img->sh = dither_img->th = 1.0f;
 		dither_img->registration_sequence = registration_sequence;

@@ -433,25 +433,53 @@ typedef struct
 #define MCMD_SLOT_HDR	40
 
 /* Single chain-integration scratch (decodes are sequential). Allocated
-   lazily on the first resident MCMD model and kept in globals_island:
-   a pure-MD2 build reserves no bytes for it (only this pointer). */
+   lazily on the first resident MCMD model and sized to the largest
+   num_xyz loaded so far (grows on demand up to MCMD_MAX_VERTS): a pure-MD2
+   build reserves no bytes for it, and stock MCMD models need ~4 KB instead
+   of the old fixed 8 KB StaticPool block. */
+static mem_buffer_t mcmd_chain_buf;
 static byte *mcmd_chain;
+static int mcmd_chain_verts;
 
 static byte *
-mcmd_scratch_get(void)
+mcmd_scratch_get(int nverts)
 {
-	mem_buffer_t buf;
+	size_t bytes, max_bytes;
 
-	if (mcmd_chain)
+	if (nverts < 1)
+		nverts = 1;
+	if (nverts > MCMD_MAX_VERTS)
+		nverts = MCMD_MAX_VERTS;
+
+	if (mcmd_chain && mcmd_chain_verts >= nverts)
 		return mcmd_chain;
 
-	buf = Mem_BufferCreate(globals_island, "mcmd_chain",
-		MCMD_MAX_VERTS * 4, TAG_MODEL);
-	if (buf)
-		mcmd_chain = (byte *)Mem_BufferData(buf);
-	else
-		mcmd_chain = (byte *)Z_TagMalloc(MCMD_MAX_VERTS * 4, TAG_MODEL);
+	bytes = (size_t)nverts * 4;
+	max_bytes = (size_t)MCMD_MAX_VERTS * 4;
 
+	if (!mcmd_chain_buf)
+	{
+		mcmd_chain_buf = Mem_BufferCreateDynamic("mcmd_chain", bytes,
+			max_bytes, TAG_MODEL);
+		if (!mcmd_chain_buf)
+		{
+			/* Fallback: old full-size allocation, still usable. */
+			mcmd_chain = (byte *)Z_TagMalloc(max_bytes, TAG_MODEL);
+			if (mcmd_chain)
+				mcmd_chain_verts = MCMD_MAX_VERTS;
+			return mcmd_chain;
+		}
+	}
+	else if (Mem_BufferResize(mcmd_chain_buf, bytes) != 0)
+	{
+		return NULL;
+	}
+
+	mcmd_chain = (byte *)Mem_BufferData(mcmd_chain_buf);
+	if (!mcmd_chain)
+		return NULL;
+
+	mcmd_chain_verts = nverts;
 	return mcmd_chain;
 }
 
@@ -865,7 +893,7 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 	}
 
 	/* Chain scratch shared by all decodes (sequential use). */
-	m.scratch = mcmd_scratch_get();
+	m.scratch = mcmd_scratch_get((int)m.num_xyz);
 	if (!m.scratch)
 	{
 		Com_Printf("%s: %s: out of memory (MCMD scratch)\n",
@@ -1084,6 +1112,11 @@ int
 Mod_ReLoadSkins(struct image_s **skins, findimage_t find_image, void *extradata,
 	modtype_t type)
 {
+	if (!skins || !extradata)
+	{
+		return 0;
+	}
+
 	if (type == mod_sprite)
 	{
 		dsprite_t	*sprout;
@@ -1120,6 +1153,11 @@ void
 Mod_ResolveGlowSkins(struct image_s **glowskins, void *extradata,
 	findimage_t find_image, modtype_t type)
 {
+	if (!glowskins || !extradata)
+	{
+		return;
+	}
+
 	if (type == mod_sprite)
 	{
 		dsprite_t *sprout = (dsprite_t *)extradata;
@@ -1152,6 +1190,12 @@ void
 Mod_RetryMissingSkins(struct model_s *mod, findimage_t find_image)
 {
 	if (!mod || !mod->extradata)
+	{
+		return;
+	}
+
+	if ((mod->type == mod_alias || mod->type == mod_sprite) &&
+		(!mod->skins || !mod->glowskins || mod->numskins <= 0))
 	{
 		return;
 	}
@@ -1215,6 +1259,23 @@ void Mod_SetParent(mnode_t *node, mnode_t *parent)
 		return;
 	Mod_SetParent (node->children[0], node);
 	Mod_SetParent (node->children[1], node);
+}
+
+qboolean
+Mod_SharedBspTreeMatches(const char *name, int numnodes, int numleafs)
+{
+	const char *cmname = CM_GetMapName();
+	mnode_t *cnodes = NULL;
+	mleaf_t *cleafs = NULL;
+	int cnn = 0, cnl = 0;
+
+	if (!name || !cmname || !cmname[0] || (Q_stricmp(cmname, name) != 0))
+		return false;
+
+	if (!CM_GetBspTree(&cnodes, &cnn, &cleafs, &cnl))
+		return false;
+
+	return (cnn == numnodes) && (cnl == numleafs);
 }
 
 /*
@@ -1389,12 +1450,15 @@ void Mod_NumberLeafs(mleaf_t *leafs, mnode_t *node, int *r_leaftovis, int *r_vis
 
 void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *leafs,
 	int numleafs, mnode_t **nodes, int *numnodes, const byte *mod_base,
-	const lump_t *l)
+	const lump_t *l, qboolean share_tree)
 {
 	int	*r_leaftovis, *r_vistoleaf;
 	int	i, count, numvisleafs;
 	dnode_t	*in;
 	mnode_t	*out;
+	mnode_t	*shared_nodes = NULL;
+	mleaf_t	*shared_leafs = NULL;
+	int	shared_nn = 0, shared_nl = 0;
 
 	// DC: Use dynamic memory to avoid stack overflow (MAX_MAP_LEAFS * 4 * 2 = 64KB)
 	r_leaftovis = Mem_AllocTagged(MAX_MAP_LEAFS * sizeof(int), TAG_RENDER_TEMP);
@@ -1409,7 +1473,21 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 	if (l->filelen % sizeof(*in))
 		Com_Error (ERR_DROP, "MOD_LoadNodes: funny lump size in %s",name);
 	count = l->filelen / sizeof(*in);
-	out = Hunk_Alloc (count*sizeof(mnode_t));
+
+	if (share_tree)
+	{
+		if (!CM_GetBspTree(&shared_nodes, &shared_nn, &shared_leafs,
+				&shared_nl) || (shared_nn != count) ||
+			(shared_nl != numleafs) || (shared_leafs != leafs))
+		{
+			Com_Error(ERR_DROP, "Mod_LoadNodes: shared BSP tree mismatch");
+		}
+		out = shared_nodes;
+	}
+	else
+	{
+		out = Hunk_Alloc (count*sizeof(mnode_t));
+	}
 
 	*nodes = out;
 	*numnodes = count;
@@ -1423,7 +1501,11 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		out->minmaxs[4] = in->maxs[1];
 		out->minmaxs[5] = in->maxs[2];
 
-		out->plane = planes + in->planenum;
+		/* Shared collision nodes already point at map_planes with the same
+		 * values; keep that pointer stable (classic render planes are a
+		 * private copy). */
+		if (!share_tree)
+			out->plane = planes + in->planenum;
 		out->firstsurface = in->firstface;
 		out->numsurfaces = in->numfaces;
 		out->contents = CONTENTS_NODE;
@@ -1540,7 +1622,9 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 {
 	texinfo_t *in = (texinfo_t *)(mod_base + l->fileofs);
 	int count = l->filelen / sizeof(*in);
-	char *names;
+	int shared_count = 0;
+	const char *shared_names;
+	char *names_copy = NULL;
 
 	if (l->filelen % sizeof(*in))
 		Com_Error(ERR_DROP, "%s: funny lump size in %s", __func__, name);
@@ -1551,20 +1635,27 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 
 	if (texnames_out)
 	{
-		names = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
-		*texnames_out = names;
-	}
-	else
-	{
-		names = NULL;
+		shared_names = CM_GetSurfaceNames(&shared_count);
+
+		if (shared_names && shared_count == count)
+		{
+			/* Collision owns the contiguous name table; borrow it
+			   instead of allocating a second copy. */
+			*texnames_out = (char *)shared_names;
+		}
+		else
+		{
+			names_copy = Hunk_Alloc(count * MCB_TEXNAME_SIZE);
+			*texnames_out = names_copy;
+		}
 	}
 
 	for (int i = 0; i < count; i++, in++, out++)
 	{
-		if (names)
+		if (names_copy)
 		{
-			CPU_Memcpy32(names + i * MCB_TEXNAME_SIZE, in->texture,
-				MCB_TEXNAME_SIZE);
+			CPU_Memcpy32(names_copy + i * MCB_TEXNAME_SIZE,
+				in->texture, MCB_TEXNAME_SIZE);
 		}
 
 		for (int j = 0; j < 4; j++)

@@ -470,6 +470,54 @@ typedef struct cvar_s
  */
 
 /* lower bits are stronger, and will eat weaker brushes completely */
+struct msurface_s;
+
+/* BSP tree nodes/leafs are shared between collision and renderer (the
+   renderer overlays its traversal fields; collision owns the parsed
+   topology in the hunk). CONTENTS_NODE marks internal nodes so a pointer
+   can be walked as either kind without a separate tag. */
+#define CONTENTS_NODE -1
+typedef struct mnode_s
+{
+	/* common with leaf */
+	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
+	int		visframe;	/* node needs to be traversed if current */
+
+	float		minmaxs[6];	/* for bounding box culling */
+
+	struct mnode_s	*parent;
+
+	/* node specific */
+	cplane_t	*plane;
+	struct mnode_s	*children[2];
+
+	unsigned short	firstsurface;
+	unsigned short	numsurfaces;
+} mnode_t;
+
+typedef struct mleaf_s
+{
+	/* common with leaf */
+	int		contents;	/* CONTENTS_NODE, to differentiate from leafs */
+	int		visframe;	/* node needs to be traversed if current */
+
+	float		minmaxs[6];	/* for bounding box culling */
+
+	struct mnode_s	*parent;
+
+	/* leaf specific */
+	int		cluster;
+	int		area;
+
+	struct msurface_s	**firstmarksurface;
+	unsigned int nummarksurfaces;
+
+	/* collision leaf-brush range (shared tree: collision fills, renderer
+	   ignores) */
+	unsigned short	firstleafbrush;
+	unsigned short	numleafbrushes;
+} mleaf_t;
+
 #define CONTENTS_SOLID 1                /* an eye is never valid in a solid */
 #define CONTENTS_WINDOW 2               /* translucent, but not watery */
 #define CONTENTS_AUX 4
@@ -568,7 +616,10 @@ typedef struct csurface_s
 typedef struct mapsurface_s  /* used internally due to name len probs */
 {
 	csurface_t c;
-	char rname[32];
+	/* Points into the shared per-map 32-byte name table owned by the
+	   collision loader; the renderer borrows the same table instead of
+	   keeping a second copy (no duplicate names in hunk). */
+	const char *rname;
 } mapsurface_t;
 
 /* a trace is returned when a box is swept through the world */

@@ -410,8 +410,6 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	image->asset_height = image->height;
 	image->upload_width = w;
 	image->upload_height = h;
-	image->scale_u = 1.0f;
-	image->scale_v = 1.0f;
 	image->sl = 0.0f;
 	image->tl = 0.0f;
 	image->sh = 1.0f;

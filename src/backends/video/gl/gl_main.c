@@ -102,8 +102,20 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	/* don't even bother culling, because it's just
 	   a single polygon without a surface cache */
 	psprite = (dsprite_t *)currentmodel->extradata;
+	if (!psprite || (psprite->numframes <= 0) || !currentmodel->skins)
+	{
+		return;
+	}
 
 	currententity->frame %= psprite->numframes;
+	if (currententity->frame < 0)
+	{
+		currententity->frame += psprite->numframes;
+	}
+	if (currententity->frame >= currentmodel->numskins)
+	{
+		return;
+	}
 	frame = &psprite->frames[currententity->frame];
 
 	/* normal sprite */

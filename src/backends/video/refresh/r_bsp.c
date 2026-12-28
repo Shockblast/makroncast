@@ -359,10 +359,13 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 }
 
 static void
-Mod_LoadLeafs(model_t *loadmodel, byte *mod_base, lump_t *l)
+Mod_LoadLeafs(model_t *loadmodel, byte *mod_base, lump_t *l, qboolean share_tree)
 {
 	dleaf_t *in;
 	mleaf_t *out;
+	mnode_t *shared_nodes = NULL;
+	mleaf_t *shared_leafs = NULL;
+	int shared_nn = 0, shared_nl = 0;
 	int i, j, count, p;
 
 	in = (void *)(mod_base + l->fileofs);
@@ -374,7 +377,20 @@ Mod_LoadLeafs(model_t *loadmodel, byte *mod_base, lump_t *l)
 	}
 
 	count = l->filelen / sizeof(*in);
-	out = Hunk_Alloc(count * sizeof(*out));
+
+	if (share_tree)
+	{
+		if (!CM_GetBspTree(&shared_nodes, &shared_nn, &shared_leafs,
+				&shared_nl) || (shared_nl != count))
+		{
+			Com_Error(ERR_DROP, "Mod_LoadLeafs: shared BSP tree mismatch");
+		}
+		out = shared_leafs;
+	}
+	else
+	{
+		out = Hunk_Alloc(count * sizeof(*out));
+	}
 
 	loadmodel->leafs = out;
 	loadmodel->numleafs = count;
@@ -476,6 +492,11 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	}
 
 	// calculate the needed hunksize from the lumps
+	int leaf_count = header->lumps[LUMP_LEAFS].filelen / (int)sizeof(dleaf_t);
+	int node_count = header->lumps[LUMP_NODES].filelen / (int)sizeof(dnode_t);
+	qboolean share_tree = (header->lumps[LUMP_LEAFS].filelen % (int)sizeof(dleaf_t) == 0) &&
+		(header->lumps[LUMP_NODES].filelen % (int)sizeof(dnode_t) == 0) &&
+		Mod_SharedBspTreeMatches(mod->name, node_count, leaf_count);
 	int hunkSize = 0;
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VERTEXES], sizeof(dvertex_t), sizeof(mvertex_t), 0);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_EDGES], sizeof(dedge_t), sizeof(medge_t), 0);
@@ -488,8 +509,11 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	hunkSize += calcTexinfoAndFacesSize(mod_base, &header->lumps[LUMP_FACES], &header->lumps[LUMP_TEXINFO]);
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFFACES], sizeof(short), sizeof(msurface_t *), 0); // yes, out is indeed a pointer!
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_VISIBILITY], 1, 1, 0);
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFS], sizeof(dleaf_t), sizeof(mleaf_t), 0);
-	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
+	if (!share_tree)
+	{
+		hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_LEAFS], sizeof(dleaf_t), sizeof(mleaf_t), 0);
+		hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_NODES], sizeof(dnode_t), sizeof(mnode_t), 0);
+	}
 	hunkSize += Mod_CalcLumpHunkSize(&header->lumps[LUMP_MODELS], sizeof(dmodel_t), sizeof(model_t), 0);
 
 	mod->extradata = Hunk_Begin(hunkSize);
@@ -520,10 +544,10 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	Mod_LoadFaces(mod, mod_base, &header->lumps[LUMP_FACES]);
 	Mod_LoadMarksurfaces(mod, mod_base, &header->lumps[LUMP_LEAFFACES]);
 	Mod_LoadVisibility (&mod->vis, mod_base, &header->lumps[LUMP_VISIBILITY]);
-	Mod_LoadLeafs(mod, mod_base, &header->lumps[LUMP_LEAFS]);
+	Mod_LoadLeafs(mod, mod_base, &header->lumps[LUMP_LEAFS], share_tree);
 	Mod_LoadNodes(mod->name, mod->planes, mod->numplanes, mod->leafs,
 		mod->numleafs, &mod->nodes, &mod->numnodes, mod_base,
-		&header->lumps[LUMP_NODES]);
+		&header->lumps[LUMP_NODES], share_tree);
 	Mod_LoadSubmodels (mod, mod_base, &header->lumps[LUMP_MODELS]);
 	mod->numframes = 2; /* regular and alternate animation */
 

@@ -471,7 +471,11 @@ static void HID_UpdateKeyboard(void)
 
 /* Sound-driven rumble. joy_haptic_magnitude scales the intensity (0
  * disables it). volume is the cached effect RMS volume (0..32768) set
- * by the sound loader; duration is milliseconds. */
+ * by the sound loader; duration is milliseconds.
+ *
+ * Note: ADPCM caches intentionally carry volume 0 (sound.c skips PCM
+ * analysis for compressed 4-bit data), so ADPCM effects do not drive
+ * Puru-Puru rumble. Revisit together with cook-side ADPCM metadata. */
 void Controller_Rumble(const char *name, vec3_t source, qboolean from_player,
 		unsigned int duration, unsigned short int volume)
 {

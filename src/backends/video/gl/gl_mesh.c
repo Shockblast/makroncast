@@ -501,8 +501,12 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 	else
 	{
-		if ((currententity->skinnum < 0) ||
-			(currententity->skinnum >= MAX_MD2SKINS))
+		if (!currentmodel->skins)
+		{
+			skin = NULL;
+		}
+		else if ((currententity->skinnum < 0) ||
+			(currententity->skinnum >= currentmodel->numskins))
 		{
 			skin = currentmodel->skins[0];
 		}
@@ -601,10 +605,10 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 		   weapon and depth-tests against it. Only the bright pixels are summed. */
 		image_t *glow_skin = NULL;
 
-		if (!currententity->skin)
+		if (!currententity->skin && currentmodel->glowskins)
 		{
 			if ((currententity->skinnum >= 0) &&
-				(currententity->skinnum < MAX_MD2SKINS))
+				(currententity->skinnum < currentmodel->numskins))
 			{
 				glow_skin = currentmodel->glowskins[currententity->skinnum];
 			}
