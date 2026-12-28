@@ -13,7 +13,7 @@
 /*
  * MEM_KB / MEM_MB used to live in ramcast/types.h; after the multiplatform
  * refactor they are private to makroncast's hal_ram.h. We don't include
- * hal_ram.h here (would conflict with ramcast.h on mem_island_t etc.),
+ * hal_ram.h here (it would conflict with ramcast.h on MemStats/MEM_*),
  * so define them locally with #ifndef guards.
  */
 #ifndef MEM_KB
@@ -30,8 +30,8 @@
  */
 
 /* Global memory islands (declared extern in memory.h) */
-mem_island_t globals_island = NULL;
-mem_island_t hunk_island    = NULL;
+ramcast_island_t globals_island = NULL;
+ramcast_island_t hunk_island    = NULL;
 
 /* Game-thread stack region for high-water measurement. Set by main_dc.c
    after carving the stack; scanned by MEM_GameStackHighWater(). */
@@ -165,14 +165,14 @@ int MEM_InitIslands(size_t total_ram, size_t heap_size, size_t stack_margin)
 						"StaticPool",
 						globals_size,
 						RC_TAG_USER_BASE + 20,
-						ISL_STATIC
+						RAMCAST_ISL_STATIC
 					);
 
 	hunk_island = Mem_CreateIsland(
 						"HunkPool",
 						hunk_size,
 						RC_TAG_USER_BASE + 3,
-						ISL_TRANSIENT
+						RAMCAST_ISL_TRANSIENT
 					);
 
 #ifdef DEBUG_BUILD

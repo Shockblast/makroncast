@@ -757,11 +757,11 @@ main(int argc, char **argv)
 	line("carve: Mem_Init calling...");
 	Mem_Init(&mc);
 	linef("ramcast pool audited    %u KiB", (unsigned)(ramcast_pool_total / 1024));
-	Mem_CreateIsland("StaticPool", 512 * 1024, RC_TAG_USER_BASE + 20, ISL_STATIC);
+	Mem_CreateIsland("StaticPool", 512 * 1024, RC_TAG_USER_BASE + 20, RAMCAST_ISL_STATIC);
 	if (ramcast_pool_total > 512 * 1024 + mc.heap_size + 1024)
 		Mem_CreateIsland("HunkPool",
 			ramcast_pool_total - 512 * 1024 - mc.heap_size - 1024,
-			RC_TAG_USER_BASE + 3, ISL_TRANSIENT);
+			RC_TAG_USER_BASE + 3, RAMCAST_ISL_TRANSIENT);
 	linef("headroom after ramcast  %u KiB", headroom_kb());
 	/* Flush before the risky post-carve mount: if that hangs, this
 	   slot (with the full pre phase) is already on the VMU. The

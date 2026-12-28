@@ -7,7 +7,8 @@
  * library differs per platform); selected at link time.
  *
  * This file is compiled WITHOUT the common.h / hal_ram.h headers to
- * avoid conflicts between hal_ram.h and ramcast.h (mem_island_t etc.).
+ * avoid conflicts between hal_ram.h and ramcast.h (both declare MemStats
+ * and the MEM_* bridge; ramcast.h uses ramcast_* types).
  *
  * The __always_inline guard keeps ramcast's RAMCAST_INLINE usable even
  * when the C library headers (glibc / newlib) don't pre-define it.
@@ -95,64 +96,64 @@ void MEM_GetTagStats(MemStats *stats, int tag)
 
 /* ---- Islands ---- */
 
-mem_island_t MEM_CreateIsland(const char *name, size_t size, int tag, mem_type_t type)
+ramcast_island_t MEM_CreateIsland(const char *name, size_t size, int tag, ramcast_type_t type)
 {
 	return Mem_CreateIsland(name, size, tag, type);
 }
 
-void *MEM_IslandAlloc(mem_island_t island, size_t size)
+void *MEM_IslandAlloc(ramcast_island_t island, size_t size)
 {
 	return Mem_IslandAlloc(island, size);
 }
 
-void MEM_ClearIsland(mem_island_t island)
+void MEM_ClearIsland(ramcast_island_t island)
 {
 	Mem_ClearIsland(island);
 }
 
-void MEM_EraseIsland(mem_island_t island)
+void MEM_EraseIsland(ramcast_island_t island)
 {
 	Mem_EraseIsland(island);
 }
 
-size_t MEM_IslandMark(mem_island_t island)
+size_t MEM_IslandMark(ramcast_island_t island)
 {
 	return Mem_IslandMark((ramcast_island_t)island);
 }
 
-int MEM_IslandRelease(mem_island_t island, size_t mark)
+int MEM_IslandRelease(ramcast_island_t island, size_t mark)
 {
 	return Mem_IslandRelease((ramcast_island_t)island, mark);
 }
 
-size_t MEM_IslandHighMark(mem_island_t island)
+size_t MEM_IslandHighMark(ramcast_island_t island)
 {
 	return Mem_IslandHighMark((ramcast_island_t)island);
 }
 
-void *MEM_IslandAllocHigh(mem_island_t island, size_t size)
+void *MEM_IslandAllocHigh(ramcast_island_t island, size_t size)
 {
 	return Mem_IslandAllocHigh((ramcast_island_t)island, size);
 }
 
-int MEM_IslandHighRelease(mem_island_t island, size_t mark)
+int MEM_IslandHighRelease(ramcast_island_t island, size_t mark)
 {
 	return Mem_IslandHighRelease((ramcast_island_t)island, mark);
 }
 
-void MEM_DestroyIsland(mem_island_t island)
+void MEM_DestroyIsland(ramcast_island_t island)
 {
 	Mem_DestroyIsland(island);
 }
 
-void MEM_SetFallback(mem_island_t primary, mem_island_t fallback)
+void MEM_SetFallback(ramcast_island_t primary, ramcast_island_t fallback)
 {
 	Mem_SetFallback((ramcast_island_t)primary, (ramcast_island_t)fallback);
 }
 
-mem_island_t MEM_FindIsland(const char *name)
+ramcast_island_t MEM_FindIsland(const char *name)
 {
-	return (mem_island_t)Mem_FindIsland(name);
+	return (ramcast_island_t)Mem_FindIsland(name);
 }
 
 int MEM_Owns(const void *ptr)
@@ -224,7 +225,7 @@ void *MEM_AllocAdaptive(size_t size, int primary_tag, int fallback_tag)
 	return Mem_AllocAdaptive(size, primary_tag, fallback_tag);
 }
 
-int MEM_CheckGuards(mem_island_t island)
+int MEM_CheckGuards(ramcast_island_t island)
 {
 	return Mem_CheckGuards(island);
 }
@@ -375,13 +376,13 @@ void MEM_StatsEmit(mem_emit_fn emit)
 		/* Mirror ramcast's Mem_Stats: high-end temporaries count as
 		 * used for the island breakdown. */
 		used = curr->used + (curr->size - curr->high);
-		if (curr->strategy == MEM_STRATEGY_MANAGED &&
+		if (curr->strategy == RAMCAST_STRATEGY_MANAGED &&
 		    curr->tag == RC_TAG_NONE)
 			used = st.managed_used;
 		snprintf(line, sizeof(line),
 			"  %-16s [%c] Tag %-6d %-12s / %-12s\n",
 			curr->name[0] ? curr->name : "NONAME",
-			curr->type == ISL_STATIC ? 'S' : 'T',
+			curr->type == RAMCAST_ISL_STATIC ? 'S' : 'T',
 			curr->tag,
 			ramcast_format_size(used),
 			ramcast_format_size(curr->size));
@@ -567,7 +568,7 @@ const char *MEM_FormatSize(size_t bytes)
 
 /* ---- Buffer API ---- */
 
-void *MEM_BufferCreate(mem_island_t island, const char *name, size_t size, int tag)
+void *MEM_BufferCreate(ramcast_island_t island, const char *name, size_t size, int tag)
 {
 	return (void *)Mem_BufferCreate((ramcast_island_t)island, name, size, tag);
 }
@@ -607,9 +608,9 @@ int MEM_BufferType(void *buf)
 	return (int)Mem_BufferType((ramcast_buffer_t)buf);
 }
 
-mem_island_t MEM_BufferIsland(void *buf)
+ramcast_island_t MEM_BufferIsland(void *buf)
 {
-	return (mem_island_t)Mem_BufferIsland((ramcast_buffer_t)buf);
+	return (ramcast_island_t)Mem_BufferIsland((ramcast_buffer_t)buf);
 }
 
 void MEM_BufferLoad(void *buf, const void *data, size_t size)
@@ -637,12 +638,12 @@ void MEM_BufferDestroy(void *buf)
 	Mem_BufferDestroy((ramcast_buffer_t)buf);
 }
 
-void *MEM_BufferFind(mem_island_t island, const char *name)
+void *MEM_BufferFind(ramcast_island_t island, const char *name)
 {
 	return (void *)Mem_BufferFind((ramcast_island_t)island, name);
 }
 
-void *MEM_BufferFirst(mem_island_t island)
+void *MEM_BufferFirst(ramcast_island_t island)
 {
 	return (void *)Mem_BufferFirst((ramcast_island_t)island);
 }
@@ -652,12 +653,12 @@ void *MEM_BufferNext(void *buf)
 	return (void *)Mem_BufferNext((ramcast_buffer_t)buf);
 }
 
-int MEM_BufferCount(mem_island_t island)
+int MEM_BufferCount(ramcast_island_t island)
 {
 	return Mem_BufferCount((ramcast_island_t)island);
 }
 
-void MEM_DumpBuffers(mem_island_t island)
+void MEM_DumpBuffers(ramcast_island_t island)
 {
 	Mem_DumpBuffers((ramcast_island_t)island);
 }
@@ -667,64 +668,64 @@ void MEM_DumpAllBuffers(void)
 	Mem_DumpAllBuffers();
 }
 
-void MEM_IslandLock(mem_island_t island)
+void MEM_IslandLock(ramcast_island_t island)
 {
 	Mem_IslandLock((ramcast_island_t)island);
 }
 
-void MEM_IslandUnlock(mem_island_t island)
+void MEM_IslandUnlock(ramcast_island_t island)
 {
 	Mem_IslandUnlock((ramcast_island_t)island);
 }
 
 /* ---- Named Region API ---- */
 
-mem_region_t MEM_RegionCreate(mem_island_t island, const char *name, void *base, size_t size, int tag)
+ramcast_region_t MEM_RegionCreate(ramcast_island_t island, const char *name, void *base, size_t size, int tag)
 {
-	return (mem_region_t)Mem_RegionCreate((ramcast_island_t)island, name, base, size, tag);
+	return (ramcast_region_t)Mem_RegionCreate((ramcast_island_t)island, name, base, size, tag);
 }
 
-void MEM_RegionDestroy(mem_region_t region)
+void MEM_RegionDestroy(ramcast_region_t region)
 {
 	Mem_RegionDestroy((ramcast_region_t)region);
 }
 
-void MEM_RegionClear(mem_island_t island)
+void MEM_RegionClear(ramcast_island_t island)
 {
 	Mem_RegionClear((ramcast_island_t)island);
 }
 
-mem_region_t MEM_RegionCommit(void *ptr, size_t bytes)
+ramcast_region_t MEM_RegionCommit(void *ptr, size_t bytes)
 {
-	return (mem_region_t)Mem_RegionCommit(ptr, bytes);
+	return (ramcast_region_t)Mem_RegionCommit(ptr, bytes);
 }
 
-void MEM_RegionReset(mem_region_t region)
+void MEM_RegionReset(ramcast_region_t region)
 {
 	Mem_RegionReset((ramcast_region_t)region);
 }
 
-size_t MEM_RegionUsed(mem_region_t region)
+size_t MEM_RegionUsed(ramcast_region_t region)
 {
 	return Mem_RegionUsed((ramcast_region_t)region);
 }
 
-size_t MEM_RegionSize(mem_region_t region)
+size_t MEM_RegionSize(ramcast_region_t region)
 {
 	return Mem_RegionSize((ramcast_region_t)region);
 }
 
-const char *MEM_RegionName(mem_region_t region)
+const char *MEM_RegionName(ramcast_region_t region)
 {
 	return Mem_RegionName((ramcast_region_t)region);
 }
 
-mem_region_t MEM_RegionFirst(mem_island_t island)
+ramcast_region_t MEM_RegionFirst(ramcast_island_t island)
 {
-	return (mem_region_t)Mem_RegionFirst((ramcast_island_t)island);
+	return (ramcast_region_t)Mem_RegionFirst((ramcast_island_t)island);
 }
 
-mem_region_t MEM_RegionNext(mem_region_t region)
+ramcast_region_t MEM_RegionNext(ramcast_region_t region)
 {
-	return (mem_region_t)Mem_RegionNext((ramcast_region_t)region);
+	return (ramcast_region_t)Mem_RegionNext((ramcast_region_t)region);
 }
