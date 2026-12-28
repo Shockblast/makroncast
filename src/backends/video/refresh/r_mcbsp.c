@@ -243,8 +243,8 @@ MCBSP_LoadVertexes(model_t *loadmodel)
 	out = Hunk_HighAlloc(count * sizeof(*out));
 	if (!out)
 	{
-		Com_Printf("MCBSP: high vertex alloc failed, using hunk\n");
-		out = Hunk_Alloc(count * sizeof(*out));
+		Com_Error(ERR_DROP, "MCBSP: high vertex alloc failed (%d bytes)",
+				(int)(count * sizeof(*out)));
 	}
 
 	loadmodel->vertexes = out;
@@ -265,8 +265,8 @@ MCBSP_LoadRingverts(model_t *loadmodel)
 	out = Hunk_HighAlloc(count * sizeof(*out));
 	if (!out)
 	{
-		Com_Printf("MCBSP: high ringvert alloc failed, using hunk\n");
-		out = Hunk_Alloc(count * sizeof(*out));
+		Com_Error(ERR_DROP, "MCBSP: high ringvert alloc failed (%d bytes)",
+				(int)(count * sizeof(*out)));
 	}
 
 	loadmodel->ringverts = out;
