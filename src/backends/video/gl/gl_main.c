@@ -1319,8 +1319,6 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawEntitiesOnList(false); // Opaque entities (weapon deferred)
 
-	R_RenderDlights();
-
 	/* Q3 blob after the opaque entities (see R_RenderDlightsQ3): world +
 	 * brush-model depth is complete for the EQUAL test. */
 	Metrics_Begin("R_Dlights");
@@ -1344,6 +1342,12 @@ R_RenderView(refdef_t *fd)
 
 	R_DrawEntitiesOnList(true); // Pass 2: Above water Sprites
 	R_DrawParticles();          // Pass 2: Above water
+
+	/* Flashblend discs after the translucent passes: water/windows write
+	   depth in R_DrawAlphaSurfaces, so a disc behind them is still rejected
+	   by the depth test while a disc in front renders additively on top
+	   instead of being blended under the translucent surface. */
+	R_RenderDlights();
 
 	/* Flares after the translucent passes: water/blob shadows are already on
 	   screen, so the additive glow renders on top of them instead of being
