@@ -26,81 +26,37 @@
 
 #include "header/server.h"
 #include "../game/header/game_links.h"
-#include <limits.h>
 
 #ifndef DEDICATED_ONLY
 extern void CL_InvalidateClipModels(void);
 extern void CL_InvalidateDrawModels(void);
 #endif
 
-/* initialize the entities array to at least this many entities */
-#define ALLOC_ENTITIES_MIN 32
-
-/* Same fixed-step growth as the client's CL_AllocEntity: caps slack at
-   STEP-1 baseline slots instead of nearly 50% with power-of-two doubling. */
-#define SV_BASELINE_ALLOC_STEP 64
-#define MAX_SV_ENTNUM SHRT_MAX
-
 void SV_ClearBaselines(void);
 
 server_static_t svs; /* persistant server info */
 server_t sv; /* local server */
 
-static entity_state_t *
-SV_AllocBaseline(int entnum)
+/*
+ * Both client_entities and baselines are map-scoped scratch. They live in
+ * the hunk above the persistent model-pool mark, so CM_LoadMap's
+ * Hunk_ResetMap reclaims them for free and the managed heap keeps that
+ * memory for textures/models and map-load transients.
+ *
+ * Hunk_Alloc zeroes through the SH-4 SQ path, which can leave stale
+ * D-cache lines on a reused range; the explicit memset writes through
+ * the D-cache and guarantees clean zero baselines / entity slots.
+ */
+static void
+SV_AllocClientEntities(void)
 {
-	int cap;
-	entity_state_t *nb;
+	size_t bytes;
 
-	if ((entnum < 0) || (entnum > MAX_SV_ENTNUM))
-	{
-		return NULL;
-	}
-
-	if (entnum >= sv.numbaselines)
-	{
-		int need = entnum + 1;
-		int old = sv.numbaselines;
-
-		if (need <= ALLOC_ENTITIES_MIN)
-		{
-			cap = ALLOC_ENTITIES_MIN;
-		}
-		else
-		{
-			cap = ((need + SV_BASELINE_ALLOC_STEP - 1) / SV_BASELINE_ALLOC_STEP) * SV_BASELINE_ALLOC_STEP;
-		}
-
-		nb = Z_Realloc(sv.baselines, cap * sizeof(entity_state_t));
-		if (!nb)
-		{
-			/* Growth failed (fragmented zone after a prior map):
-			 * keep the old block and capacity. Entities at or
-			 * past the old cap get no baseline (SV_EmitPacketEntities
-			 * falls back to a NULL base); assigning NULL here made
-			 * capture/send operate on NULL+i*84 -- garbage slots,
-			 * garbage entnums, illegible client stream. */
-			if (entnum < sv.numbaselines && sv.baselines)
-				return &sv.baselines[entnum];
-			return NULL;
-		}
-		sv.baselines = nb;
-
-		/* Zero the fresh tail: slots never assigned by SV_CreateBaseline
-		   (gaps free at level start, edicts spawned mid-game) must read
-		   as a zero baseline, matching the client's zeroed baseline and
-		   the NULL-base path in SV_EmitPacketEntities. Unzeroed heap
-		   here makes the server send diffs against garbage, which the
-		   client then merges onto its own (different) garbage.
-		   memset, not Mem_Zero: the SQ zero path (shz_memset8) leaves
-		   stale D-cache lines on this slot range after a restart, so
-		   uncaptured slots read back the previous occupant's floats
-		   (garbage entnums -> illegible baselines on map restart). */
-		memset(&sv.baselines[old], 0, (cap - old) * sizeof(entity_state_t));
-		sv.numbaselines = cap;
-	}
-
-	return &sv.baselines[entnum];
+	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
+	bytes = (size_t)svs.num_client_entities * sizeof(entity_state_t);
+	svs.client_entities = Hunk_Alloc(bytes);
+	memset(svs.client_entities, 0, bytes);
+	svs.next_client_entities = 0;
 }
 
 static int
@@ -229,7 +185,11 @@ SV_CreateBaseline(void)
 
 	if (last > 0)
 	{
-		SV_AllocBaseline(last);
+		size_t bytes = (size_t)(last + 1) * sizeof(entity_state_t);
+
+		sv.baselines = Hunk_Alloc(bytes);
+		memset(sv.baselines, 0, bytes);
+		sv.numbaselines = last + 1;
 	}
 
 	for (entnum = 1; entnum < num_edicts; entnum++)
@@ -251,11 +211,8 @@ SV_CreateBaseline(void)
 		/* take current state as baseline */
 		VectorCopy(svent->s.origin, svent->s.old_origin);
 
-		es = SV_AllocBaseline(entnum);
-		if (es)
-		{
-			*es = svent->s;
-		}
+		es = &sv.baselines[entnum];
+		*es = svent->s;
 	}
 }
 
@@ -359,9 +316,11 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	sv.state = ss_dead;
 	Com_SetServerState(sv.state);
 
-	/* wipe the entire per-level structure */
+	/* wipe the entire per-level structure; the hunk-backed baselines and
+	   client entity ring are freed by CM_LoadMap's Hunk_ResetMap below */
 	StringList_Free(&sv.configstrings_overflow);
 	SV_ClearBaselines();
+	svs.client_entities = NULL;
 	Mem_Zero(&sv, sizeof(sv));
 	svs.realtime = 0;
 	sv.loadgame = loadgame;
@@ -431,6 +390,13 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 				sizeof(sv.configstrings[CS_MODELS + 1]), "maps/%s.bsp", server);
 		sv.models[1] = CM_LoadMap(sv.configstrings[CS_MODELS + 1],
 				false, &checksum);
+	}
+
+	/* Allocate the client entity ring only for real game maps. Cinematics,
+	   demos and pics never build client frames and stay hunk-free. */
+	if (serverstate == ss_game)
+	{
+		SV_AllocClientEntities();
 	}
 
 #ifndef DEDICATED_ONLY
@@ -646,9 +612,9 @@ SV_InitGame(void)
 	svs.spawncount = randk();
 	svs.clients = Z_TagMalloc(sizeof(client_t) * (int)maxclients->value, TAG_CLIENT);
 	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
-	svs.client_entities = Z_TagMalloc(sizeof(entity_state_t) * svs.num_client_entities, TAG_CLIENT);
+	svs.client_entities = NULL;
 
-	if (!svs.clients || !svs.client_entities)
+	if (!svs.clients)
 	{
 		Com_Error(ERR_FATAL, "%s: out of memory for server state", __func__);
 	}
@@ -656,12 +622,6 @@ SV_InitGame(void)
 	/* memset, not MEM_Zero: the SQ zero path can leave stale D-cache
 	 * lines on reused slot ranges after a server/map restart. */
 	memset(svs.clients, 0, sizeof(client_t) * (int)maxclients->value);
-
-	/* Same stale-D-cache hazard as sv.baselines (SV_AllocBaseline):
-	 * garbage entity_state_t numbers here desync the client's
-	 * packet-entity stream (CL_ParsePacketEntities: bad entity). */
-	memset(svs.client_entities, 0, sizeof(entity_state_t) * svs.num_client_entities);
-	svs.next_client_entities = 0;
 
 	/* init network stuff */
 	if (dedicated->value)

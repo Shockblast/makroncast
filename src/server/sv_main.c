@@ -763,16 +763,12 @@ SV_FinalMessage(char *message, qboolean reconnect)
 	}
 }
 
-/* Also called in SpawnServer just in case */
+/* Also called in SpawnServer just in case. Baselines live in the map hunk;
+   Hunk_ResetMap frees them, so only drop the dangling pointer here. */
 void
 SV_ClearBaselines(void)
 {
-	if (sv.baselines)
-	{
-		Z_Free(sv.baselines);
-		sv.baselines = NULL;
-	}
-
+	sv.baselines = NULL;
 	sv.numbaselines = 0;
 }
 
@@ -808,10 +804,8 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 		Z_Free(svs.clients);
 	}
 
-	if (svs.client_entities)
-	{
-		Z_Free(svs.client_entities);
-	}
+	svs.client_entities = NULL;
+	svs.next_client_entities = 0;
 
 	if (svs.demofile)
 	{
