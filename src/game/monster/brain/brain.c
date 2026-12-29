@@ -414,7 +414,7 @@ brain_dodge(edict_t *self, edict_t *attacker, float eta)
 		return;
 	}
 
-	if (random() > 0.25)
+	if (random() > 0.25f)
 	{
 		return;
 	}
@@ -425,7 +425,7 @@ brain_dodge(edict_t *self, edict_t *attacker, float eta)
 		FoundTarget(self);
 	}
 
-	MI(self)->pausetime = level.time + eta + 0.5;
+	MI(self)->pausetime = level.time + eta + 0.5f;
 	MI(self)->currentmove = &brain_move_duck;
 }
 
@@ -647,7 +647,7 @@ brain_melee(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.5)
+	if (random() <= 0.5f)
 	{
 		MI(self)->currentmove = &brain_move_attack1;
 	}
@@ -729,12 +729,12 @@ brain_pain(edict_t *self, edict_t *other /* unused */,
 
 	r = random();
 
-	if (r < 0.33)
+	if (r < 0.33f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &brain_move_pain1;
 	}
-	else if (r < 0.66)
+	else if (r < 0.66f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &brain_move_pain2;
@@ -809,7 +809,7 @@ brain_die(edict_t *self, edict_t *inflictor /* unused */, edict_t *attacker /* u
 	self->deadflag = DEAD_DEAD;
 	self->takedamage = DAMAGE_YES;
 
-	if (random() <= 0.5)
+	if (random() <= 0.5f)
 	{
 		MI(self)->currentmove = &brain_move_death1;
 	}

@@ -29,9 +29,9 @@
 #define HEALTH_IGNORE_MAX 1
 #define HEALTH_TIMED 2
 
-static gitem_armor_t jacketarmor_info = {25, 50, .30, .00, ARMOR_JACKET};
-static gitem_armor_t combatarmor_info = {50, 100, .60, .30, ARMOR_COMBAT};
-static gitem_armor_t bodyarmor_info = {100, 200, .80, .60, ARMOR_BODY};
+static gitem_armor_t jacketarmor_info = {25, 50, .30f, .00f, ARMOR_JACKET};
+static gitem_armor_t combatarmor_info = {50, 100, .60f, .30f, ARMOR_COMBAT};
+static gitem_armor_t bodyarmor_info = {100, 200, .80f, .60f, ARMOR_BODY};
 
 static int jacket_armor_index;
 static int combat_armor_index;
@@ -1155,14 +1155,14 @@ Touch_Item(edict_t *ent, edict_t *other, const cplane_t *plane /* unused */,
 	if (taken)
 	{
 		/* flash the screen */
-		other->client->bonus_alpha = 0.25;
+		other->client->bonus_alpha = 0.25f;
 
 		/* show icon and name on status bar */
 		other->client->ps.stats[STAT_PICKUP_ICON] =
 			SV_ImageIndex(ent->item->icon);
 		other->client->ps.stats[STAT_PICKUP_STRING] =
 			CS_ITEMS + ITEM_INDEX(ent->item);
-		other->client->pickup_msg_time = level.time + 3.0;
+		other->client->pickup_msg_time = level.time + 3.0f;
 
 		/* change selected item */
 		if (ent->item->use)
@@ -1309,7 +1309,7 @@ Drop_Item(edict_t *ent, const gitem_t *item)
 	dropped->s.effects = item->world_model_flags;
 	dropped->s.renderfx = RF_GLOW;
 
-	if (frandk() > 0.5)
+	if (frandk() > 0.5f)
 	{
 		dropped->s.angles[1] += frandk()*45;
 	}

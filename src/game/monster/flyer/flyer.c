@@ -692,7 +692,7 @@ flyer_check_melee(edict_t *self)
 
 	if (ai_range(self, self->enemy) == RANGE_MELEE)
 	{
-		if (random() <= 0.8)
+		if (random() <= 0.8f)
 		{
 			MI(self)->currentmove = &flyer_move_loop_melee;
 		}

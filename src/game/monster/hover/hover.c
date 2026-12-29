@@ -50,7 +50,7 @@ void
 hover_search(edict_t *self)
 
 {
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
@@ -532,7 +532,7 @@ hover_reattack(edict_t *self)
 	{
 		if (visible(self, self->enemy))
 		{
-			if (random() <= 0.6)
+			if (random() <= 0.6f)
 			{
 				MI(self)->currentmove = &hover_move_attack1;
 				return;
@@ -667,7 +667,7 @@ hover_pain(edict_t *self, edict_t *other /* unused */,
 
 	if (damage <= 25)
 	{
-		if (random() < 0.5)
+		if (random() < 0.5f)
 		{
 			GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 			MI(self)->currentmove = &hover_move_pain3;
@@ -767,7 +767,7 @@ hover_die(edict_t *self, edict_t *inflictor /* unused */,
 	}
 
 	/* regular death */
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_death1, 1, ATTN_NORM, 0);
 	}

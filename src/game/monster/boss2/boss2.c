@@ -45,7 +45,7 @@ boss2_search(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NONE, 0);
 	}
@@ -123,7 +123,7 @@ boss2_firebullet_right(edict_t *self)
 	G_ProjectSource(self->s.origin, monster_flash_offset[MZ2_BOSS2_MACHINEGUN_R1],
 			forward, right, start);
 
-	VectorMA(self->enemy->s.origin, -0.2, self->enemy->velocity, target);
+	VectorMA(self->enemy->s.origin, -0.2f, self->enemy->velocity, target);
 	target[2] += self->enemy->viewheight;
 	VectorSubtract(target, start, forward);
 	VectorNormalize(forward);
@@ -148,7 +148,7 @@ boss2_firebullet_left(edict_t *self)
 	G_ProjectSource(self->s.origin, monster_flash_offset[MZ2_BOSS2_MACHINEGUN_L1],
 			forward, right, start);
 
-	VectorMA(self->enemy->s.origin, -0.2, self->enemy->velocity, target);
+	VectorMA(self->enemy->s.origin, -0.2f, self->enemy->velocity, target);
 
 	target[2] += self->enemy->viewheight;
 	VectorSubtract(target, start, forward);
@@ -549,7 +549,7 @@ boss2_attack(edict_t *self)
 	}
 	else
 	{
-		if (random() <= 0.6)
+		if (random() <= 0.6f)
 		{
 			MI(self)->currentmove = &boss2_move_attack_pre_mg;
 		}
@@ -581,7 +581,7 @@ boss2_reattack_mg(edict_t *self)
 
 	if (infront(self, self->enemy))
 	{
-		if (random() <= 0.7)
+		if (random() <= 0.7f)
 		{
 			MI(self)->currentmove = &boss2_move_attack_mg;
 		}
@@ -740,15 +740,15 @@ Boss2_CheckAttack(edict_t *self)
 
 	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_NEAR)
 	{
-		chance = 0.8;
+		chance = 0.8f;
 	}
 	else if (enemy_range == RANGE_MID)
 	{
-		chance = 0.8;
+		chance = 0.8f;
 	}
 	else
 	{
@@ -764,7 +764,7 @@ Boss2_CheckAttack(edict_t *self)
 
 	if (self->flags & FL_FLY)
 	{
-		if (random() < 0.3)
+		if (random() < 0.3f)
 		{
 			MI(self)->attack_state = AS_SLIDING;
 		}

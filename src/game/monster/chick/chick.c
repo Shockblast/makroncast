@@ -85,7 +85,7 @@ ChickMoan(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_idle1, 1, ATTN_IDLE, 0);
 	}
@@ -149,7 +149,7 @@ chick_fidget(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.3)
+	if (random() <= 0.3f)
 	{
 		MI(self)->currentmove = &chick_move_fidget;
 	}
@@ -406,11 +406,11 @@ chick_pain(edict_t *self, edict_t *other /* unused */,
 
 	r = random();
 
-	if (r < 0.33)
+	if (r < 0.33f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
-	else if (r < 0.66)
+	else if (r < 0.66f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 	}
@@ -657,7 +657,7 @@ chick_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		return;
 	}
 
-	if (random() > 0.25)
+	if (random() > 0.25f)
 	{
 		return;
 	}
@@ -811,7 +811,7 @@ chick_rerocket(edict_t *self)
 		{
 			if (visible(self, self->enemy))
 			{
-				if (random() <= 0.6)
+				if (random() <= 0.6f)
 				{
 					MI(self)->currentmove = &chick_move_attack1;
 					return;
@@ -881,7 +881,7 @@ chick_reslash(edict_t *self)
 	{
 		if (ai_range(self, self->enemy) == RANGE_MELEE)
 		{
-			if (random() <= 0.9)
+			if (random() <= 0.9f)
 			{
 				MI(self)->currentmove = &chick_move_slash;
 				return;

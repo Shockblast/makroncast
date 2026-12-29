@@ -169,7 +169,7 @@ mutant_idle_loop(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.75)
+	if (random() < 0.75f)
 	{
 		MI(self)->nextframe = FRAME_stand155;
 	}
@@ -366,7 +366,7 @@ mutant_check_refire(edict_t *self)
 	}
 
 	if (((skill->value == SKILL_HARDPLUS) &&
-		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
+		 (random() < 0.5f)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
 		MI(self)->nextframe = FRAME_attack09;
 	}
@@ -551,12 +551,12 @@ mutant_check_jump(edict_t *self)
 		return false;
 	}
 
-	if (self->absmin[2] > (self->enemy->absmin[2] + 0.75 * self->enemy->size[2]))
+	if (self->absmin[2] > (self->enemy->absmin[2] + 0.75f * self->enemy->size[2]))
 	{
 		return false;
 	}
 
-	if (self->absmax[2] < (self->enemy->absmin[2] + 0.25 * self->enemy->size[2]))
+	if (self->absmax[2] < (self->enemy->absmin[2] + 0.25f * self->enemy->size[2]))
 	{
 		return false;
 	}
@@ -573,7 +573,7 @@ mutant_check_jump(edict_t *self)
 
 	if (distance > 100)
 	{
-		if (random() < 0.9)
+		if (random() < 0.9f)
 		{
 			return false;
 		}
@@ -690,12 +690,12 @@ mutant_pain(edict_t *self, edict_t *other /* unused */,
 
 	r = random();
 
-	if (r < 0.33)
+	if (r < 0.33f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &mutant_move_pain1;
 	}
-	else if (r < 0.66)
+	else if (r < 0.66f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain2, 1, ATTN_NORM, 0);
 		MI(self)->currentmove = &mutant_move_pain2;
@@ -809,7 +809,7 @@ mutant_die(edict_t *self, edict_t *inflictor /* unused */,
 	self->takedamage = DAMAGE_YES;
 	self->s.skinnum = 1;
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &mutant_move_death1;
 	}

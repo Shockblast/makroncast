@@ -654,11 +654,11 @@ TossClientWeapon(edict_t *self)
 
 	if (item && quad)
 	{
-		spread = 22.5;
+		spread = 22.5f;
 	}
 	else
 	{
-		spread = 0.0;
+		spread = 0.0f;
 	}
 
 	if (item)
@@ -710,7 +710,8 @@ LookAtKiller(edict_t *self, edict_t *inflictor, edict_t *attacker)
 
 	if (dir[0])
 	{
-		self->client->killer_yaw = 180 / M_PI *atan2(dir[1], dir[0]);
+		self->client->killer_yaw = (180.0f / (float)M_PI) *
+				atan2f(dir[1], dir[0]);
 	}
 	else
 	{
@@ -762,7 +763,7 @@ player_die(edict_t *self, edict_t *inflictor, edict_t *attacker,
 
 	if (!self->deadflag)
 	{
-		self->client->respawn_time = level.time + 1.0;
+		self->client->respawn_time = level.time + 1.0f;
 		LookAtKiller(self, inflictor, attacker);
 		self->client->ps.pmove.pm_type = PM_DEAD;
 		ClientObituary(self, inflictor, attacker);
@@ -978,7 +979,7 @@ PlayersRangeFromSpot(edict_t *spot)
 
 	if (!spot)
 	{
-		return 0.0;
+		return 0.0f;
 	}
 
 	bestplayerdistance = 9999999;
@@ -2092,7 +2093,7 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 		client->ps.pmove.pm_type = PM_FREEZE;
 
 		/* can exit intermission after five seconds */
-		if ((level.time > level.intermissiontime + 5.0) &&
+		if ((level.time > level.intermissiontime + 5.0f) &&
 			(ucmd->buttons & BUTTON_ANY))
 		{
 			level.exitintermission = true;
@@ -2162,8 +2163,8 @@ ClientThink(edict_t *ent, usercmd_t *ucmd)
 
 		for (i = 0; i < 3; i++)
 		{
-			ent->s.origin[i] = pm.s.origin[i] * 0.125;
-			ent->velocity[i] = pm.s.velocity[i] * 0.125;
+			ent->s.origin[i] = pm.s.origin[i] * 0.125f;
+			ent->velocity[i] = pm.s.velocity[i] * 0.125f;
 		}
 
 		VectorCopy(pm.mins, ent->mins);

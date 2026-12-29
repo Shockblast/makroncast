@@ -62,11 +62,11 @@ makron_taunt(edict_t *self)
 
 	r = random();
 
-	if (r <= 0.3)
+	if (r <= 0.3f)
 	{
 		GAME_StartSound(self, CHAN_AUTO, sound_taunt1, 1, ATTN_NONE, 0);
 	}
-	else if (r <= 0.6)
+	else if (r <= 0.6f)
 	{
 		GAME_StartSound(self, CHAN_AUTO, sound_taunt2, 1, ATTN_NONE, 0);
 	}
@@ -739,7 +739,7 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 	/* Lessen the chance of him going into his pain frames */
 	if (damage <= 25)
 	{
-		if (random() < 0.2)
+		if (random() < 0.2f)
 		{
 			return;
 		}
@@ -768,12 +768,12 @@ makron_pain(edict_t *self, edict_t *other /* unused */,
 		   stay as shipped: ~64% at 111-150 damage, none above. */
 		if (damage <= 150)
 		{
-			if (random() <= 0.45)
+			if (random() <= 0.45f)
 			{
 				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
 			}
-			else if (random() <= 0.35)
+			else if (random() <= 0.35f)
 			{
 				GAME_StartSound(self, CHAN_VOICE, sound_pain6, 1, ATTN_NONE, 0);
 				MI(self)->currentmove = &makron_move_pain6;
@@ -794,11 +794,11 @@ makron_attack(edict_t *self)
 
 	r = random();
 
-	if (r <= 0.3)
+	if (r <= 0.3f)
 	{
 		MI(self)->currentmove = &makron_move_attack3;
 	}
-	else if (r <= 0.6)
+	else if (r <= 0.6f)
 	{
 		MI(self)->currentmove = &makron_move_attack4;
 	}
@@ -895,6 +895,11 @@ makron_torso(edict_t *self)
 	{
 		return;
 	}
+
+	/* SVF_MONSTER entities must own a monsterinfo (T_Damage reads
+	   aiflags even for a zero-damage hit); the edict no longer
+	   embeds one after the separate ai_data refactor. */
+	G_AllocMonsterinfo(torso);
 
 	VectorCopy(self->s.angles, torso->s.angles);
 	VectorSet(torso->mins, -24, -24, 0);
@@ -1061,15 +1066,15 @@ Makron_CheckAttack(edict_t *self)
 
 	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_NEAR)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_MID)
 	{
-		chance = 0.2;
+		chance = 0.2f;
 	}
 	else
 	{
@@ -1085,7 +1090,7 @@ Makron_CheckAttack(edict_t *self)
 
 	if (self->flags & FL_FLY)
 	{
-		if (random() < 0.3)
+		if (random() < 0.3f)
 		{
 			MI(self)->attack_state = AS_SLIDING;
 		}
@@ -1258,7 +1263,7 @@ MakronToss(edict_t *self)
 
 	ent = G_Spawn();
 	ent->classname = "monster_makron";
-	ent->nextthink = level.time + 0.8;
+	ent->nextthink = level.time + 0.8f;
 	ent->think = MakronSpawn;
 	ent->target = self->target;
 	VectorCopy(self->s.origin, ent->s.origin);

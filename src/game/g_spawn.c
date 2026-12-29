@@ -391,7 +391,7 @@ SpawnEntities(const char *mapname, char *entities, const char *spawnpoint)
 		return;
 	}
 
-	skill_level = floor(skill->value);
+	skill_level = floorf(skill->value);
 	skill_level = Q_clamp(skill_level, SKILL_EASY, SKILL_HARDPLUS);
 
 	if (skill->value != skill_level)

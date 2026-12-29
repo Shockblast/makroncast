@@ -1353,7 +1353,7 @@ Cmd_Teleport_f(edict_t *ent)
 	/* Set new position */
 	ent->s.origin[0] = atof(Cmd_Argv(1));
 	ent->s.origin[1] = atof(Cmd_Argv(2));
-	ent->s.origin[2] = atof(Cmd_Argv(3)) + 10.0;
+	ent->s.origin[2] = atof(Cmd_Argv(3)) + 10.0f;
 
 	/* Remove velocity and keep the entity briefly in place
 	   to give the server and clients time to catch up. */

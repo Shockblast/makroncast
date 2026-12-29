@@ -232,7 +232,7 @@ floater_stand(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.5)
+	if (random() <= 0.5f)
 	{
 		MI(self)->currentmove = &floater_move_stand1;
 	}
@@ -653,7 +653,7 @@ floater_zap(edict_t *self)
 	VectorSubtract(self->enemy->s.origin, self->s.origin, dir);
 
 	AngleVectors(self->s.angles, forward, right, NULL);
-	VectorSet(offset, 18.5, -0.9, 10);
+	VectorSet(offset, 18.5f, -0.9f, 10);
 	G_ProjectSource(self->s.origin, offset, forward, right, origin);
 
 	GAME_StartSound(self, CHAN_WEAPON, sound_attack2, 1, ATTN_NORM, 0);
@@ -694,7 +694,7 @@ floater_melee(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &floater_move_attack3;
 	}
@@ -829,7 +829,7 @@ SP_monster_floater(edict_t *self)
 
 	SV_LinkEdict(self);
 
-	if (random() <= 0.5)
+	if (random() <= 0.5f)
 	{
 		MI(self)->currentmove = &floater_move_stand1;
 	}

@@ -213,7 +213,7 @@ SP_trigger_multiple(edict_t *ent)
 
 	if (!ent->wait)
 	{
-		ent->wait = 0.2;
+		ent->wait = 0.2f;
 	}
 
 	ent->touch = Touch_Multi;
@@ -273,7 +273,7 @@ SP_trigger_once(edict_t *ent)
 	{
 		vec3_t v;
 
-		VectorMA(ent->mins, 0.5, ent->size, v);
+		VectorMA(ent->mins, 0.5f, ent->size, v);
 		ent->spawnflags &= ~1;
 		ent->spawnflags |= 4;
 		Com_Printf("fixed TRIGGERED flag on %s at %s\n", ent->classname, vtos(v));
@@ -347,7 +347,7 @@ trigger_key_use(edict_t *self, edict_t *other /* unused */,
 			return;
 		}
 
-		self->touch_debounce_time = level.time + 5.0;
+		self->touch_debounce_time = level.time + 5.0f;
 		GAME_Centerprintf(activator, "You need the %s", self->item->pickup_name);
 		GAME_StartSound(activator, CHAN_AUTO, SV_SoundIndex( "misc/keytry.wav"), 1, ATTN_NORM, 0);
 		return;
@@ -557,9 +557,9 @@ SP_trigger_always(edict_t *ent)
 
 	/* we must have some delay to make
 	   sure our use targets are present */
-	if (ent->delay < 0.2)
+	if (ent->delay < 0.2f)
 	{
-		ent->delay = 0.2;
+		ent->delay = 0.2f;
 	}
 
 	G_UseTargets(ent, ent);
@@ -590,7 +590,7 @@ trigger_push_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unuse
 
 			if (other->fly_sound_debounce_time < level.time)
 			{
-				other->fly_sound_debounce_time = level.time + 1.5;
+				other->fly_sound_debounce_time = level.time + 1.5f;
 				GAME_StartSound(other, CHAN_AUTO, windsound, 1, ATTN_NORM, 0);
 			}
 		}

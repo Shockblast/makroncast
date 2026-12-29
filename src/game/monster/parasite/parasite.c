@@ -204,7 +204,7 @@ parasite_refidget(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.8)
+	if (random() <= 0.8f)
 	{
 		MI(self)->currentmove = &parasite_move_fidget;
 	}
@@ -466,7 +466,7 @@ parasite_pain(edict_t *self, edict_t *other /* unused */,
 		return; /* no pain anims in nightmare */
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
 	}
@@ -499,7 +499,7 @@ parasite_drain_attack_ok(vec3_t start, vec3_t end)
 		angles[0] += 360;
 	}
 
-	if (fabs(angles[0]) > 30)
+	if (fabsf(angles[0]) > 30)
 	{
 		return false;
 	}

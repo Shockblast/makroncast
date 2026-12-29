@@ -153,12 +153,12 @@ SP_target_speaker(edict_t *ent)
 
 	if (!ent->volume)
 	{
-		ent->volume = 1.0;
+		ent->volume = 1.0f;
 	}
 
 	if (!ent->attenuation)
 	{
-		ent->attenuation = 1.0;
+		ent->attenuation = 1.0f;
 	}
 	else if (ent->attenuation == -1) /* use -1 so 0 defaults to 1 */
 	{
@@ -831,7 +831,7 @@ target_laser_think(edict_t *self)
 	if (self->enemy)
 	{
 		VectorCopy(self->movedir, last_movedir);
-		VectorMA(self->enemy->absmin, 0.5, self->enemy->size, point);
+		VectorMA(self->enemy->absmin, 0.5f, self->enemy->size, point);
 		VectorSubtract(point, self->s.origin, self->movedir);
 		VectorNormalize(self->movedir);
 
@@ -1215,7 +1215,7 @@ target_earthquake_play(edict_t *self, int index)
 	if (index > 0)
 	{
 		SV_StartSound(self->s.origin, self, QUAKE_SOUND_CHANNEL,
-				index, 1.0, ATTN_NONE, 0);
+				index, 1.0f, ATTN_NONE, 0);
 	}
 }
 
@@ -1285,7 +1285,7 @@ target_earthquake_think(edict_t *self)
 				e->groundentity = NULL;
 				e->velocity[0] += crandom() * 150;
 				e->velocity[1] += crandom() * 150;
-				e->velocity[2] = self->speed * (100.0 / e->mass);
+				e->velocity[2] = self->speed * (100.0f / e->mass);
 			}
 		}
 		else

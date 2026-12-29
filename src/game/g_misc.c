@@ -68,17 +68,17 @@ SP_func_areaportal(edict_t *ent)
 void
 VelocityForDamage(int damage, vec3_t v)
 {
-	v[0] = 100.0 * crandom();
-	v[1] = 100.0 * crandom();
-	v[2] = 200.0 + 100.0 * random();
+	v[0] = 100.0f * crandom();
+	v[1] = 100.0f * crandom();
+	v[2] = 200.0f + 100.0f * random();
 
 	if (damage < 50)
 	{
-		VectorScale(v, 0.7, v);
+		VectorScale(v, 0.7f, v);
 	}
 	else
 	{
-		VectorScale(v, 1.2, v);
+		VectorScale(v, 1.2f, v);
 	}
 }
 
@@ -218,7 +218,7 @@ ThrowGib(edict_t *self, const char *gibname, int damage, gibtype_t type)
 
 	gibsthisframe++;
 
-	VectorScale(self->size, 0.5, size);
+	VectorScale(self->size, 0.5f, size);
 	VectorAdd(self->absmin, size, origin);
 	gib->s.origin[0] = origin[0] + crandom() * size[0];
 	gib->s.origin[1] = origin[1] + crandom() * size[1];
@@ -237,12 +237,12 @@ ThrowGib(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	{
 		gib->movetype = MOVETYPE_BOUNCE;
 		gib->touch = gib_touch;
-		vscale = 0.5;
+		vscale = 0.5f;
 	}
 	else
 	{
 		gib->movetype = MOVETYPE_BOUNCE;
-		vscale = 1.0;
+		vscale = 1.0f;
 	}
 
 	VelocityForDamage(damage, vd);
@@ -295,12 +295,12 @@ ThrowHead(edict_t *self, const char *gibname, int damage, gibtype_t type)
 	{
 		self->movetype = MOVETYPE_BOUNCE;
 		self->touch = gib_touch;
-		vscale = 0.5;
+		vscale = 0.5f;
 	}
 	else
 	{
 		self->movetype = MOVETYPE_BOUNCE;
-		vscale = 1.0;
+		vscale = 1.0f;
 	}
 
 	VelocityForDamage(damage, vd);
@@ -721,7 +721,7 @@ SP_viewthing(edict_t *ent)
 	VectorSet(ent->maxs, 16, 16, 32);
 	ent->s.modelindex = SV_ModelIndex("models/objects/banner/tris.md2");
 	SV_LinkEdict(ent);
-	ent->nextthink = level.time + 0.5;
+	ent->nextthink = level.time + 0.5f;
 	ent->think = TH_viewthing;
 	return;
 }
@@ -942,7 +942,7 @@ func_object_touch(edict_t *self, edict_t *other, const cplane_t *plane,
 		return;
 	}
 
-	if (plane->normal[2] < 1.0)
+	if (plane->normal[2] < 1.0f)
 	{
 		return;
 	}
@@ -1067,7 +1067,7 @@ func_explosive_explode(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	}
 
 	/* bmodel origins are (0 0 0), we need to adjust that here */
-	VectorScale(self->size, 0.5, size);
+	VectorScale(self->size, 0.5f, size);
 	VectorAdd(self->absmin, size, origin);
 	VectorCopy(origin, self->s.origin);
 
@@ -1084,7 +1084,7 @@ func_explosive_explode(edict_t *self, edict_t *inflictor, edict_t *attacker,
 	VectorScale(self->velocity, 150, self->velocity);
 
 	/* start chunks towards the center */
-	VectorScale(size, 0.5, size);
+	VectorScale(size, 0.5f, size);
 
 	mass = self->mass;
 
@@ -1262,10 +1262,10 @@ barrel_explode(edict_t *self)
 	T_RadiusDamage(self, self->activator, self->dmg, NULL,
 			self->dmg + 40, MOD_BARREL);
 	VectorCopy(self->s.origin, save);
-	VectorMA(self->absmin, 0.5, self->size, self->s.origin);
+	VectorMA(self->absmin, 0.5f, self->size, self->s.origin);
 
 	/* a few big chunks */
-	spd = 1.5 * (float)self->dmg / 200.0;
+	spd = 1.5f * (float)self->dmg / 200.0f;
 	org[0] = self->s.origin[0] + crandom() * self->size[0];
 	org[1] = self->s.origin[1] + crandom() * self->size[1];
 	org[2] = self->s.origin[2] + crandom() * self->size[2];
@@ -1276,7 +1276,7 @@ barrel_explode(edict_t *self)
 	ThrowDebris(self, "models/objects/debris1/tris.md2", spd, org);
 
 	/* bottom corners */
-	spd = 1.75 * (float)self->dmg / 200.0;
+	spd = 1.75f * (float)self->dmg / 200.0f;
 	VectorCopy(self->absmin, org);
 	ThrowDebris(self, "models/objects/debris3/tris.md2", spd, org);
 	VectorCopy(self->absmin, org);
@@ -1972,12 +1972,12 @@ misc_viper_bomb_prethink(edict_t *self)
 
 	diff = self->timestamp - level.time;
 
-	if (diff < -1.0)
+	if (diff < -1.0f)
 	{
-		diff = -1.0;
+		diff = -1.0f;
 	}
 
-	VectorScale(MV(self)->dir, 1.0 + diff, v);
+	VectorScale(MV(self)->dir, 1.0f + diff, v);
 	v[2] = diff;
 
 	diff = self->s.angles[2];

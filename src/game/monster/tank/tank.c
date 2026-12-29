@@ -396,7 +396,7 @@ tank_pain(edict_t *self, edict_t *other /* other */,
 
 	if (damage <= 30)
 	{
-		if (random() > 0.2)
+		if (random() > 0.2f)
 		{
 			return;
 		}
@@ -649,7 +649,7 @@ tank_reattack_blaster(edict_t *self)
 		{
 			if (self->enemy->health > 0)
 			{
-				if (random() <= 0.6)
+				if (random() <= 0.6f)
 				{
 					MI(self)->currentmove = &tank_move_reattack_blast;
 					return;
@@ -867,7 +867,7 @@ tank_refire_rocket(edict_t *self)
 		{
 			if (visible(self, self->enemy))
 			{
-				if (random() <= 0.4)
+				if (random() <= 0.4f)
 				{
 					MI(self)->currentmove =
 						&tank_move_attack_fire_rocket;
@@ -917,7 +917,7 @@ tank_attack(edict_t *self)
 
 	if (range <= 125)
 	{
-		if (r < 0.4)
+		if (r < 0.4f)
 		{
 			MI(self)->currentmove = &tank_move_attack_chain;
 		}
@@ -928,7 +928,7 @@ tank_attack(edict_t *self)
 	}
 	else if (range <= 250)
 	{
-		if (r < 0.5)
+		if (r < 0.5f)
 		{
 			MI(self)->currentmove = &tank_move_attack_chain;
 		}
@@ -939,14 +939,14 @@ tank_attack(edict_t *self)
 	}
 	else
 	{
-		if (r < 0.33)
+		if (r < 0.33f)
 		{
 			MI(self)->currentmove = &tank_move_attack_chain;
 		}
-		else if (r < 0.66)
+		else if (r < 0.66f)
 		{
 			MI(self)->currentmove = &tank_move_attack_pre_rocket;
-			self->pain_debounce_time = level.time + 5.0;    /* no pain for a while */
+			self->pain_debounce_time = level.time + 5.0f;    /* no pain for a while */
 		}
 		else
 		{

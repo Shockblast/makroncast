@@ -255,7 +255,7 @@ snap_door(edict_t *ent, int to_end)
 		{
 			/* untargeted loopers: resume the cycle upward */
 			ent->think = plat_go_up;
-			ent->nextthink = level.time + 3.0;
+			ent->nextthink = level.time + 3.0f;
 
 			if (VMU_Debug())
 			{
@@ -306,7 +306,7 @@ snap_door(edict_t *ent, int to_end)
 		if (is_plat && !ent->targetname)
 		{
 			ent->think = plat_go_down;
-			ent->nextthink = level.time + 3.0;
+			ent->nextthink = level.time + 3.0f;
 
 			if (VMU_Debug())
 			{

@@ -81,13 +81,13 @@ realcheck:
 	start[2] = mins[2];
 
 	/* the midpoint must be within 16 of the bottom */
-	start[0] = stop[0] = (mins[0] + maxs[0]) * 0.5;
-	start[1] = stop[1] = (mins[1] + maxs[1]) * 0.5;
+	start[0] = stop[0] = (mins[0] + maxs[0]) * 0.5f;
+	start[1] = stop[1] = (mins[1] + maxs[1]) * 0.5f;
 	stop[2] = start[2] - 2 * STEPSIZE;
 	trace = SV_Trace(start, vec3_origin, vec3_origin,
 			stop, ent, MASK_MONSTERSOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return false;
 	}
@@ -105,12 +105,12 @@ realcheck:
 			trace = SV_Trace(start, vec3_origin, vec3_origin,
 					stop, ent, MASK_MONSTERSOLID);
 
-			if ((trace.fraction != 1.0) && (trace.endpos[2] > bottom))
+			if ((trace.fraction != 1.0f) && (trace.endpos[2] > bottom))
 			{
 				bottom = trace.endpos[2];
 			}
 
-			if ((trace.fraction == 1.0) || (mid - trace.endpos[2] > STEPSIZE))
+			if ((trace.fraction == 1.0f) || (mid - trace.endpos[2] > STEPSIZE))
 			{
 				return false;
 			}
@@ -436,6 +436,7 @@ SV_StepDirection(edict_t *ent, float yaw, float dist)
 {
 	vec3_t move, oldorigin;
 	float delta;
+	mk_sincos_t sc;
 
 	if (!ent)
 	{
@@ -445,9 +446,9 @@ SV_StepDirection(edict_t *ent, float yaw, float dist)
 	ent->ideal_yaw = yaw;
 	M_ChangeYaw(ent);
 
-	yaw = yaw * M_PI * 2 / 360;
-	move[0] = cos(yaw) * dist;
-	move[1] = sin(yaw) * dist;
+	sc = MK_Sincosf(yaw * ((float)M_PI * 2.0f / 360.0f));
+	move[0] = sc.cos * dist;
+	move[1] = sc.sin * dist;
 	move[2] = 0;
 
 	VectorCopy(ent->s.origin, oldorigin);
@@ -679,6 +680,7 @@ qboolean
 M_walkmove(edict_t *ent, float yaw, float dist)
 {
 	vec3_t move;
+	mk_sincos_t sc;
 
 	if (!ent)
 	{
@@ -690,10 +692,10 @@ M_walkmove(edict_t *ent, float yaw, float dist)
 		return false;
 	}
 
-	yaw = yaw * M_PI * 2 / 360;
+	sc = MK_Sincosf(yaw * ((float)M_PI * 2.0f / 360.0f));
 
-	move[0] = cos(yaw) * dist;
-	move[1] = sin(yaw) * dist;
+	move[0] = sc.cos * dist;
+	move[1] = sc.sin * dist;
 	move[2] = 0;
 
 	return SV_movestep(ent, move, true);

@@ -59,11 +59,11 @@ jorg_search(edict_t *self)
 
 	r = random();
 
-	if (r <= 0.3)
+	if (r <= 0.3f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
-	else if (r <= 0.6)
+	else if (r <= 0.6f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_search2, 1, ATTN_NORM, 0);
 	}
@@ -523,7 +523,7 @@ jorg_reattack1(edict_t *self)
 
 	if (visible(self, self->enemy))
 	{
-		if (random() < 0.9)
+		if (random() < 0.9f)
 		{
 			MI(self)->currentmove = &jorg_move_attack1;
 		}
@@ -576,7 +576,7 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 	   pain frames if he takes little damage */
 	if (damage <= 40)
 	{
-		if (random() <= 0.6)
+		if (random() <= 0.6f)
 		{
 			return;
 		}
@@ -586,7 +586,7 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 	   lessen the chance of him going into pain */
 	if ((self->s.frame >= FRAME_attak101) && (self->s.frame <= FRAME_attak108))
 	{
-		if (random() <= 0.005)
+		if (random() <= 0.005f)
 		{
 			return;
 		}
@@ -594,7 +594,7 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 
 	if ((self->s.frame >= FRAME_attak109) && (self->s.frame <= FRAME_attak114))
 	{
-		if (random() <= 0.00005)
+		if (random() <= 0.00005f)
 		{
 			return;
 		}
@@ -602,7 +602,7 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 
 	if ((self->s.frame >= FRAME_attak201) && (self->s.frame <= FRAME_attak208))
 	{
-		if (random() <= 0.005)
+		if (random() <= 0.005f)
 		{
 			return;
 		}
@@ -627,7 +627,7 @@ jorg_pain(edict_t *self, edict_t *other /* unused */,
 	}
 	else
 	{
-		if (random() <= 0.3)
+		if (random() <= 0.3f)
 		{
 			GAME_StartSound(self, CHAN_VOICE, sound_pain3, 1, ATTN_NORM, 0);
 			MI(self)->currentmove = &jorg_move_pain3;
@@ -675,7 +675,7 @@ jorg_firebullet_right(edict_t *self)
 	G_ProjectSource(self->s.origin, monster_flash_offset[MZ2_JORG_MACHINEGUN_R1],
 			forward, right, start);
 
-	VectorMA(self->enemy->s.origin, -0.2, self->enemy->velocity, target);
+	VectorMA(self->enemy->s.origin, -0.2f, self->enemy->velocity, target);
 	target[2] += self->enemy->viewheight;
 	VectorSubtract(target, start, forward);
 	VectorNormalize(forward);
@@ -700,7 +700,7 @@ jorg_firebullet_left(edict_t *self)
 	G_ProjectSource(self->s.origin, monster_flash_offset[MZ2_JORG_MACHINEGUN_L1],
 			forward, right, start);
 
-	VectorMA(self->enemy->s.origin, -0.2, self->enemy->velocity, target);
+	VectorMA(self->enemy->s.origin, -0.2f, self->enemy->velocity, target);
 	target[2] += self->enemy->viewheight;
 	VectorSubtract(target, start, forward);
 	VectorNormalize(forward);
@@ -730,7 +730,7 @@ jorg_attack(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.75)
+	if (random() <= 0.75f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_attack1, 1, ATTN_NORM, 0);
 		self->s.sound = SV_SoundIndex("boss3/w_loop.wav");
@@ -839,15 +839,15 @@ Jorg_CheckAttack(edict_t *self)
 
 	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_NEAR)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_MID)
 	{
-		chance = 0.2;
+		chance = 0.2f;
 	}
 	else
 	{
@@ -863,7 +863,7 @@ Jorg_CheckAttack(edict_t *self)
 
 	if (self->flags & FL_FLY)
 	{
-		if (random() < 0.3)
+		if (random() < 0.3f)
 		{
 			MI(self)->attack_state = AS_SLIDING;
 		}

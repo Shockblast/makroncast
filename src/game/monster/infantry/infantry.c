@@ -343,18 +343,18 @@ infantry_pain(edict_t *self, edict_t *other /* unused */,
 }
 
 vec3_t aimangles[] = {
-	{0.0, 5.0, 0.0},
-	{10.0, 15.0, 0.0},
-	{20.0, 25.0, 0.0},
-	{25.0, 35.0, 0.0},
-	{30.0, 40.0, 0.0},
-	{30.0, 45.0, 0.0},
-	{25.0, 50.0, 0.0},
-	{20.0, 40.0, 0.0},
-	{15.0, 35.0, 0.0},
-	{40.0, 35.0, 0.0},
-	{70.0, 35.0, 0.0},
-	{90.0, 35.0, 0.0}
+	{0.0f, 5.0f, 0.0f},
+	{10.0f, 15.0f, 0.0f},
+	{20.0f, 25.0f, 0.0f},
+	{25.0f, 35.0f, 0.0f},
+	{30.0f, 40.0f, 0.0f},
+	{30.0f, 45.0f, 0.0f},
+	{25.0f, 50.0f, 0.0f},
+	{20.0f, 40.0f, 0.0f},
+	{15.0f, 35.0f, 0.0f},
+	{40.0f, 35.0f, 0.0f},
+	{70.0f, 35.0f, 0.0f},
+	{90.0f, 35.0f, 0.0f}
 };
 
 void
@@ -379,7 +379,7 @@ InfantryMachineGun(edict_t *self)
 
 		if (self->enemy)
 		{
-			VectorMA(self->enemy->s.origin, -0.2, self->enemy->velocity, target);
+			VectorMA(self->enemy->s.origin, -0.2f, self->enemy->velocity, target);
 			target[2] += self->enemy->viewheight;
 			VectorSubtract(target, start, forward);
 			VectorNormalize(forward);
@@ -663,7 +663,7 @@ infantry_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		return;
 	}
 
-	if (random() > 0.25)
+	if (random() > 0.25f)
 	{
 		return;
 	}

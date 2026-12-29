@@ -350,7 +350,7 @@ visible(const edict_t *self, const edict_t *other)
 	spot2[2] += other->viewheight;
 	trace = SV_Trace(spot1, vec3_origin, vec3_origin, spot2, self, MASK_OPAQUE);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
@@ -380,7 +380,7 @@ infront(edict_t *self, edict_t *other)
 	VectorNormalize(vec);
 	dot = DotProduct(vec, forward);
 
-	if (dot > 0.3)
+	if (dot > 0.3f)
 	{
 		return true;
 	}
@@ -807,15 +807,15 @@ M_CheckAttack(edict_t *self)
 
 	if (MI(self)->aiflags & AI_STAND_GROUND)
 	{
-		chance = 0.4;
+		chance = 0.4f;
 	}
 	else if (enemy_range == RANGE_NEAR)
 	{
-		chance = 0.1;
+		chance = 0.1f;
 	}
 	else if (enemy_range == RANGE_MID)
 	{
-		chance = 0.02;
+		chance = 0.02f;
 	}
 	else
 	{
@@ -824,7 +824,7 @@ M_CheckAttack(edict_t *self)
 
 	if (skill->value == SKILL_EASY)
 	{
-		chance *= 0.5;
+		chance *= 0.5f;
 	}
 	else if (skill->value >= SKILL_HARD)
 	{
@@ -840,7 +840,7 @@ M_CheckAttack(edict_t *self)
 
 	if (self->flags & FL_FLY)
 	{
-		if (random() < 0.3)
+		if (random() < 0.3f)
 		{
 			MI(self)->attack_state = AS_SLIDING;
 		}
@@ -992,7 +992,7 @@ ai_checkattack(edict_t *self)
 
 		if ((MI(self)->aiflags & AI_SOUND_TARGET) && !visible(self, self->goalentity))
 		{
-			if ((level.time - self->enemy->last_sound_time) > 5.0)
+			if ((level.time - self->enemy->last_sound_time) > 5.0f)
 			{
 				if (self->goalentity == self->enemy)
 				{
@@ -1294,7 +1294,7 @@ ai_run(edict_t *self, float dist)
 			{
 				if (left < 1)
 				{
-					VectorSet(v, d2 * left * 0.5, -16, 0);
+					VectorSet(v, d2 * left * 0.5f, -16, 0);
 					G_ProjectSource(self->s.origin, v, v_forward,
 							v_right, left_target);
 				}
@@ -1311,7 +1311,7 @@ ai_run(edict_t *self, float dist)
 			{
 				if (right < 1)
 				{
-					VectorSet(v, d2 * right * 0.5, 16, 0);
+					VectorSet(v, d2 * right * 0.5f, 16, 0);
 					G_ProjectSource(self->s.origin, v, v_forward, v_right,
 							right_target);
 				}

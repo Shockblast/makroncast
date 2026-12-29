@@ -92,7 +92,7 @@ monster_fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir,
 		return;
 	}
 
-	fire_grenade(self, start, aimdir, damage, speed, 2.5, damage + 40);
+	fire_grenade(self, start, aimdir, damage, speed, 2.5f, damage + 40);
 
 	GAME_WriteByte(svc_muzzleflash2);
 	GAME_WriteShort(self - g_edicts);
@@ -200,7 +200,7 @@ M_FlyCheck(edict_t *self)
 		return;
 	}
 
-	if (random() > 0.5)
+	if (random() > 0.5f)
 	{
 		return;
 	}
@@ -246,13 +246,13 @@ M_CheckGround(edict_t *ent)
 	   is solid the entity is on ground */
 	point[0] = ent->s.origin[0];
 	point[1] = ent->s.origin[1];
-	point[2] = ent->s.origin[2] - 0.25;
+	point[2] = ent->s.origin[2] - 0.25f;
 
 	trace = SV_Trace(ent->s.origin, ent->mins, ent->maxs, point,
 			ent, MASK_MONSTERSOLID);
 
 	/* check steepness */
-	if ((trace.plane.normal[2] < 0.7) && !trace.startsolid)
+	if ((trace.plane.normal[2] < 0.7f) && !trace.startsolid)
 	{
 		ent->groundentity = NULL;
 		return;
@@ -334,7 +334,7 @@ M_WorldEffects(edict_t *ent)
 				/* drown! */
 				if (ent->pain_debounce_time < level.time)
 				{
-					dmg = 2 + 2 * floor(level.time - ent->air_finished);
+					dmg = 2 + 2 * floorf(level.time - ent->air_finished);
 
 					if (dmg > 15)
 					{
@@ -358,7 +358,7 @@ M_WorldEffects(edict_t *ent)
 				/* suffocate! */
 				if (ent->pain_debounce_time < level.time)
 				{
-					dmg = 2 + 2 * floor(level.time - ent->air_finished);
+					dmg = 2 + 2 * floorf(level.time - ent->air_finished);
 
 					if (dmg > 15)
 					{
@@ -389,7 +389,7 @@ M_WorldEffects(edict_t *ent)
 	{
 		if (ent->damage_debounce_time < level.time)
 		{
-			ent->damage_debounce_time = level.time + 0.2;
+			ent->damage_debounce_time = level.time + 0.2f;
 			T_Damage(ent, world, world, vec3_origin, ent->s.origin,
 					vec3_origin, 10 * ent->waterlevel, 0, 0, MOD_LAVA);
 		}
@@ -411,7 +411,7 @@ M_WorldEffects(edict_t *ent)
 		{
 			if (ent->watertype & CONTENTS_LAVA)
 			{
-				if (random() <= 0.5)
+				if (random() <= 0.5f)
 				{
 					GAME_StartSound(ent, CHAN_BODY, SV_SoundIndex(
 									"player/lava1.wav"), 1, ATTN_NORM, 0);

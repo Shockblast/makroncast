@@ -184,7 +184,7 @@ gunner_fidget(edict_t *self)
 		return;
 	}
 
-	if (random() <= 0.05)
+	if (random() <= 0.05f)
 	{
 		MI(self)->currentmove = &gunner_move_fidget;
 	}
@@ -533,7 +533,7 @@ gunner_duck_down(edict_t *self)
 
 	if (skill->value >= SKILL_HARD)
 	{
-		if (random() > 0.5)
+		if (random() > 0.5f)
 		{
 			GunnerGrenade(self);
 		}
@@ -604,7 +604,7 @@ gunner_dodge(edict_t *self, edict_t *attacker, float eta /* unused */)
 		return;
 	}
 
-	if (random() > 0.25)
+	if (random() > 0.25f)
 	{
 		return;
 	}
@@ -651,7 +651,7 @@ GunnerFire(edict_t *self)
 
 	/* project enemy back a bit and target there */
 	VectorCopy(self->enemy->s.origin, target);
-	VectorMA(target, -0.2, self->enemy->velocity, target);
+	VectorMA(target, -0.2f, self->enemy->velocity, target);
 	target[2] += self->enemy->viewheight;
 
 	VectorSubtract(target, start, aim);
@@ -801,7 +801,7 @@ gunner_attack(edict_t *self)
 	}
 	else
 	{
-		if (random() <= 0.5)
+		if (random() <= 0.5f)
 		{
 			MI(self)->currentmove = &gunner_move_attack_grenade;
 		}
@@ -835,7 +835,7 @@ gunner_refire_chain(edict_t *self)
 	{
 		if (visible(self, self->enemy))
 		{
-			if (random() <= 0.5)
+			if (random() <= 0.5f)
 			{
 				MI(self)->currentmove = &gunner_move_fire_chain;
 				return;

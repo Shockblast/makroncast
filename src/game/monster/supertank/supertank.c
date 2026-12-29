@@ -57,7 +57,7 @@ supertank_search(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_search1, 1, ATTN_NORM, 0);
 	}
@@ -553,7 +553,7 @@ supertank_reattack1(edict_t *self)
 
 	if (visible(self, self->enemy))
 	{
-		if (random() < 0.9)
+		if (random() < 0.9f)
 		{
 			MI(self)->currentmove = &supertank_move_attack1;
 		}
@@ -590,7 +590,7 @@ supertank_pain(edict_t *self, edict_t *other /* unused */,
 	/* Lessen the chance of him going into his pain frames */
 	if (damage <= 25)
 	{
-		if (random() < 0.2)
+		if (random() < 0.2f)
 		{
 			return;
 		}
@@ -728,7 +728,7 @@ supertank_attack(edict_t *self)
 	else
 	{
 		/* fire rockets more often at distance */
-		if (random() < 0.3)
+		if (random() < 0.3f)
 		{
 			MI(self)->currentmove = &supertank_move_attack1;
 		}
@@ -832,7 +832,7 @@ BossExplode(edict_t *self)
 	GAME_WritePos(org);
 	SV_Multicast(self->s.origin, MULTICAST_PVS);
 
-	self->nextthink = level.time + 0.1;
+	self->nextthink = level.time + 0.1f;
 }
 
 void

@@ -124,7 +124,7 @@ findradius(edict_t *from, const vec3_t org, float rad)
 		for (j = 0; j < 3; j++)
 		{
 			eorg[j] = org[j] - (from->s.origin[j] +
-					   (from->mins[j] + from->maxs[j]) * 0.5);
+					   (from->mins[j] + from->maxs[j]) * 0.5f);
 		}
 
 		if (VectorLength(eorg) > rad)
@@ -417,7 +417,7 @@ vectoyaw(vec3_t vec)
 	}
 	else
 	{
-		yaw = (int)(atan2(vec[YAW], vec[PITCH]) * 180 / M_PI);
+		yaw = (int)(atan2f(vec[YAW], vec[PITCH]) * 180.0f / (float)M_PI);
 
 		if (yaw < 0)
 		{
@@ -451,7 +451,7 @@ vectoangles(const vec3_t value, vec3_t angles)
 	{
 		if (value[0])
 		{
-			yaw = (int)(atan2(value[1], value[0]) * 180 / M_PI);
+			yaw = (int)(atan2f(value[1], value[0]) * 180.0f / (float)M_PI);
 		}
 		else if (value[1] > 0)
 		{
@@ -467,8 +467,8 @@ vectoangles(const vec3_t value, vec3_t angles)
 			yaw += 360;
 		}
 
-		forward = sqrt(value[0] * value[0] + value[1] * value[1]);
-		pitch = (int)(atan2(value[2], forward) * 180 / M_PI);
+		forward = sqrtf(value[0] * value[0] + value[1] * value[1]);
+		pitch = (int)(atan2f(value[2], forward) * 180.0f / (float)M_PI);
 
 		if (pitch < 0)
 		{
@@ -510,7 +510,7 @@ G_InitEdict(edict_t *e)
 
 	e->inuse = true;
 	e->classname = "noclass";
-	e->gravity = 1.0;
+	e->gravity = 1.0f;
 	/* Clear the network state: a reused slot must not inherit the previous
 	   occupant's modelindex/frame/effects/etc. Stale s.effects (e.g.
 	   EF_ANIM_ALLFAST from a BFG bolt) makes the client synthesize frames

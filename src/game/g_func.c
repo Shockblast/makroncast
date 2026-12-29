@@ -135,7 +135,7 @@ Move_Begin(edict_t *ent)
 	}
 
 	VectorScale(MV(ent)->dir, MV(ent)->speed, ent->velocity);
-	frames = floor(
+	frames = floorf(
 			(MV(ent)->remaining_distance /
 			 MV(ent)->speed) / FRAMETIME);
 	MV(ent)->remaining_distance -= frames * MV(ent)->speed *
@@ -223,7 +223,7 @@ AngleMove_Final(edict_t *ent)
 		return;
 	}
 
-	VectorScale(move, 1.0 / FRAMETIME, ent->avelocity);
+	VectorScale(move, 1.0f / FRAMETIME, ent->avelocity);
 
 	ent->think = AngleMove_Done;
 	ent->nextthink = level.time + FRAMETIME;
@@ -264,10 +264,10 @@ AngleMove_Begin(edict_t *ent)
 		return;
 	}
 
-	frames = floor(traveltime / FRAMETIME);
+	frames = floorf(traveltime / FRAMETIME);
 
 	/* scale the destdelta vector by the time spent traveling to get velocity */
-	VectorScale(destdelta, 1.0 / traveltime, ent->avelocity);
+	VectorScale(destdelta, 1.0f / traveltime, ent->avelocity);
 
 	/* set nextthink to trigger a think when dest is reached */
 	ent->nextthink = level.time + frames * FRAMETIME;
@@ -330,7 +330,7 @@ plat_CalcAcceleratedMove(moveinfo_t *moveinfo)
 			 moveinfo->decel) / (moveinfo->accel * moveinfo->decel);
 		moveinfo->move_speed =
 			(-2 +
-			 sqrt(4 - 4 * f * (-2 * moveinfo->remaining_distance))) / (2 * f);
+			 sqrtf(4 - 4 * f * (-2 * moveinfo->remaining_distance))) / (2 * f);
 		decel_dist = AccelerationDistance(moveinfo->move_speed, moveinfo->decel);
 	}
 
@@ -384,7 +384,7 @@ plat_Accelerate(moveinfo_t *moveinfo)
 			p1_distance = moveinfo->remaining_distance -
 						  moveinfo->decel_distance;
 			p2_distance = moveinfo->move_speed *
-						  (1.0 - (p1_distance / moveinfo->move_speed));
+						  (1.0f - (p1_distance / moveinfo->move_speed));
 			distance = p1_distance + p2_distance;
 			if (!distance)
 			{
@@ -428,8 +428,8 @@ plat_Accelerate(moveinfo_t *moveinfo)
 		   and cross over the decel_distance; figure the average speed for the
 		   entire move */
 		p1_distance = moveinfo->remaining_distance - moveinfo->decel_distance;
-		p1_speed = (old_speed + moveinfo->move_speed) / 2.0;
-		p2_distance = moveinfo->move_speed * (1.0 - (p1_distance / p1_speed));
+		p1_speed = (old_speed + moveinfo->move_speed) / 2.0f;
+		p2_distance = moveinfo->move_speed * (1.0f - (p1_distance / p1_speed));
 		distance = p1_distance + p2_distance;
 		moveinfo->current_speed =
 			(p1_speed *
@@ -591,7 +591,7 @@ plat_blocked(edict_t *self, edict_t *other)
 		if (other->inuse)
 		{
 			/* Hack for entity without it's origin near the model */
-			VectorMA (other->absmin, 0.5, other->size, other->s.origin);
+			VectorMA (other->absmin, 0.5f, other->size, other->s.origin);
 			BecomeExplosion1(other);
 		}
 
@@ -731,13 +731,13 @@ plat_spawn_inside_trigger(edict_t *ent)
 
 	if (tmax[0] - tmin[0] <= 0)
 	{
-		tmin[0] = (ent->mins[0] + ent->maxs[0]) * 0.5;
+		tmin[0] = (ent->mins[0] + ent->maxs[0]) * 0.5f;
 		tmax[0] = tmin[0] + 1;
 	}
 
 	if (tmax[1] - tmin[1] <= 0)
 	{
-		tmin[1] = (ent->mins[1] + ent->maxs[1]) * 0.5;
+		tmin[1] = (ent->mins[1] + ent->maxs[1]) * 0.5f;
 		tmax[1] = tmin[1] + 1;
 	}
 
@@ -794,7 +794,7 @@ SP_func_plat(edict_t *ent)
 	}
 	else
 	{
-		ent->speed *= 0.1;
+		ent->speed *= 0.1f;
 	}
 
 	if (!ent->accel)
@@ -803,7 +803,7 @@ SP_func_plat(edict_t *ent)
 	}
 	else
 	{
-		ent->accel *= 0.1;
+		ent->accel *= 0.1f;
 	}
 
 	if (!ent->decel)
@@ -812,7 +812,7 @@ SP_func_plat(edict_t *ent)
 	}
 	else
 	{
-		ent->decel *= 0.1;
+		ent->decel *= 0.1f;
 	}
 
 	if (!ent->dmg)
@@ -962,15 +962,15 @@ SP_func_rotating(edict_t *ent)
 
 	if (ent->spawnflags & 4)
 	{
-		ent->movedir[2] = 1.0;
+		ent->movedir[2] = 1.0f;
 	}
 	else if (ent->spawnflags & 8)
 	{
-		ent->movedir[0] = 1.0;
+		ent->movedir[0] = 1.0f;
 	}
 	else /* Z_AXIS */
 	{
-		ent->movedir[1] = 1.0;
+		ent->movedir[1] = 1.0f;
 	}
 
 	/* check for reverse rotation */
@@ -1216,9 +1216,9 @@ SP_func_button(edict_t *ent)
 	}
 
 	VectorCopy(ent->s.origin, ent->pos1);
-	abs_movedir[0] = fabs(ent->movedir[0]);
-	abs_movedir[1] = fabs(ent->movedir[1]);
-	abs_movedir[2] = fabs(ent->movedir[2]);
+	abs_movedir[0] = fabsf(ent->movedir[0]);
+	abs_movedir[1] = fabsf(ent->movedir[1]);
+	abs_movedir[2] = fabsf(ent->movedir[2]);
 	dist = abs_movedir[0] * ent->size[0] + abs_movedir[1] * ent->size[1] +
 		   abs_movedir[2] * ent->size[2] - st.lip;
 	VectorMA(ent->pos1, dist, ent->movedir, ent->pos2);
@@ -1529,7 +1529,7 @@ Touch_DoorTrigger(edict_t *self, edict_t *other, const cplane_t *plane /* unused
 		return;
 	}
 
-	self->touch_debounce_time = level.time + 1.0;
+	self->touch_debounce_time = level.time + 1.0f;
 
 	door_use(self->owner, other, other);
 }
@@ -1555,11 +1555,11 @@ Think_CalcMoveSpeed(edict_t *self)
 	}
 
 	/* find the smallest distance any member of the team will be moving */
-	min = fabs(MV(self)->distance);
+	min = fabsf(MV(self)->distance);
 
 	for (ent = self->teamchain; ent; ent = ent->teamchain)
 	{
-		dist = fabs(MV(ent)->distance);
+		dist = fabsf(MV(ent)->distance);
 
 		if (dist < min)
 		{
@@ -1572,7 +1572,7 @@ Think_CalcMoveSpeed(edict_t *self)
 	/* adjust speeds so they will all complete at the same time */
 	for (ent = self; ent; ent = ent->teamchain)
 	{
-		newspeed = fabs(MV(ent)->distance) / time;
+		newspeed = fabsf(MV(ent)->distance) / time;
 		ratio = newspeed / MV(ent)->speed;
 
 		if (MV(ent)->accel == MV(ent)->speed)
@@ -1665,7 +1665,7 @@ door_blocked(edict_t *self, edict_t *other)
 		if (other->inuse)
 		{
 			/* Hack for entitiy without their origin near the model */
-			VectorMA (other->absmin, 0.5, other->size, other->s.origin);
+			VectorMA (other->absmin, 0.5f, other->size, other->s.origin);
 			BecomeExplosion1(other);
 		}
 
@@ -1739,7 +1739,7 @@ door_touch(edict_t *self, edict_t *other, const cplane_t *plane /* unused */, co
 		return;
 	}
 
-	self->touch_debounce_time = level.time + 5.0;
+	self->touch_debounce_time = level.time + 5.0f;
 
 	GAME_Centerprintf(other, "%s", self->message);
 	GAME_StartSound(other, CHAN_AUTO, SV_SoundIndex("misc/talk1.wav"), 1, ATTN_NORM, 0);
@@ -1808,9 +1808,9 @@ SP_func_door(edict_t *ent)
 
 	/* calculate second position */
 	VectorCopy(ent->s.origin, ent->pos1);
-	abs_movedir[0] = fabs(ent->movedir[0]);
-	abs_movedir[1] = fabs(ent->movedir[1]);
-	abs_movedir[2] = fabs(ent->movedir[2]);
+	abs_movedir[0] = fabsf(ent->movedir[0]);
+	abs_movedir[1] = fabsf(ent->movedir[1]);
+	abs_movedir[2] = fabsf(ent->movedir[2]);
 	MV(ent)->distance = abs_movedir[0] * ent->size[0] + abs_movedir[1] *
 							 ent->size[1] + abs_movedir[2] * ent->size[2] -
 							 st.lip;
@@ -1925,15 +1925,15 @@ SP_func_door_rotating(edict_t *ent)
 
 	if (ent->spawnflags & DOOR_X_AXIS)
 	{
-		ent->movedir[2] = 1.0;
+		ent->movedir[2] = 1.0f;
 	}
 	else if (ent->spawnflags & DOOR_Y_AXIS)
 	{
-		ent->movedir[0] = 1.0;
+		ent->movedir[0] = 1.0f;
 	}
 	else /* Z_AXIS */
 	{
-		ent->movedir[1] = 1.0;
+		ent->movedir[1] = 1.0f;
 	}
 
 	/* check for reverse rotation */
@@ -2099,9 +2099,9 @@ SP_func_water(edict_t *self)
 
 	/* calculate second position */
 	VectorCopy(self->s.origin, self->pos1);
-	abs_movedir[0] = fabs(self->movedir[0]);
-	abs_movedir[1] = fabs(self->movedir[1]);
-	abs_movedir[2] = fabs(self->movedir[2]);
+	abs_movedir[0] = fabsf(self->movedir[0]);
+	abs_movedir[1] = fabsf(self->movedir[1]);
+	abs_movedir[2] = fabsf(self->movedir[2]);
 	MV(self)->distance = abs_movedir[0] * self->size[0] + abs_movedir[1] *
 							  self->size[1] + abs_movedir[2] * self->size[2] -
 							  st.lip;
@@ -2189,7 +2189,7 @@ train_blocked(edict_t *self, edict_t *other)
 		if (other->inuse)
 		{
 			/* Hack for entity without an origin near the model */
-			VectorMA (other->absmin, 0.5, other->size, other->s.origin);
+			VectorMA (other->absmin, 0.5f, other->size, other->s.origin);
 			BecomeExplosion1(other);
 		}
 
@@ -2206,7 +2206,7 @@ train_blocked(edict_t *self, edict_t *other)
 		return;
 	}
 
-	self->touch_debounce_time = level.time + 0.5;
+	self->touch_debounce_time = level.time + 0.5f;
 	T_Damage(other, self, self, vec3_origin, other->s.origin,
 			vec3_origin, self->dmg, 1, 0, MOD_CRUSH);
 }
@@ -2659,7 +2659,7 @@ SP_func_timer(edict_t *self)
 
 	if (!self->wait)
 	{
-		self->wait = 1.0;
+		self->wait = 1.0f;
 	}
 
 	self->use = func_timer_use;
@@ -2673,7 +2673,7 @@ SP_func_timer(edict_t *self)
 
 	if (self->spawnflags & 1)
 	{
-		self->nextthink = level.time + 1.0 + st.pausetime + self->delay +
+		self->nextthink = level.time + 1.0f + st.pausetime + self->delay +
 						  self->wait + crandom() * self->random;
 		self->activator = self;
 	}
@@ -2799,7 +2799,7 @@ door_secret_move1(edict_t *self)
 		return;
 	}
 
-	self->nextthink = level.time + 1.0;
+	self->nextthink = level.time + 1.0f;
 	self->think = door_secret_move2;
 }
 
@@ -2852,7 +2852,7 @@ door_secret_move5(edict_t *self)
 		return;
 	}
 
-	self->nextthink = level.time + 1.0;
+	self->nextthink = level.time + 1.0f;
 	self->think = door_secret_move6;
 }
 
@@ -2903,7 +2903,7 @@ door_secret_blocked(edict_t *self, edict_t *other)
 		if (other->inuse)
 		{
 			/* Hack for entities without their origin near the model */
-			VectorMA (other->absmin, 0.5, other->size, other->s.origin);
+			VectorMA (other->absmin, 0.5f, other->size, other->s.origin);
 			BecomeExplosion1(other);
 		}
 
@@ -2915,7 +2915,7 @@ door_secret_blocked(edict_t *self, edict_t *other)
 		return;
 	}
 
-	self->touch_debounce_time = level.time + 0.5;
+	self->touch_debounce_time = level.time + 0.5f;
 
 	T_Damage(other, self, self, vec3_origin, other->s.origin,
 			vec3_origin, self->dmg, 1, 0, MOD_CRUSH);
@@ -2982,18 +2982,18 @@ SP_func_door_secret(edict_t *ent)
 	/* calculate positions */
 	AngleVectors(ent->s.angles, forward, right, up);
 	VectorClear(ent->s.angles);
-	side = 1.0 - (ent->spawnflags & SECRET_1ST_LEFT);
+	side = 1.0f - (ent->spawnflags & SECRET_1ST_LEFT);
 
 	if (ent->spawnflags & SECRET_1ST_DOWN)
 	{
-		width = fabs(DotProduct(up, ent->size));
+		width = fabsf(DotProduct(up, ent->size));
 	}
 	else
 	{
-		width = fabs(DotProduct(right, ent->size));
+		width = fabsf(DotProduct(right, ent->size));
 	}
 
-	length = fabs(DotProduct(forward, ent->size));
+	length = fabsf(DotProduct(forward, ent->size));
 
 	if (ent->spawnflags & SECRET_1ST_DOWN)
 	{

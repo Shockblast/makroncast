@@ -192,9 +192,9 @@ BeginIntermission(const edict_t *targ)
 	   clutterings */
 	if (!Q_stricmp(level.mapname, "fact1"))
 	{
-		level.intermission_origin[0] = 1037.0;
-		level.intermission_origin[1] = 1100.0;
-		level.intermission_origin[2] = 222.0;
+		level.intermission_origin[0] = 1037.0f;
+		level.intermission_origin[1] = 1100.0f;
+		level.intermission_origin[2] = 222.0f;
 	}
 
 	/* move all clients to the intermission point */

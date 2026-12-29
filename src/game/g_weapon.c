@@ -47,7 +47,7 @@ check_dodge(edict_t *self, vec3_t start, vec3_t dir, int speed)
 	/* easy mode only ducks one quarter the time */
 	if (skill->value == SKILL_EASY)
 	{
-		if (random() > 0.25)
+		if (random() > 0.25f)
 		{
 			return;
 		}
@@ -153,7 +153,7 @@ fire_hit(edict_t *self, vec3_t aim, int damage, int kick)
 	}
 
 	/* do our special form of knockback here */
-	VectorMA(self->enemy->absmin, 0.5, self->enemy->size, v);
+	VectorMA(self->enemy->absmin, 0.5f, self->enemy->size, v);
 	VectorSubtract(v, point, v);
 	VectorNormalize(v);
 	VectorMA(self->enemy->velocity, kick, v, self->enemy->velocity);
@@ -191,7 +191,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 
 	tr = SV_Trace(self->s.origin, NULL, NULL, start, self, MASK_SHOT);
 
-	if (!(tr.fraction < 1.0))
+	if (!(tr.fraction < 1.0f))
 	{
 		vectoangles(aimdir, dir);
 		AngleVectors(dir, forward, right, up);
@@ -275,7 +275,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 	/* send gun puff / flash */
 	if (!((tr.surface) && (tr.surface->flags & SURF_SKY)))
 	{
-		if (tr.fraction < 1.0)
+		if (tr.fraction < 1.0f)
 		{
 			if (tr.ent->takedamage)
 			{
@@ -321,7 +321,7 @@ fire_lead(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int kick,
 		}
 
 		VectorAdd(water_start, tr.endpos, pos);
-		VectorScale(pos, 0.5, pos);
+		VectorScale(pos, 0.5f, pos);
 
 		GAME_WriteByte(svc_temp_entity);
 		GAME_WriteByte(TE_BUBBLETRAIL);
@@ -500,7 +500,7 @@ fire_blaster(edict_t *self, vec3_t start, vec3_t dir, int damage,
 
 	tr = SV_Trace(self->s.origin, NULL, NULL, bolt->s.origin, bolt, MASK_SHOT);
 
-	if (tr.fraction < 1.0)
+	if (tr.fraction < 1.0f)
 	{
 		VectorMA(bolt->s.origin, -10, dir, bolt->s.origin);
 		bolt->touch(bolt, tr.ent, NULL, NULL);
@@ -530,9 +530,9 @@ Grenade_Explode(edict_t *ent)
 		vec3_t dir;
 
 		VectorAdd(ent->enemy->mins, ent->enemy->maxs, v);
-		VectorMA(ent->enemy->s.origin, 0.5, v, v);
+		VectorMA(ent->enemy->s.origin, 0.5f, v, v);
 		VectorSubtract(ent->s.origin, v, v);
-		points = ent->dmg - 0.5 * VectorLength(v);
+		points = ent->dmg - 0.5f * VectorLength(v);
 		VectorSubtract(ent->enemy->s.origin, ent->s.origin, dir);
 
 		if (ent->spawnflags & 1)
@@ -563,7 +563,7 @@ Grenade_Explode(edict_t *ent)
 
 	T_RadiusDamage(ent, ent->owner, ent->dmg, ent->enemy, ent->dmg_radius, mod);
 
-	VectorMA(ent->s.origin, -0.02, ent->velocity, origin);
+	VectorMA(ent->s.origin, -0.02f, ent->velocity, origin);
 	GAME_WriteByte(svc_temp_entity);
 
 	if (ent->waterlevel)
@@ -619,7 +619,7 @@ Grenade_Touch(edict_t *ent, edict_t *other, const cplane_t *plane /* unused */, 
 	{
 		if (ent->spawnflags & 1)
 		{
-			if (random() > 0.5)
+			if (random() > 0.5f)
 			{
 				GAME_StartSound(ent, CHAN_VOICE, SV_SoundIndex(
 								"weapons/hgrenb1a.wav"), 1, ATTN_NORM, 0);
@@ -662,8 +662,8 @@ fire_grenade(edict_t *self, vec3_t start, vec3_t aimdir, int damage, int speed,
 	grenade = G_Spawn();
 	VectorCopy(start, grenade->s.origin);
 	VectorScale(aimdir, speed, grenade->velocity);
-	VectorMA(grenade->velocity, 200 + crandom() * 10.0, up, grenade->velocity);
-	VectorMA(grenade->velocity, crandom() * 10.0, right, grenade->velocity);
+	VectorMA(grenade->velocity, 200 + crandom() * 10.0f, up, grenade->velocity);
+	VectorMA(grenade->velocity, crandom() * 10.0f, right, grenade->velocity);
 	VectorSet(grenade->avelocity, 300, 300, 300);
 	grenade->movetype = MOVETYPE_BOUNCE;
 	grenade->clipmask = MASK_SHOT;
@@ -702,8 +702,8 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 	grenade = G_Spawn();
 	VectorCopy(start, grenade->s.origin);
 	VectorScale(aimdir, speed, grenade->velocity);
-	VectorMA(grenade->velocity, 200 + crandom() * 10.0, up, grenade->velocity);
-	VectorMA(grenade->velocity, crandom() * 10.0, right, grenade->velocity);
+	VectorMA(grenade->velocity, 200 + crandom() * 10.0f, up, grenade->velocity);
+	VectorMA(grenade->velocity, crandom() * 10.0f, right, grenade->velocity);
 	VectorSet(grenade->avelocity, 300, 300, 300);
 	grenade->movetype = MOVETYPE_BOUNCE;
 	grenade->clipmask = MASK_SHOT;
@@ -731,7 +731,7 @@ fire_grenade2(edict_t *self, vec3_t start, vec3_t aimdir, int damage,
 
 	grenade->s.sound = SV_SoundIndex("weapons/hgrenc1b.wav");
 
-	if (timer <= 0.0)
+	if (timer <= 0.0f)
 	{
 		Grenade_Explode(grenade);
 	}
@@ -772,7 +772,7 @@ rocket_touch(edict_t *ent, edict_t *other, const cplane_t *plane, const csurface
 	}
 
 	/* calculate position for the explosion entity */
-	VectorMA(ent->s.origin, -0.02, ent->velocity, origin);
+	VectorMA(ent->s.origin, -0.02f, ent->velocity, origin);
 
 	if (other->takedamage)
 	{
@@ -986,14 +986,14 @@ bfg_explode(edict_t *self)
 			}
 
 			VectorAdd(ent->mins, ent->maxs, v);
-			VectorMA(ent->s.origin, 0.5, v, v);
+			VectorMA(ent->s.origin, 0.5f, v, v);
 			VectorSubtract(self->s.origin, v, v);
 			dist = VectorLength(v);
-			points = self->radius_dmg * (1.0 - sqrt(dist / self->dmg_radius));
+			points = self->radius_dmg * (1.0f - sqrtf(dist / self->dmg_radius));
 
 			if (ent == self->owner)
 			{
-				points = points * 0.5;
+				points = points * 0.5f;
 			}
 
 			GAME_WriteByte(svc_temp_entity);
@@ -1131,7 +1131,7 @@ bfg_think(edict_t *self)
 			continue;
 		}
 
-		VectorMA(ent->absmin, 0.5, ent->size, point);
+		VectorMA(ent->absmin, 0.5f, ent->size, point);
 
 		VectorSubtract(point, self->s.origin, dir);
 		VectorNormalize(dir);

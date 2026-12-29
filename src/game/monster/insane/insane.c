@@ -59,19 +59,19 @@ insane_footstep(edict_t *self)
 
 	if (i == 0)
 	{
-		GAME_StartSound(self, CHAN_BODY, sound_step, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step, 0.7f, ATTN_NORM, 0);
 	}
 	else if (i == 1)
 	{
-		GAME_StartSound(self, CHAN_BODY, sound_step2, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step2, 0.7f, ATTN_NORM, 0);
 	}
 	else if (i == 2)
 	{
-		GAME_StartSound(self, CHAN_BODY, sound_step3, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step3, 0.7f, ATTN_NORM, 0);
 	}
 	else if (i == 3)
 	{
-		GAME_StartSound(self, CHAN_BODY, sound_step4, 0.7, ATTN_NORM, 0);
+		GAME_StartSound(self, CHAN_BODY, sound_step4, 0.7f, ATTN_NORM, 0);
 	}
 }
 
@@ -222,11 +222,11 @@ static mframe_t insane_frames_uptodown[] = {
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 
-	{ai_move, 2.7, NULL},
-	{ai_move, 4.1, NULL},
+	{ai_move, 2.7f, NULL},
+	{ai_move, 4.1f, NULL},
 	{ai_move, 6, NULL},
-	{ai_move, 7.6, NULL},
-	{ai_move, 3.6, NULL},
+	{ai_move, 7.6f, NULL},
+	{ai_move, 3.6f, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, insane_fist},
@@ -254,22 +254,22 @@ mmove_t insane_move_uptodown =
 };
 
 static mframe_t insane_frames_downtoup[] = {
-	{ai_move, -0.7, NULL}, /* 41 */
-	{ai_move, -1.2, NULL}, /* 42 */
-	{ai_move, -1.5, NULL}, /* 43 */
-	{ai_move, -4.5, NULL}, /* 44 */
-	{ai_move, -3.5, NULL}, /* 45 */
-	{ai_move, -0.2, NULL}, /* 46 */
+	{ai_move, -0.7f, NULL}, /* 41 */
+	{ai_move, -1.2f, NULL}, /* 42 */
+	{ai_move, -1.5f, NULL}, /* 43 */
+	{ai_move, -4.5f, NULL}, /* 44 */
+	{ai_move, -3.5f, NULL}, /* 45 */
+	{ai_move, -0.2f, NULL}, /* 46 */
 	{ai_move, 0, NULL}, /* 47 */
-	{ai_move, -1.3, NULL}, /* 48 */
+	{ai_move, -1.3f, NULL}, /* 48 */
 	{ai_move, -3, NULL}, /* 49 */
 	{ai_move, -2, NULL}, /* 50 */
 	{ai_move, 0, NULL}, /* 51 */
 	{ai_move, 0, NULL}, /* 52 */
 	{ai_move, 0, NULL}, /* 53 */
-	{ai_move, -3.3, NULL}, /* 54 */
-	{ai_move, -1.6, NULL}, /* 55 */
-	{ai_move, -0.3, NULL}, /* 56 */
+	{ai_move, -3.3f, NULL}, /* 54 */
+	{ai_move, -1.6f, NULL}, /* 55 */
+	{ai_move, -0.3f, NULL}, /* 56 */
 	{ai_move, 0, NULL}, /* 57 */
 	{ai_move, 0, NULL}, /* 58 */
 	{ai_move, 0, NULL}  /* 59 */
@@ -284,10 +284,10 @@ mmove_t insane_move_downtoup =
 };
 
 static mframe_t insane_frames_jumpdown[] = {
-	{ai_move, 0.2, NULL},
-	{ai_move, 11.5, NULL},
-	{ai_move, 5.1, NULL},
-	{ai_move, 7.1, NULL},
+	{ai_move, 0.2f, NULL},
+	{ai_move, 11.5f, NULL},
+	{ai_move, 5.1f, NULL},
+	{ai_move, 7.1f, NULL},
 	{ai_move, 0, NULL}
 };
 
@@ -311,8 +311,8 @@ static mframe_t insane_frames_down[] = {
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL}, /* 110 */
-	{ai_move, -1.7, NULL},
-	{ai_move, -1.6, NULL},
+	{ai_move, -1.7f, NULL},
+	{ai_move, -1.6f, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
@@ -351,15 +351,15 @@ static mframe_t insane_frames_down[] = {
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL}, /* 150 */
-	{ai_move, 0.5, NULL},
+	{ai_move, 0.5f, NULL},
 	{ai_move, 0, NULL},
-	{ai_move, -0.2, insane_scream},
+	{ai_move, -0.2f, insane_scream},
 	{ai_move, 0, NULL},
-	{ai_move, 0.2, NULL},
-	{ai_move, 0.4, NULL},
-	{ai_move, 0.6, NULL},
-	{ai_move, 0.8, NULL},
-	{ai_move, 0.7, NULL},
+	{ai_move, 0.2f, NULL},
+	{ai_move, 0.4f, NULL},
+	{ai_move, 0.6f, NULL},
+	{ai_move, 0.8f, NULL},
+	{ai_move, 0.7f, NULL},
 	{ai_move, 0, insane_checkup} /* 160 */
 };
 
@@ -373,17 +373,17 @@ mmove_t insane_move_down =
 
 static mframe_t insane_frames_walk_normal[] = {
 	{ai_walk, 0, insane_scream},
-	{ai_walk, 2.5, NULL},
-	{ai_walk, 3.5, NULL},
-	{ai_walk, 1.7, NULL},
-	{ai_walk, 2.3, NULL},
-	{ai_walk, 2.4, NULL},
-	{ai_walk, 2.2, insane_footstep},
-	{ai_walk, 4.2, NULL},
-	{ai_walk, 5.6, NULL},
-	{ai_walk, 3.3, NULL},
-	{ai_walk, 2.4, NULL},
-	{ai_walk, 0.9, NULL},
+	{ai_walk, 2.5f, NULL},
+	{ai_walk, 3.5f, NULL},
+	{ai_walk, 1.7f, NULL},
+	{ai_walk, 2.3f, NULL},
+	{ai_walk, 2.4f, NULL},
+	{ai_walk, 2.2f, insane_footstep},
+	{ai_walk, 4.2f, NULL},
+	{ai_walk, 5.6f, NULL},
+	{ai_walk, 3.3f, NULL},
+	{ai_walk, 2.4f, NULL},
+	{ai_walk, 0.9f, NULL},
 	{ai_walk, 0, insane_footstep}
 };
 
@@ -404,30 +404,30 @@ mmove_t insane_move_run_normal =
 
 static mframe_t insane_frames_walk_insane[] = {
 	{ai_walk, 0, insane_scream}, /* walk 1 */
-	{ai_walk, 3.4, NULL}, /* walk 2 */
-	{ai_walk, 3.6, NULL}, /* 3 */
-	{ai_walk, 2.9, NULL}, /* 4 */
-	{ai_walk, 2.2, NULL}, /* 5 */
-	{ai_walk, 2.6, NULL}, /* 6 */
+	{ai_walk, 3.4f, NULL}, /* walk 2 */
+	{ai_walk, 3.6f, NULL}, /* 3 */
+	{ai_walk, 2.9f, NULL}, /* 4 */
+	{ai_walk, 2.2f, NULL}, /* 5 */
+	{ai_walk, 2.6f, NULL}, /* 6 */
 	{ai_walk, 0, insane_footstep}, /* 7 */
-	{ai_walk, 0.7, NULL}, /* 8 */
-	{ai_walk, 4.8, NULL}, /* 9 */
-	{ai_walk, 5.3, NULL}, /* 10 */
-	{ai_walk, 1.1, NULL}, /* 11 */
+	{ai_walk, 0.7f, NULL}, /* 8 */
+	{ai_walk, 4.8f, NULL}, /* 9 */
+	{ai_walk, 5.3f, NULL}, /* 10 */
+	{ai_walk, 1.1f, NULL}, /* 11 */
 	{ai_walk, 2, insane_footstep}, /* 12 */
-	{ai_walk, 0.5, NULL}, /* 13 */
+	{ai_walk, 0.5f, NULL}, /* 13 */
 	{ai_walk, 0, NULL}, /* 14 */
 	{ai_walk, 0, NULL}, /* 15 */
-	{ai_walk, 4.9, NULL}, /* 16 */
-	{ai_walk, 6.7, NULL}, /* 17 */
-	{ai_walk, 3.8, NULL}, /* 18 */
+	{ai_walk, 4.9f, NULL}, /* 16 */
+	{ai_walk, 6.7f, NULL}, /* 17 */
+	{ai_walk, 3.8f, NULL}, /* 18 */
 	{ai_walk, 2, insane_footstep}, /* 19 */
-	{ai_walk, 0.2, NULL}, /* 20 */
+	{ai_walk, 0.2f, NULL}, /* 20 */
 	{ai_walk, 0, NULL}, /* 21 */
-	{ai_walk, 3.4, NULL}, /* 22 */
-	{ai_walk, 6.4, NULL}, /* 23 */
+	{ai_walk, 3.4f, NULL}, /* 22 */
+	{ai_walk, 6.4f, NULL}, /* 23 */
 	{ai_walk, 5, NULL}, /* 24 */
-	{ai_walk, 1.8, insane_footstep}, /* 25 */
+	{ai_walk, 1.8f, insane_footstep}, /* 25 */
 	{ai_walk, 0, NULL} /* 26 */
 };
 
@@ -499,14 +499,14 @@ mmove_t insane_move_stand_death =
 
 static mframe_t insane_frames_crawl[] = {
 	{ai_walk, 0, insane_scream},
-	{ai_walk, 1.5, NULL},
-	{ai_walk, 2.1, NULL},
-	{ai_walk, 3.6, NULL},
+	{ai_walk, 1.5f, NULL},
+	{ai_walk, 2.1f, NULL},
+	{ai_walk, 3.6f, NULL},
 	{ai_walk, 2, NULL},
-	{ai_walk, 0.9, NULL},
+	{ai_walk, 0.9f, NULL},
 	{ai_walk, 3, NULL},
-	{ai_walk, 3.4, NULL},
-	{ai_walk, 2.4, NULL}
+	{ai_walk, 3.4f, NULL},
+	{ai_walk, 2.4f, NULL}
 };
 
 mmove_t insane_move_crawl =
@@ -623,7 +623,7 @@ insane_cross(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.8)
+	if (random() < 0.8f)
 	{
 		MI(self)->currentmove = &insane_move_cross;
 	}
@@ -655,7 +655,7 @@ insane_walk(edict_t *self)
 		MI(self)->currentmove = &insane_move_crawl;
 	}
 	else
-	if (random() <= 0.5)
+	if (random() <= 0.5f)
 	{
 		MI(self)->currentmove = &insane_move_walk_normal;
 	}
@@ -686,7 +686,7 @@ insane_run(edict_t *self)
 	{
 		MI(self)->currentmove = &insane_move_runcrawl;
 	}
-	else if (frandk() <= 0.5) /* Else, mix it up */
+	else if (frandk() <= 0.5f) /* Else, mix it up */
 	{
 		MI(self)->currentmove = &insane_move_run_normal;
 	}
@@ -788,9 +788,9 @@ insane_checkdown(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.3)
+	if (random() < 0.3f)
 	{
-		if (random() < 0.5)
+		if (random() < 0.5f)
 		{
 			MI(self)->currentmove = &insane_move_uptodown;
 		}
@@ -815,7 +815,7 @@ insane_checkup(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &insane_move_downtoup;
 	}
@@ -840,7 +840,7 @@ insane_stand(edict_t *self)
 		MI(self)->currentmove = &insane_move_down;
 	}
 	else
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &insane_move_stand_normal;
 	}

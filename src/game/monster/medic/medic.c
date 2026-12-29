@@ -83,7 +83,7 @@ medic_FindDeadMonster(edict_t *self)
 			continue;
 		}
 
-		if (!(ent->svflags & SVF_MONSTER))
+		if (!(ent->svflags & SVF_MONSTER) || !MI(ent))
 		{
 			continue;
 		}
@@ -304,18 +304,18 @@ medic_stand(edict_t *self)
 }
 
 static mframe_t medic_frames_walk[] = {
-	{ai_walk, 6.2, NULL},
-	{ai_walk, 18.1, medic_footstep},
+	{ai_walk, 6.2f, NULL},
+	{ai_walk, 18.1f, medic_footstep},
 	{ai_walk, 1, NULL},
 	{ai_walk, 9, NULL},
 	{ai_walk, 10, NULL},
 	{ai_walk, 9, NULL},
 	{ai_walk, 11, NULL},
-	{ai_walk, 11.6, medic_footstep},
+	{ai_walk, 11.6f, medic_footstep},
 	{ai_walk, 2, NULL},
-	{ai_walk, 9.9, NULL},
+	{ai_walk, 9.9f, NULL},
 	{ai_walk, 14, NULL},
-	{ai_walk, 9.3, NULL}
+	{ai_walk, 9.3f, NULL}
 };
 
 mmove_t medic_move_walk =
@@ -339,11 +339,11 @@ medic_walk(edict_t *self)
 
 static mframe_t medic_frames_run[] = {
 	{ai_run, 18, medic_footstep},
-	{ai_run, 22.5, NULL},
-	{ai_run, 25.4, NULL},
-	{ai_run, 23.4, NULL},
+	{ai_run, 22.5f, NULL},
+	{ai_run, 25.4f, NULL},
+	{ai_run, 23.4f, NULL},
 	{ai_run, 24, medic_footstep},
-	{ai_run, 35.6, NULL}
+	{ai_run, 35.6f, NULL}
 };
 
 mmove_t medic_move_run =
@@ -460,7 +460,7 @@ medic_pain(edict_t *self, edict_t *other /* unused */,
 		return; /* no pain anims in nightmare */
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &medic_move_pain1;
 		GAME_StartSound(self, CHAN_VOICE, sound_pain1, 1, ATTN_NORM, 0);
@@ -711,7 +711,7 @@ medic_dodge(edict_t *self, edict_t *attacker, float eta)
 		return;
 	}
 
-	if (random() > 0.25)
+	if (random() > 0.25f)
 	{
 		return;
 	}
@@ -762,7 +762,7 @@ medic_continue(edict_t *self)
 
 	if (visible(self, self->enemy))
 	{
-		if (random() <= 0.95)
+		if (random() <= 0.95f)
 		{
 			MI(self)->currentmove = &medic_move_attackHyperBlaster;
 		}
@@ -800,16 +800,16 @@ medic_hook_launch(edict_t *self)
 }
 
 static vec3_t medic_cable_offsets[] = {
-	{45.0, -9.2, 15.5},
-	{48.4, -9.7, 15.2},
-	{47.8, -9.8, 15.8},
-	{47.3, -9.3, 14.3},
-	{45.4, -10.1, 13.1},
-	{41.9, -12.7, 12.0},
-	{37.8, -15.8, 11.2},
-	{34.3, -18.4, 10.7},
-	{32.7, -19.7, 10.4},
-	{32.7, -19.7, 10.4}
+	{45.0f, -9.2f, 15.5f},
+	{48.4f, -9.7f, 15.2f},
+	{47.8f, -9.8f, 15.8f},
+	{47.3f, -9.3f, 14.3f},
+	{45.4f, -10.1f, 13.1f},
+	{41.9f, -12.7f, 12.0f},
+	{37.8f, -15.8f, 11.2f},
+	{34.3f, -18.4f, 10.7f},
+	{32.7f, -19.7f, 10.4f},
+	{32.7f, -19.7f, 10.4f}
 };
 
 void
@@ -828,7 +828,7 @@ medic_cable_attack(edict_t *self)
 	if (!self->enemy || !self->enemy->inuse || !self->enemy->ai_data)
 	{
 		Com_Printf("%s: medic %d has invalid enemy (inuse=%d ai_data=%p) "
-			"- aborting cable attack\n", __func__, self - g_edicts,
+			"- aborting cable attack\n", __func__, (int)(self - g_edicts),
 			self->enemy ? self->enemy->inuse : 0,
 			self->enemy ? (void *)self->enemy->ai_data : NULL);
 
@@ -863,14 +863,14 @@ medic_cable_attack(edict_t *self)
 		angles[0] += 360;
 	}
 
-	if (fabs(angles[0]) > 45)
+	if (fabsf(angles[0]) > 45)
 	{
 		return;
 	}
 
 	tr = SV_Trace(start, NULL, NULL, self->enemy->s.origin, self, MASK_SHOT);
 
-	if ((tr.fraction != 1.0) && (tr.ent != self->enemy))
+	if ((tr.fraction != 1.0f) && (tr.ent != self->enemy))
 	{
 		return;
 	}
@@ -903,7 +903,7 @@ medic_cable_attack(edict_t *self)
 		{
 			Com_Printf("%s: medic %d enemy died during respawn think "
 				"(inuse=%d ai_data=%p) - aborting\n", __func__,
-				self - g_edicts, self->enemy->inuse,
+				(int)(self - g_edicts), self->enemy->inuse,
 				(void *)self->enemy->ai_data);
 			return;
 		}
@@ -963,7 +963,7 @@ medic_hook_retract(edict_t *self)
 	if (!self->enemy->inuse || !self->enemy->ai_data)
 	{
 		Com_Printf("%s: medic %d has invalid enemy (inuse=%d ai_data=%p) "
-			"- skipping retract\n", __func__, self - g_edicts,
+			"- skipping retract\n", __func__, (int)(self - g_edicts),
 			self->enemy->inuse,
 			(void *)self->enemy->ai_data);
 
@@ -980,8 +980,8 @@ static mframe_t medic_frames_attackCable[] = {
 	{ai_move, 2, NULL},
 	{ai_move, 3, NULL},
 	{ai_move, 5, NULL},
-	{ai_move, 4.4, NULL},
-	{ai_charge, 4.7, NULL},
+	{ai_move, 4.4f, NULL},
+	{ai_charge, 4.7f, NULL},
 	{ai_charge, 5, NULL},
 	{ai_charge, 6, NULL},
 	{ai_charge, 4, medic_footstep},
@@ -997,14 +997,14 @@ static mframe_t medic_frames_attackCable[] = {
 	{ai_move, 0, medic_cable_attack},
 	{ai_move, 0, medic_cable_attack},
 	{ai_move, -15, medic_hook_retract},
-	{ai_move, -1.5, NULL},
-	{ai_move, -1.2, medic_footstep},
+	{ai_move, -1.5f, NULL},
+	{ai_move, -1.2f, medic_footstep},
 	{ai_move, -3, NULL},
 	{ai_move, -2, NULL},
-	{ai_move, 0.3, NULL},
-	{ai_move, 0.7, NULL},
-	{ai_move, 1.2, NULL},
-	{ai_move, 1.3, NULL}
+	{ai_move, 0.3f, NULL},
+	{ai_move, 0.7f, NULL},
+	{ai_move, 1.2f, NULL},
+	{ai_move, 1.3f, NULL}
 };
 
 mmove_t medic_move_attackCable =

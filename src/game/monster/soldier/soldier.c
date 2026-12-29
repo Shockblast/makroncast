@@ -90,7 +90,7 @@ soldier_idle(edict_t *self)
 		return;
 	}
 
-	if (random() > 0.8)
+	if (random() > 0.8f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_idle, 1, ATTN_IDLE, 0);
 	}
@@ -221,7 +221,7 @@ soldier_stand(edict_t *self)
 	}
 
 	if ((MI(self)->currentmove == &soldier_move_stand3) ||
-		(random() < 0.8))
+		(random() < 0.8f))
 	{
 		MI(self)->currentmove = &soldier_move_stand1;
 	}
@@ -239,7 +239,7 @@ soldier_walk1_random(edict_t *self)
 		return;
 	}
 
-	if (random() > 0.1)
+	if (random() > 0.1f)
 	{
 		MI(self)->nextframe = FRAME_walk101;
 	}
@@ -318,7 +318,7 @@ soldier_walk(edict_t *self)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		MI(self)->currentmove = &soldier_move_walk1;
 	}
@@ -537,11 +537,11 @@ soldier_pain(edict_t *self, edict_t *other /* unused */,
 
 	r = random();
 
-	if (r < 0.33)
+	if (r < 0.33f)
 	{
 		MI(self)->currentmove = &soldier_move_pain1;
 	}
-	else if (r < 0.66)
+	else if (r < 0.66f)
 	{
 		MI(self)->currentmove = &soldier_move_pain2;
 	}
@@ -705,7 +705,7 @@ soldier_attack1_refire1(edict_t *self)
 	}
 
 	if (((skill->value == SKILL_HARDPLUS) &&
-		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
+		 (random() < 0.5f)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
 		MI(self)->nextframe = FRAME_attak102;
 	}
@@ -734,7 +734,7 @@ soldier_attack1_refire2(edict_t *self)
 	}
 
 	if (((skill->value == SKILL_HARDPLUS) &&
-		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
+		 (random() < 0.5f)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
 		MI(self)->nextframe = FRAME_attak102;
 	}
@@ -794,7 +794,7 @@ soldier_attack2_refire1(edict_t *self)
 	}
 
 	if (((skill->value == SKILL_HARDPLUS) &&
-		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
+		 (random() < 0.5f)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
 		MI(self)->nextframe = FRAME_attak204;
 	}
@@ -823,7 +823,7 @@ soldier_attack2_refire2(edict_t *self)
 	}
 
 	if (((skill->value == SKILL_HARDPLUS) &&
-		 (random() < 0.5)) || (ai_range(self, self->enemy) == RANGE_MELEE))
+		 (random() < 0.5f)) || (ai_range(self, self->enemy) == RANGE_MELEE))
 	{
 		MI(self)->nextframe = FRAME_attak204;
 	}
@@ -913,7 +913,7 @@ soldier_attack3_refire(edict_t *self)
 		return;
 	}
 
-	if ((level.time + 0.4) < MI(self)->pausetime)
+	if ((level.time + 0.4f) < MI(self)->pausetime)
 	{
 		MI(self)->nextframe = FRAME_attak303;
 	}
@@ -1039,7 +1039,7 @@ soldier_attack(edict_t *self)
 
 	if (self->s.skinnum < 4)
 	{
-		if (random() < 0.5)
+		if (random() < 0.5f)
 		{
 			MI(self)->currentmove = &soldier_move_attack1;
 		}
@@ -1062,7 +1062,7 @@ soldier_sight(edict_t *self, edict_t *other /* unused */)
 		return;
 	}
 
-	if (random() < 0.5)
+	if (random() < 0.5f)
 	{
 		GAME_StartSound(self, CHAN_VOICE, sound_sight1, 1, ATTN_NORM, 0);
 	}
@@ -1073,7 +1073,7 @@ soldier_sight(edict_t *self, edict_t *other /* unused */)
 
 	if ((skill->value > SKILL_EASY) && (ai_range(self, self->enemy) >= RANGE_MID))
 	{
-		if (random() > 0.5)
+		if (random() > 0.5f)
 		{
 			MI(self)->currentmove = &soldier_move_attack6;
 		}
@@ -1126,7 +1126,7 @@ soldier_dodge(edict_t *self, edict_t *attacker, float eta)
 
 	r = random();
 
-	if (r > 0.25)
+	if (r > 0.25f)
 	{
 		return;
 	}
@@ -1143,12 +1143,12 @@ soldier_dodge(edict_t *self, edict_t *attacker, float eta)
 		return;
 	}
 
-	MI(self)->pausetime = level.time + eta + 0.3;
+	MI(self)->pausetime = level.time + eta + 0.3f;
 	r = random();
 
 	if (skill->value == SKILL_MEDIUM)
 	{
-		if (r > 0.33)
+		if (r > 0.33f)
 		{
 			MI(self)->currentmove = &soldier_move_duck;
 		}
@@ -1162,7 +1162,7 @@ soldier_dodge(edict_t *self, edict_t *attacker, float eta)
 
 	if (skill->value >= SKILL_HARD)
 	{
-		if (r > 0.66)
+		if (r > 0.66f)
 		{
 			MI(self)->currentmove = &soldier_move_duck;
 		}
@@ -1550,7 +1550,7 @@ soldier_die(edict_t *self, edict_t *inflictor /* unused */,
 		GAME_StartSound(self, CHAN_VOICE, sound_death_ss, 1, ATTN_NORM, 0);
 	}
 
-	if (fabs((self->s.origin[2] + self->viewheight) - point[2]) <= 4)
+	if (fabsf((self->s.origin[2] + self->viewheight) - point[2]) <= 4)
 	{
 		/* head shot */
 		MI(self)->currentmove = &soldier_move_death3;

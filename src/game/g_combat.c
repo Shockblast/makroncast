@@ -46,11 +46,11 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	if (targ->movetype == MOVETYPE_PUSH)
 	{
 		VectorAdd(targ->absmin, targ->absmax, dest);
-		VectorScale(dest, 0.5, dest);
+		VectorScale(dest, 0.5f, dest);
 		trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 				dest, inflictor, MASK_SOLID);
 
-		if (trace.fraction == 1.0)
+		if (trace.fraction == 1.0f)
 		{
 			return true;
 		}
@@ -66,51 +66,51 @@ CanDamage(edict_t *targ, edict_t *inflictor)
 	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			targ->s.origin, inflictor, MASK_SOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
 
 	VectorCopy(targ->s.origin, dest);
-	dest[0] += 15.0;
-	dest[1] += 15.0;
+	dest[0] += 15.0f;
+	dest[1] += 15.0f;
 	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
 
 	VectorCopy(targ->s.origin, dest);
-	dest[0] += 15.0;
-	dest[1] -= 15.0;
+	dest[0] += 15.0f;
+	dest[1] -= 15.0f;
 	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
 
 	VectorCopy(targ->s.origin, dest);
-	dest[0] -= 15.0;
-	dest[1] += 15.0;
+	dest[0] -= 15.0f;
+	dest[1] += 15.0f;
 	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
 
 	VectorCopy(targ->s.origin, dest);
-	dest[0] -= 15.0;
-	dest[1] -= 15.0;
+	dest[0] -= 15.0f;
+	dest[1] -= 15.0f;
 	trace = SV_Trace(inflictor->s.origin, vec3_origin, vec3_origin,
 			dest, inflictor, MASK_SOLID);
 
-	if (trace.fraction == 1.0)
+	if (trace.fraction == 1.0f)
 	{
 		return true;
 	}
@@ -131,7 +131,7 @@ Killed(edict_t *targ, edict_t *inflictor, edict_t *attacker,
 
 	if ((targ->svflags & SVF_MONSTER) && (targ->deadflag != DEAD_DEAD))
 	{
-		if (!(MI(targ)->aiflags & AI_GOOD_GUY))
+		if (!MI(targ) || !(MI(targ)->aiflags & AI_GOOD_GUY))
 		{
 			level.killed_monsters++;
 
@@ -276,7 +276,7 @@ CheckPowerArmor(edict_t *ent, const vec3_t point, const vec3_t normal,
 		VectorNormalize(vec);
 		dot = DotProduct(vec, forward);
 
-		if (dot <= 0.3)
+		if (dot <= 0.3f)
 		{
 			return 0;
 		}
@@ -305,7 +305,7 @@ CheckPowerArmor(edict_t *ent, const vec3_t point, const vec3_t normal,
 	}
 
 	SpawnDamage(pa_te_type, point, normal);
-	ent->powerarmor_time = level.time + 0.2;
+	ent->powerarmor_time = level.time + 0.2f;
 
 	power_used = save / damagePerCell;
 
@@ -363,11 +363,11 @@ CheckArmor(edict_t *ent, vec3_t point, const vec3_t normal, int damage,
 
 	if (dflags & DAMAGE_ENERGY)
 	{
-		save = ceil(((gitem_armor_t *)armor->info)->energy_protection * damage);
+		save = ceilf(((gitem_armor_t *)armor->info)->energy_protection * damage);
 	}
 	else
 	{
-		save = ceil(((gitem_armor_t *)armor->info)->normal_protection * damage);
+		save = ceilf(((gitem_armor_t *)armor->info)->normal_protection * damage);
 	}
 
 	if (save >= client->pers.inventory[index])
@@ -406,6 +406,11 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 		return;
 	}
 
+	if (!MI(targ))
+	{
+		return;
+	}
+
 	if (!(attacker->client) && !(attacker->svflags & SVF_MONSTER))
 	{
 		return;
@@ -420,7 +425,8 @@ M_ReactToDamage(edict_t *targ, edict_t *attacker)
 	   or another good guy, do not get mad at them */
 	if (MI(targ)->aiflags & AI_GOOD_GUY)
 	{
-		if (attacker->client || (MI(attacker)->aiflags & AI_GOOD_GUY))
+		if (attacker->client ||
+			(MI(attacker) && (MI(attacker)->aiflags & AI_GOOD_GUY)))
 		{
 			return;
 		}
@@ -577,7 +583,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	/* easy mode takes half damage */
 	if ((skill->value == SKILL_EASY) && (deathmatch->value == 0) && targ->client)
 	{
-		damage *= 0.5;
+		damage *= 0.5f;
 
 		if (!damage)
 		{
@@ -698,7 +704,7 @@ T_Damage(edict_t *targ, edict_t *inflictor, edict_t *attacker, vec3_t dir,
 	{
 		M_ReactToDamage(targ, attacker);
 
-		if (!(MI(targ)->aiflags & AI_DUCKED) && (take))
+		if ((take) && MI(targ) && !(MI(targ)->aiflags & AI_DUCKED))
 		{
 			targ->pain(targ, attacker, knockback, take);
 
@@ -764,13 +770,13 @@ T_RadiusDamage(edict_t *inflictor, edict_t *attacker, float damage,
 		}
 
 		VectorAdd(ent->mins, ent->maxs, v);
-		VectorMA(ent->s.origin, 0.5, v, v);
+		VectorMA(ent->s.origin, 0.5f, v, v);
 		VectorSubtract(inflictor->s.origin, v, v);
-		points = damage - 0.5 * VectorLength(v);
+		points = damage - 0.5f * VectorLength(v);
 
 		if (ent == attacker)
 		{
-			points = points * 0.5;
+			points = points * 0.5f;
 		}
 
 		if (points > 0)

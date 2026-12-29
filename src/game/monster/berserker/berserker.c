@@ -160,7 +160,7 @@ berserk_fidget(edict_t *self)
 		return;
 	}
 
-	if (random() > 0.15)
+	if (random() > 0.15f)
 	{
 		return;
 	}
@@ -170,18 +170,18 @@ berserk_fidget(edict_t *self)
 }
 
 static mframe_t berserk_frames_walk[] = {
-	{ai_walk, 9.1, NULL},
-	{ai_walk, 6.3, NULL},
-	{ai_walk, 4.9, NULL},
-	{ai_walk, 6.7, berserk_footstep},
-	{ai_walk, 6.0, NULL},
-	{ai_walk, 8.2, NULL},
-	{ai_walk, 7.2, NULL},
-	{ai_walk, 6.1, NULL},
-	{ai_walk, 4.9, berserk_footstep},
-	{ai_walk, 4.7, NULL},
-	{ai_walk, 4.7, NULL},
-	{ai_walk, 4.8, NULL}
+	{ai_walk, 9.1f, NULL},
+	{ai_walk, 6.3f, NULL},
+	{ai_walk, 4.9f, NULL},
+	{ai_walk, 6.7f, berserk_footstep},
+	{ai_walk, 6.0f, NULL},
+	{ai_walk, 8.2f, NULL},
+	{ai_walk, 7.2f, NULL},
+	{ai_walk, 6.1f, NULL},
+	{ai_walk, 4.9f, berserk_footstep},
+	{ai_walk, 4.7f, NULL},
+	{ai_walk, 4.7f, NULL},
+	{ai_walk, 4.8f, NULL}
 };
 
 mmove_t berserk_move_walk =
@@ -338,8 +338,8 @@ static mframe_t berserk_frames_attack_strike[] = {
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
 	{ai_move, 0, NULL},
-	{ai_move, 9.7, NULL},
-	{ai_move, 13.6, berserk_footstep}
+	{ai_move, 9.7f, NULL},
+	{ai_move, 13.6f, berserk_footstep}
 };
 
 mmove_t berserk_move_attack_strike =
@@ -440,7 +440,7 @@ berserk_pain(edict_t *self, edict_t *other /* unused */,
 		return; /* no pain anims in nightmare */
 	}
 
-	if ((damage < 20) || (random() < 0.5))
+	if ((damage < 20) || (random() < 0.5f))
 	{
 		MI(self)->currentmove = &berserk_move_pain1;
 	}

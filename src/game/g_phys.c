@@ -27,7 +27,7 @@
 
 #include "header/local.h"
 
-#define STOP_EPSILON 0.1
+#define STOP_EPSILON 0.1f
 #define MAX_CLIP_PLANES 5
 #define STOPSPEED 100
 #define FRICTION 6
@@ -121,7 +121,7 @@ SV_RunThink(edict_t *ent)
 		return true;
 	}
 
-	if (thinktime > level.time + 0.001)
+	if (thinktime > level.time + 0.001f)
 	{
 		return true;
 	}
@@ -276,7 +276,7 @@ SV_FlyMove(edict_t *ent, float time, int mask)
 
 		hit = trace.ent;
 
-		if (trace.plane.normal[2] > 0.7)
+		if (trace.plane.normal[2] > 0.7f)
 		{
 			blocked |= 1; /* floor */
 
@@ -557,7 +557,7 @@ retry:
 		}
 	}
 
-	if (trace.fraction != 1.0)
+	if (trace.fraction != 1.0f)
 	{
 		SV_Impact(ent, &trace);
 
@@ -675,18 +675,18 @@ SV_Push(edict_t *pusher, vec3_t move, vec3_t amove)
 	for (i = 0; i < 3; i++)
 	{
 		float temp;
-		temp = move[i] * 8.0;
+		temp = move[i] * 8.0f;
 
-		if (temp > 0.0)
+		if (temp > 0.0f)
 		{
-			temp += 0.5;
+			temp += 0.5f;
 		}
 		else
 		{
-			temp -= 0.5;
+			temp -= 0.5f;
 		}
 
-		move[i] = 0.125 * (int)temp;
+		move[i] = 0.125f * (int)temp;
 	}
 
 	/* we need this for pushing things later */
@@ -1003,7 +1003,7 @@ SV_Physics_Toss(edict_t *ent)
 	{
 		if (ent->movetype == MOVETYPE_BOUNCE)
 		{
-			backoff = 1.5;
+			backoff = 1.5f;
 		}
 		else
 		{
@@ -1013,7 +1013,7 @@ SV_Physics_Toss(edict_t *ent)
 		ClipVelocity(ent->velocity, trace.plane.normal, ent->velocity, backoff);
 
 		/* stop if on ground */
-		if (trace.plane.normal[2] > 0.7)
+		if (trace.plane.normal[2] > 0.7f)
 		{
 			if ((ent->velocity[2] < 60) || (ent->movetype != MOVETYPE_BOUNCE))
 			{
@@ -1163,7 +1163,7 @@ SV_Physics_Step(edict_t *ent)
 		{
 			if (!((ent->flags & FL_SWIM) && (ent->waterlevel > 2)))
 			{
-				if (ent->velocity[2] < sv_gravity->value * -0.1)
+				if (ent->velocity[2] < sv_gravity->value * -0.1f)
 				{
 					hitsound = true;
 				}
@@ -1179,7 +1179,7 @@ SV_Physics_Step(edict_t *ent)
 	/* friction for flying monsters that have been given vertical velocity */
 	if ((ent->flags & FL_FLY) && (ent->velocity[2] != 0))
 	{
-		speed = fabs(ent->velocity[2]);
+		speed = fabsf(ent->velocity[2]);
 		control = speed < STOPSPEED ? STOPSPEED : speed;
 		friction = FRICTION / 3;
 		newspeed = speed - (FRAMETIME * control * friction);
@@ -1196,7 +1196,7 @@ SV_Physics_Step(edict_t *ent)
 	/* friction for flying monsters that have been given vertical velocity */
 	if ((ent->flags & FL_SWIM) && (ent->velocity[2] != 0))
 	{
-		speed = fabs(ent->velocity[2]);
+		speed = fabsf(ent->velocity[2]);
 		control = speed < STOPSPEED ? STOPSPEED : speed;
 		newspeed = speed - (FRAMETIME * control * WATERFRICTION * ent->waterlevel);
 
@@ -1215,10 +1215,10 @@ SV_Physics_Step(edict_t *ent)
 		   aren't completely onground slide */
 		if ((wasonground) || (ent->flags & (FL_SWIM | FL_FLY)))
 		{
-			if (!((ent->health <= 0.0) && !M_CheckBottom(ent)))
+			if (!((ent->health <= 0.0f) && !M_CheckBottom(ent)))
 			{
 				vel = ent->velocity;
-				speed = sqrt(vel[0] * vel[0] + vel[1] * vel[1]);
+				speed = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]);
 
 				if (speed)
 				{

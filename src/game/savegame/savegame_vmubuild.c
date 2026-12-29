@@ -91,6 +91,11 @@ VMU_MoverBit(edict_t *ent, int sidx)
 	int st;
 	int moved;
 
+	if (!ent || !ent->classname || !ent->move_data)
+	{
+		return;
+	}
+
 	if ((strcmp(ent->classname, "func_door") == 0) ||
 		(strcmp(ent->classname, "func_door_rotating") == 0))
 	{
