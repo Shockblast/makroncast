@@ -15,7 +15,7 @@
 #define MAX_PAKS 100
 
 #define IDPAKHEADER (('K' << 24) + ('C' << 16) + ('A' << 8) + 'P')
-#define MAX_FILES_IN_PACK 4096
+#define MAX_FILES_IN_PACK 65536
 
 typedef struct
 {
