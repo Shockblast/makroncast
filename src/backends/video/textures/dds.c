@@ -264,12 +264,15 @@ DDS_LoadRGBA(const char *name, byte **out_data, int *out_width, int *out_height)
 
 	int bsize = BlockSize(hdr->ddpf.dwFourCC);
 	uint32_t fourcc = hdr->ddpf.dwFourCC;
-	if (bsize == 0 || w <= 0 || h <= 0)
+	if (bsize == 0 || w <= 0 || h <= 0 || w > 4096 || h > 4096)
 		goto fail;
 
 	int bw = (w + 3) / 4;
 	int bh = (h + 3) / 4;
-	int dxt_size = bw * bh * bsize;
+	uint64_t dxt_size64 = (uint64_t)bw * (uint64_t)bh * (uint64_t)bsize;
+	if (dxt_size64 > 0x7FFFFFFFu)
+		goto fail;
+	int dxt_size = (int)dxt_size64;
 
 	byte *dxt_data = (byte*)(hdr + 1);
 	int remaining = raw_size - (int)sizeof(dds_header_t);
@@ -352,14 +355,17 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 
 	GLenum glfmt = PickFormat(hdr->ddpf.dwFourCC);
 	int bsize = BlockSize(hdr->ddpf.dwFourCC);
-	if (glfmt == GL_NONE || bsize == 0)
+	if (glfmt == GL_NONE || bsize == 0 ||
+		w <= 0 || h <= 0 || w > 4096 || h > 4096)
 		goto fail;
 
 	byte *dxt_data = (byte*)(hdr + 1);
 	int remaining = raw_size - (int)sizeof(dds_header_t);
-	int mip_count = (hdr->dwFlags & DDSD_MIPMAPCOUNT) ? hdr->dwMipMapCount : 1;
+	int mip_count = (hdr->dwFlags & DDSD_MIPMAPCOUNT) ? (int)hdr->dwMipMapCount : 1;
 	if (mip_count < 1)
 		mip_count = 1;
+	if (mip_count > 32)
+		mip_count = 32;
 
 	GLuint texnum;
 	glGenTextures(1, &texnum);
@@ -412,7 +418,10 @@ LoadDDS(const char *name, const char* namewe, imagetype_t type)
 	{
 		int bw = (mw + 3) / 4;
 		int bh = (mh + 3) / 4;
-		int level_size = bw * bh * bsize;
+		uint64_t level_size64 = (uint64_t)bw * (uint64_t)bh * (uint64_t)bsize;
+		if (level_size64 > 0x7FFFFFFFu)
+			break;
+		int level_size = (int)level_size64;
 
 		if (level_size > remaining)
 			break;

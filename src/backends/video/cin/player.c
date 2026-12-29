@@ -16,7 +16,7 @@ static byte *buffers[2], *buffers_raw[2];
 static byte *pic;
 static int static_w, static_h, static_bits;
 
-static void alloc_buffers(int frame_bytes) {
+static void alloc_buffers(size_t frame_bytes) {
 	for (int i = 0; i < 2; i++) {
 		buffers_raw[i] = Z_TagMalloc(frame_bytes + 32, TAG_CINEMATIC);
 		if (buffers_raw[i])
@@ -150,7 +150,7 @@ qboolean SCR_DrawCinematic(void) {
 	int cb = decoder ? decoder->color_bits : static_bits;
 	int x=0,y=0,w=viddef.width,h=viddef.height;
 
-	if (cin_force43 && cin_force43->value && ch) {
+	if (cin_force43 && cin_force43->value && cw > 0 && ch > 0) {
 		w = viddef.height * cw / ch;
 		if (w > viddef.width) w = viddef.width;
 		w &= ~3;
@@ -186,8 +186,20 @@ static byte *load_hicolor(const char *namewe, const char *ext, int *w, int *h, b
 			Mem_Copy(*pal, pal_in, 768);
 		Z_Free(pal_in);
 	}
-	byte *pixels = Mem_AllocTagged((*h) * (*w) * (*bpp) / 8, TAG_CINEMATIC);
-	Mem_Copy(pixels, data, (*h) * (*w) * (*bpp) / 8);
+	if (*w <= 0 || *h <= 0 || (*bpp != 8 && *bpp != 16 &&
+		*bpp != 24 && *bpp != 32) || *w > 4096 || *h > 4096)
+	{
+		Z_Free(data);
+		return NULL;
+	}
+	size_t bytes = (size_t)(*h) * (size_t)(*w) * (size_t)(*bpp) / 8;
+	byte *pixels = Mem_AllocTagged(bytes, TAG_CINEMATIC);
+	if (!pixels)
+	{
+		Z_Free(data);
+		return NULL;
+	}
+	Mem_Copy(pixels, data, bytes);
 	Z_Free(data);
 	return pixels;
 }
@@ -220,8 +232,12 @@ void SCR_PlayCinematic(char *arg) {
 				char dn[256]; Q_strlcpy(dn, namewe, sizeof(dn)); Q_strlcat(dn, ".dds", sizeof(dn));
 				if (DDS_LoadRGBA(dn, &d, &dw, &dh)) {
 					bpp=32; w=dw; h=dh;
-					pic = Mem_AllocTagged(dw*dh*4, TAG_CINEMATIC);
-					if (pic) Mem_Copy(pic, d, dw*dh*4);
+					if (dw > 0 && dh > 0 && dw <= 4096 && dh <= 4096)
+					{
+						size_t dbytes = (size_t)dw * (size_t)dh * 4;
+						pic = Mem_AllocTagged(dbytes, TAG_CINEMATIC);
+						if (pic) Mem_Copy(pic, d, dbytes);
+					}
 					Z_Free(d);
 				}
 			}
@@ -286,7 +302,14 @@ void SCR_PlayCinematic(char *arg) {
 #ifdef PLATFORM_PC
 start_video:
 #endif
-	alloc_buffers(decoder->width * decoder->height * (decoder->color_bits / 8));
+	if (decoder->width <= 0 || decoder->height <= 0 ||
+		decoder->width > 4096 || decoder->height > 4096 ||
+		decoder->color_bits <= 0 || decoder->color_bits > 32)
+	{
+		SCR_StopCinematic(); SCR_FinishCinematic(); return;
+	}
+	alloc_buffers((size_t)decoder->width * (size_t)decoder->height *
+		(size_t)(decoder->color_bits / 8));
 	if (!buffers[0] || !buffers[1]) {
 		SCR_StopCinematic(); SCR_FinishCinematic(); return;
 	}

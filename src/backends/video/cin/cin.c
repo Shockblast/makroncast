@@ -81,17 +81,42 @@ static qboolean huff_init(void) {
 			h_count[nn] = h_count[n[0]] + h_count[n[1]]; hp(nn); nn++;
 		}
 
-		numhnodes1[p] = nn-1;
 		unsigned short *lut = huff_lut1 + (p<<8);
+
+		/* Real CIN count rows are sparse: some symbols have zero
+		 * counts and many rows finish with nn==256 (no internal node).
+		 * Those rows are never referenced by the bitstream (a symbol
+		 * only appears if its count is nonzero), but we must not index
+		 * the internal-node table with a leaf index. Fill a dummy
+		 * 8-bit entry instead. */
+		if (nn <= 256) {
+			int leaf = 255;
+			for (int j = 0; j < 256; j++) {
+				if (h_count[j]) {
+					leaf = j;
+					break;
+				}
+			}
+			numhnodes1[p] = leaf;
+			for (int i = 0; i < 256; i++)
+				lut[i] = (unsigned short)((8 << 12) | leaf);
+			continue;
+		}
+		numhnodes1[p] = nn-1;
 		short *ht = hnodes1 + (p<<9) - 512;
 
 		for (int i = 0; i < 256; i++) {
 			int node = numhnodes1[p], temp = i, bits = 0;
 
-			while (bits < 8) { node = ht[node*2+(temp&1)];
+			while (bits < 8) {
+				if (node < 256 || node >= nn)
+					return false;
+				node = ht[node*2+(temp&1)];
 				temp>>=1;
 				bits++;
-				if (node<256) break;
+				if (node < 0 || node >= nn)
+					return false;
+				if (node < 256) break;
 			}
 
 			lut[i] = (unsigned short)((bits<<12)|node);
@@ -136,14 +161,32 @@ static void decompress(byte *in, int in_len, byte *out, int max_out) {
 
 static qboolean cin_open(const char *name) {
 	int w, h;
+	cl.cinematic_file = 0;
 	FS_FOpenFile(name, &cl.cinematic_file, false);
 	if (!cl.cinematic_file) return false;
-	FS_Read(&w,4,cl.cinematic_file); FS_Read(&h,4,cl.cinematic_file);
+	if (FS_Read(&w,4,cl.cinematic_file) != 4 ||
+		FS_Read(&h,4,cl.cinematic_file) != 4 ||
+		FS_Read(&cin_decoder_cin.s_rate,4,cl.cinematic_file) != 4 ||
+		FS_Read(&cin_decoder_cin.s_width,4,cl.cinematic_file) != 4 ||
+		FS_Read(&cin_decoder_cin.s_channels,4,cl.cinematic_file) != 4)
+	{
+		cin_close();
+		return false;
+	}
 	cin_decoder_cin.width = LittleLong(w);
 	cin_decoder_cin.height = LittleLong(h);
-	FS_Read(&cin_decoder_cin.s_rate,4,cl.cinematic_file); cin_decoder_cin.s_rate = LittleLong(cin_decoder_cin.s_rate);
-	FS_Read(&cin_decoder_cin.s_width,4,cl.cinematic_file); cin_decoder_cin.s_width = LittleLong(cin_decoder_cin.s_width);
-	FS_Read(&cin_decoder_cin.s_channels,4,cl.cinematic_file); cin_decoder_cin.s_channels = LittleLong(cin_decoder_cin.s_channels);
+	cin_decoder_cin.s_rate = LittleLong(cin_decoder_cin.s_rate);
+	cin_decoder_cin.s_width = LittleLong(cin_decoder_cin.s_width);
+	cin_decoder_cin.s_channels = LittleLong(cin_decoder_cin.s_channels);
+	if (cin_decoder_cin.width <= 0 || cin_decoder_cin.width > 2048 ||
+		cin_decoder_cin.height <= 0 || cin_decoder_cin.height > 2048 ||
+		cin_decoder_cin.s_rate <= 0 || cin_decoder_cin.s_rate > 48000 ||
+		(cin_decoder_cin.s_width != 1 && cin_decoder_cin.s_width != 2) ||
+		(cin_decoder_cin.s_channels != 1 && cin_decoder_cin.s_channels != 2))
+	{
+		cin_close();
+		return false;
+	}
 	hnodes1 = Z_TagMalloc(256*256*2*sizeof(short), TAG_CINEMATIC);
 	huff_lut1 = Z_TagMalloc(256*256*sizeof(unsigned short), TAG_CINEMATIC);
 	comp_buf = Z_TagMalloc(128*1024, TAG_CINEMATIC);
@@ -176,9 +219,13 @@ static byte *cin_read_frame(byte *target) {
 	int st = cl.cinematicframe*cin_decoder_cin.s_rate/14;
 	int en = (cl.cinematicframe+1)*cin_decoder_cin.s_rate/14;
 	int cnt = en-st;
-	int ss = cnt*cin_decoder_cin.s_width*cin_decoder_cin.s_channels;
-	if ((size_t)sz > 128*1024-(size_t)ss || sz<1) return NULL;
-	FS_Read(comp_buf, sz+ss, cl.cinematic_file);
+	int64_t ss64 = (int64_t)cnt * cin_decoder_cin.s_width * cin_decoder_cin.s_channels;
+	if (cnt <= 0 || sz < 4 || ss64 < 0 || ss64 > 128 * 1024 ||
+		(size_t)sz > 128 * 1024 - (size_t)ss64)
+		return NULL;
+	int ss = (int)ss64;
+	if (FS_Read(comp_buf, sz + ss, cl.cinematic_file) != sz + ss)
+		return NULL;
 	/* Both supported platforms are little-endian and both backends copy the
 	 * samples synchronously inside S_RawSamples, so the audio slice can be
 	 * fed straight from comp_buf without a second audio buffer or copy. */

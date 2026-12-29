@@ -306,6 +306,21 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 	int w = hdr->w;
 	int h = hdr->h;
 
+	if (w <= 0 || h <= 0 || w > PVR_TEX_MAX_EDGE || h > PVR_TEX_MAX_EDGE ||
+		(fmt != PVRT_FMT_ARGB1555 && fmt != PVRT_FMT_RGB565 &&
+		 fmt != PVRT_FMT_ARGB4444))
+	{
+		Com_DPrintf("LoadPVR: bad dims/fmt for %s (%dx%d fmt=%d)\n",
+			name, w, h, fmt);
+		goto fail;
+	}
+	if (is_vq && (w != h || (w & (w - 1)) != 0 || w < 2))
+	{
+		Com_DPrintf("LoadPVR: VQ requires square POT dims for %s (%dx%d)\n",
+			name, w, h);
+		goto fail;
+	}
+
 	/* Trailing MKOO chunk (cook-written when file dims != original dims):
 	 * original pre-cook dims for UV math. World UVs bake against
 	 * image->width/height while VRAM upload uses the (square, POT)
@@ -504,10 +519,12 @@ LoadPVR(const char *name, const char* namewe, imagetype_t type)
 			rawtype = GL_UNSIGNED_SHORT_4_4_4_4;
 			break;
 		case PVRT_FMT_RGB565:
-		default:
 			rawfmt = GL_RGB;
 			rawtype = GL_UNSIGNED_SHORT_5_6_5;
 			break;
+		default:
+			qGL_ReleaseTextureID(q2id);
+			goto fail;
 		}
 
 		glTexImage2D(GL_TEXTURE_2D, 0, rawfmt, w, h, 0,
