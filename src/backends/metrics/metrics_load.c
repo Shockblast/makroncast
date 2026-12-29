@@ -191,7 +191,7 @@ MLOAD_RateKBs(unsigned bytes, unsigned ms)
 		return 0;
 	}
 
-	return (bytes * 1000u) / (ms * 1024u);
+	return (unsigned)(((uint64_t)bytes * 1000u) / ((uint64_t)ms * 1024u));
 }
 
 static const char *
@@ -239,7 +239,7 @@ MLOAD_KindName(int kind)
 static void
 MLOAD_SummaryLine(int kind, void (*emit)(const char *))
 {
-	char line[160];
+	char line[256];
 	int i;
 	int count;
 	unsigned total;
