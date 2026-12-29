@@ -228,7 +228,7 @@ Qcommon_Mainloop(void)
 		curtime = (int)(newtime / 1000ll);
 
 		delta = newtime - oldtime;
-		delta = Q_clamp(delta, 0, 1000000);
+		delta = Q_clamp(delta, 0, 100000000);
 
 		Qcommon_Frame((int)delta);
 		oldtime = newtime;

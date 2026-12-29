@@ -96,7 +96,9 @@ Verificación del lote:
   `COM_FileBase`/`COM_FilePath`/`COM_DefaultExtension` con entrada vacía;
   `IS_NAN` sin puntero, `Q_fabs` con unión; `MSG_ReadLong` sin shift con signo;
   `Com_EndRedirect` nulo-safe y `Com_Printf` redirect acota `msg` al buffer;
-  `Qcommon_Mainloop` clampa `delta` a `[0, 1 s]`; `Qcommon_Frame` dedicado
+  `Qcommon_Mainloop` clampa `delta` a `[0, 100 s]` (protege el cast a `int`
+  y mantiene alcanzable el guard de depurador `timedelta > 5000000` de
+  `CL_Frame`); `Qcommon_Frame` dedicado
   informa `Metrics_EndFrame` y usa `pfps = 60` si `cl_maxfps <= 0`;
   `Metrics_EndFrame` también en las salidas por `setjmp`.
 - **O8 — Hecho.** `Mem_GetMCBScratch` recuerda la capacidad y devuelve NULL si
