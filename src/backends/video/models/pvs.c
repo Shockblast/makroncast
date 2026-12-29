@@ -24,17 +24,25 @@ Mod_DecompressVis(const byte *in, int row)
 {
 	int c;
 	byte *out;
+	byte *end;
 
 	if (!decompressed_buf) {
 		decompressed_buf = Mem_BufferCreate(hunk_island, "pvs_decompressed", MAX_MAP_LEAFS / 8, TAG_MAP);
 		decompressed = Mem_BufferData(decompressed_buf);
 	}
+	if (!decompressed)
+		return NULL;
+	if (row < 0)
+		row = 0;
+	if (row > MAX_MAP_LEAFS / 8)
+		row = MAX_MAP_LEAFS / 8;
 
 	out = decompressed;
+	end = decompressed + MAX_MAP_LEAFS / 8;
 
 	if (!in)
 	{
-		while (row)
+		while (row > 0 && out < end)
 		{
 			*out++ = 0xff;
 			row--;
@@ -47,20 +55,22 @@ Mod_DecompressVis(const byte *in, int row)
 	{
 		if (*in)
 		{
-			*out++ = *in++;
+			if (out < end)
+				*out++ = *in;
+			in++;
 			continue;
 		}
 
 		c = in[1];
 		in += 2;
 
-		while (c)
+		while (c > 0 && out < end)
 		{
 			*out++ = 0;
 			c--;
 		}
 	}
-	while (out - decompressed < row);
+	while (out - decompressed < row && out < end);
 
 	return decompressed;
 }

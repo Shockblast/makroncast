@@ -441,8 +441,8 @@ static mem_buffer_t mcmd_chain_buf;
 static byte *mcmd_chain;
 static int mcmd_chain_verts;
 
-static byte *
-mcmd_scratch_get(int nverts)
+uint8_t *
+MCMD_ScratchGet(int nverts)
 {
 	size_t bytes, max_bytes;
 
@@ -892,9 +892,10 @@ Mod_LoadMCMD2(const char *mod_name, void *buffer, int modfilelen,
 		return NULL;
 	}
 
-	/* Chain scratch shared by all decodes (sequential use). */
-	m.scratch = mcmd_scratch_get((int)m.num_xyz);
-	if (!m.scratch)
+	/* Chain scratch shared by all decodes (sequential use). Pre-size it
+	 * now for early failure, but don't cache the pointer in the model:
+	 * a later larger model can resize/move the buffer. */
+	if (!MCMD_ScratchGet((int)m.num_xyz))
 	{
 		Com_Printf("%s: %s: out of memory (MCMD scratch)\n",
 			__func__, mod_name);
@@ -1057,6 +1058,17 @@ Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 	void	*extradata;
 	int i;
 
+	if (modfilelen < 12)
+	{
+		Com_Printf("%s: model %s too small (%d bytes)\n", __func__,
+			mod_name, modfilelen);
+		return NULL;
+	}
+	if (LittleLong(((int *)buffer)[0]) != IDSPRITEHEADER)
+	{
+		Com_Printf("%s: model %s has wrong ident\n", __func__, mod_name);
+		return NULL;
+	}
 	sprin = (dsprite_t *)buffer;
 	/* In-place parse (same rationale as Mod_LoadMD2): the sprite layout is
 	   identical in file and runtime, conversions are same-size, and
@@ -1076,12 +1088,26 @@ Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 		return NULL;
 	}
 
+	if (sprout->numframes <= 0)
+	{
+		Com_Printf("%s has no frames", mod_name);
+		return NULL;
+	}
+
 	if (sprout->numframes > MAX_MD2SKINS)
 	{
 		Com_Printf("%s has too many frames (%i > %i), "
 				"extra frames will be ignored\n",
 				mod_name, sprout->numframes, MAX_MD2SKINS);
 		sprout->numframes = MAX_MD2SKINS;
+	}
+
+	if ((size_t)sprout->numframes >
+		((size_t)modfilelen - 12) / sizeof(dsprframe_t))
+	{
+		Com_Printf("%s: model %s has a truncated frame table\n",
+			__func__, mod_name);
+		return NULL;
 	}
 
 	/* byte swap everything */
@@ -1092,6 +1118,7 @@ Mod_LoadSP2 (const char *mod_name, void *buffer, int modfilelen,
 		sprout->frames[i].origin_x = LittleLong(sprin->frames[i].origin_x);
 		sprout->frames[i].origin_y = LittleLong(sprin->frames[i].origin_y);
 		CPU_Memcpy32(sprout->frames[i].name, sprin->frames[i].name, MAX_SKINNAME);
+		sprout->frames[i].name[MAX_SKINNAME - 1] = '\0';
 
 		skins[i] = find_image((char *)sprout->frames[i].name, it_sprite);
 	}
@@ -1341,6 +1368,12 @@ Mod_LoadGlowMask(model_t *mod)
 		return;		/* stale or foreign file: ignore */
 	}
 
+	if ((size_t)len < 12 + (size_t)nskins * 4)
+	{
+		FS_FreeFile(buf);
+		return;
+	}
+
 	p = buf + 12;
 	soupbytes = 0;
 	for (i = 0; i < nskins; i++)
@@ -1501,6 +1534,8 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		out->minmaxs[4] = in->maxs[1];
 		out->minmaxs[5] = in->maxs[2];
 
+		if (in->planenum >= numplanes)
+			Com_Error(ERR_DROP, "Mod_LoadNodes: bad planenum in %s", name);
 		/* Shared collision nodes already point at map_planes with the same
 		 * values; keep that pointer stable (classic render planes are a
 		 * private copy). */
@@ -1514,9 +1549,19 @@ void Mod_LoadNodes(const char *name, cplane_t *planes, int numplanes, mleaf_t *l
 		{
 			int v = in->children[j];
 			if (v >= 0)
+			{
+				if (v >= count)
+					Com_Error(ERR_DROP, "Mod_LoadNodes: bad child in %s", name);
 				out->children[j] = *nodes + v;
+			}
 			else
-				out->children[j] = (mnode_t *)(leafs + (-1 - v));
+			{
+				long leaf = (long)-1 - (long)v;
+
+				if (leaf < 0 || leaf >= numleafs)
+					Com_Error(ERR_DROP, "Mod_LoadNodes: bad leaf child in %s", name);
+				out->children[j] = (mnode_t *)(leafs + leaf);
+			}
 		}
 	}
 
@@ -1546,12 +1591,24 @@ Mod_LoadVisibility (dvis_t **vis, const byte *mod_base, const lump_t *l)
 		*vis = NULL;
 		return;
 	}
+	if (l->filelen < (int)offsetof(dvis_t, bitofs))
+	{
+		Com_Error(ERR_DROP, "Mod_LoadVisibility: short vis lump");
+	}
 
 	out = Hunk_Alloc(l->filelen);
 	*vis = out;
 	CPU_Memcpy32(out, mod_base + l->fileofs, l->filelen);
 
 	out->numclusters = LittleLong(out->numclusters);
+	if (out->numclusters < 0 || out->numclusters > MAX_MAP_LEAFS ||
+		(size_t)offsetof(dvis_t, bitofs) +
+		(size_t)out->numclusters * sizeof(out->bitofs[0]) > (size_t)l->filelen)
+	{
+		*vis = NULL;
+		Com_Error(ERR_DROP, "Mod_LoadVisibility: bad cluster count %d",
+			out->numclusters);
+	}
 
 	for (i = 0; i < out->numclusters; i++)
 	{
@@ -1667,21 +1724,24 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 		out->flags = LittleLong(in->flags);
 
 		int next = LittleLong(in->nexttexinfo);
-		if (next > 0)
+		if (next > 0 && next < count)
 			out->next = *texinfo + next;
 		else
 			out->next = NULL;
 
-		struct image_s *image = GetTexImage(in->texture, find_image);
+		char tname[33];
+		memcpy(tname, in->texture, 32);
+		tname[32] = '\0';
+		struct image_s *image = GetTexImage(tname, find_image);
 		if (!image)
 		{
-			Com_Printf("%s: Couldn't load %s\n", __func__, in->texture);
+			Com_Printf("%s: Couldn't load %s\n", __func__, tname);
 			image = notexture;
 		}
 
 		out->image = image;
 		char glowname[MAX_QPATH];
-		Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", in->texture);
+		Com_sprintf(glowname, sizeof(glowname), "textures/%s.wal", tname);
 		out->glow_image = GetGlowImage(glowname, it_wall, find_image);
 	}
 
@@ -1691,7 +1751,8 @@ Mod_LoadTexinfo(const char *name, mtexinfo_t **texinfo, int *numtexinfo,
 	{
 		base[i].numframes = 1;
 		mtexinfo_t *step;
-		for (step = base[i].next; step && step != &base[i]; step = step->next)
+		for (step = base[i].next; step && step != &base[i] &&
+			base[i].numframes <= count; step = step->next)
 			base[i].numframes++;
 	}
 }

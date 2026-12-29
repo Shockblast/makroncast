@@ -58,6 +58,10 @@ typedef struct
 	uint32_t steps_decoded;
 } mcmd_t;
 
+/* Shared chain scratch, grown on demand; never cache the returned pointer
+ * across calls because a later model with more vertices can resize it. */
+uint8_t *MCMD_ScratchGet(int nverts);
+
 /* Parse headers/tables over an already-loaded buffer (no copy). */
 int MCMD_OpenBuffer(mcmd_t *m, const uint8_t *buffer, long size);
 

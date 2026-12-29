@@ -668,6 +668,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 	uint32_t base, i;
 	const uint8_t *rec, *ref;
 	uint8_t *dst;
+	uint8_t *scratch;
 	float *os, *ot;
 	float ds[3], dt[3];
 	int g;
@@ -675,6 +676,13 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 	if (target < 0 || (uint32_t)target >= m->num_frames)
 	{
 		m->error = "frame out of range";
+		return -1;
+	}
+
+	scratch = MCMD_ScratchGet((int)m->num_xyz);
+	if (!scratch)
+	{
+		m->error = "out of memory (scratch)";
 		return -1;
 	}
 
@@ -699,7 +707,7 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		ref = startverts;
 		for (i = (uint32_t)startframe + 1; i <= (uint32_t)target; i++)
 		{
-			dst = (i == (uint32_t)target) ? out : m->scratch;
+			dst = (i == (uint32_t)target) ? out : scratch;
 			os = (i == (uint32_t)target) ? scale : ds;
 			ot = (i == (uint32_t)target) ? trans : dt;
 			rec = m->file + m->framedir[i];
@@ -722,19 +730,19 @@ MCMD_DecodeFrom(mcmd_t *m, int target, int startframe,
 		return -1;
 	}
 	if (mcmd_decode_record_any(m, rec, mcmd_rec_avail(m, rec, base), NULL,
-			(base == (uint32_t)target) ? out : m->scratch,
+			(base == (uint32_t)target) ? out : scratch,
 			(base == (uint32_t)target) ? scale : ds,
 			(base == (uint32_t)target) ? trans : dt, (uint32_t)g))
 		return -1;
 
 	for (i = base + 1; i <= (uint32_t)target; i++)
 	{
-		dst = (i == (uint32_t)target) ? out : m->scratch;
+		dst = (i == (uint32_t)target) ? out : scratch;
 		os = (i == (uint32_t)target) ? scale : ds;
 		ot = (i == (uint32_t)target) ? trans : dt;
 		rec = m->file + m->framedir[i];
 		if (mcmd_decode_record_any(m, rec, mcmd_rec_avail(m, rec, i),
-				m->scratch, dst, os, ot, (uint32_t)g))
+				scratch, dst, os, ot, (uint32_t)g))
 			return -1;
 	}
 	return 0;
