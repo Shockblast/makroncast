@@ -105,7 +105,8 @@ MCBR_FindSections(const byte *base, int length)
 			continue; /* collision sections live below these */
 		}
 
-		if ((int)(ofs + len) > length)
+		if (ofs > (uint32_t)length || len > (uint32_t)length - ofs ||
+			(len > 0 && ofs < MCB1_HEADER_SIZE + nsec * MCB1_DIR_ENTRY_SIZE))
 		{
 			return false;
 		}
@@ -513,16 +514,28 @@ MCBSP_LoadFaces(model_t *loadmodel)
 		{
 		int ti = LittleLong(in->texinfo_idx);
 		int lightofs = LittleLong(in->lightofs);
+		int pidx = LittleLong(in->plane_idx);
 
 		if ((ti < 0) || (ti >= loadmodel->numtexinfo))
 		{
 			Com_Error(ERR_DROP, "%s: bad texinfo number", __func__);
 		}
+		if (pidx < 0 || pidx >= loadmodel->numplanes)
+		{
+			Com_Error(ERR_DROP, "%s: bad plane index", __func__);
+		}
 
 		out->firstedge = LittleLong(in->firstedge);
 		out->numedges = LittleShort(in->numedges);
 		out->flags = LittleShort(in->flags);
-		out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+		out->plane = loadmodel->planes + pidx;
+		if (out->numedges < 3 ||
+			out->firstedge < 0 ||
+			out->firstedge > loadmodel->numringverts ||
+			out->numedges > loadmodel->numringverts - out->firstedge)
+		{
+			Com_Error(ERR_DROP, "%s: bad face edge range", __func__);
+		}
 		out->texinfo = loadmodel->texinfo + ti;
 		out->entity = NULL;
 		out->texturemins[0] = LittleShort(in->texturemins[0]);
@@ -535,7 +548,8 @@ MCBSP_LoadFaces(model_t *loadmodel)
 			out->styles[j] = in->styles[j];
 		}
 
-		out->samples = (lightofs == -1 || !loadmodel->lightdata) ?
+		out->samples = (lightofs == -1 || !loadmodel->lightdata ||
+			lightofs < 0 || lightofs >= loadmodel->lightdata_filelen) ?
 			NULL : loadmodel->lightdata + lightofs;
 
 		if (r_fixsurfsky->value && (out->texinfo->flags & SURF_SKY))
@@ -731,14 +745,22 @@ MCBSP_LoadLeafs(model_t *loadmodel, qboolean share_tree)
 			out->cluster = LittleLong(in->cluster);
 			out->area = LittleLong(in->area);
 			out->nummarksurfaces = LittleLong(in->nummarksurfaces);
-
-			out->firstmarksurface = loadmodel->marksurfaces + firstleafface;
-			if ((firstleafface + out->nummarksurfaces) >
-				(unsigned)loadmodel->nummarksurfaces)
+			if (out->cluster < -1 ||
+				(out->cluster >= 0 && loadmodel->vis &&
+				 out->cluster >= loadmodel->vis->numclusters))
+			{
+				Com_Error(ERR_DROP, "%s: bad leaf cluster in %s",
+					__func__, loadmodel->name);
+			}
+			if (out->nummarksurfaces < 0 ||
+				firstleafface > (unsigned)loadmodel->nummarksurfaces ||
+				(unsigned)out->nummarksurfaces >
+				(unsigned)loadmodel->nummarksurfaces - firstleafface)
 			{
 			Com_Error(ERR_DROP, "%s: wrong marksurfaces position in %s",
 					__func__, loadmodel->name);
 			}
+			out->firstmarksurface = loadmodel->marksurfaces + firstleafface;
 		}
 	}
 }
@@ -789,13 +811,20 @@ MCBSP_LoadNodes(model_t *loadmodel, qboolean share_tree)
 		}
 		for (k = 0; k < n; k++, in++, out++, i++)
 		{
+			int pidx = LittleLong(in->plane_idx);
+
 			for (int j = 0; j < 6; j++)
 			{
 				out->minmaxs[j] = LittleFloat(in->minmaxs[j]);
 			}
 
 			if (!share_tree)
-				out->plane = loadmodel->planes + LittleLong(in->plane_idx);
+			{
+				if (pidx < 0 || pidx >= loadmodel->numplanes)
+					Com_Error(ERR_DROP, "%s: bad node plane",
+						__func__);
+				out->plane = loadmodel->planes + pidx;
+			}
 			out->firstsurface = LittleShort(in->firstsurface);
 			out->numsurfaces = LittleShort(in->numsurfaces);
 			out->contents = CONTENTS_NODE;
@@ -806,12 +835,18 @@ MCBSP_LoadNodes(model_t *loadmodel, qboolean share_tree)
 
 				if (v >= 0)
 				{
+					if (v >= count)
+						Com_Error(ERR_DROP, "%s: bad node child", __func__);
 					out->children[j] = loadmodel->nodes + v;
 				}
 				else
 				{
+					long leaf = (long)-1 - (long)v;
+
+					if (leaf < 0 || leaf >= loadmodel->numleafs)
+						Com_Error(ERR_DROP, "%s: bad node leaf child", __func__);
 					out->children[j] =
-						(mnode_t *)(loadmodel->leafs + (-1 - v));
+						(mnode_t *)(loadmodel->leafs + leaf);
 				}
 			}
 		}
@@ -877,9 +912,16 @@ MCBSP_LoadSubmodels(model_t *loadmodel)
 			out->nummodelsurfaces = LittleLong(in->nummodelsurfaces);
 			out->numleafs = 0;
 
-			if (out->firstnode >= loadmodel->numnodes)
+			if (out->firstnode >= loadmodel->numnodes ||
+				(out->firstnode < 0 &&
+				 (((long)-1 - (long)out->firstnode) >= (long)loadmodel->numleafs ||
+				  out->nummodelsurfaces > 0)) ||
+				out->firstmodelsurface < 0 ||
+				out->nummodelsurfaces < 0 ||
+				out->firstmodelsurface > loadmodel->numsurfaces ||
+				out->nummodelsurfaces > loadmodel->numsurfaces - out->firstmodelsurface)
 			{
-				Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
+				Com_Error(ERR_DROP, "%s: Inline model %i has bad ranges",
 						__func__, i);
 			}
 
@@ -966,9 +1008,10 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	Q_strlcpy(dcname, name, sizeof(dcname));
 	nl2 = strlen(dcname);
 
-	if ((nl2 >= 5) && (strcmp(dcname + nl2 - 4, ".bsp") == 0))
+	if ((nl2 >= 5) && (nl2 - 4 + sizeof(".mcbsp") <= sizeof(dcname)) &&
+		(strcmp(dcname + nl2 - 4, ".bsp") == 0))
 	{
-		memcpy(dcname + nl2 - 4, ".mcbsp", 7);
+		memcpy(dcname + nl2 - 4, ".mcbsp", sizeof(".mcbsp"));
 	}
 
 	length = FS_FOpenFile(dcname, &f, false);

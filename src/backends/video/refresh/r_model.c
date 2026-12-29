@@ -340,12 +340,13 @@ Mod_OpenBrushFile(const char *name, fileHandle_t *f)
 	size_t nl = strlen(name);
 	int len;
 
-	if ((nl >= 5) && (strcmp(name + nl - 4, ".bsp") == 0))
+	if ((nl >= 5) && (nl - 4 + sizeof(".mcbsp") <= (size_t)MAX_QPATH) &&
+		(strcmp(name + nl - 4, ".bsp") == 0))
 	{
 		char dcname[MAX_QPATH];
 
 		memcpy(dcname, name, nl - 4);
-		strcpy(dcname + nl - 4, ".mcbsp");
+		memcpy(dcname + nl - 4, ".mcbsp", sizeof(".mcbsp"));
 
 		len = FS_FOpenFile(dcname, f, false);
 
@@ -663,6 +664,15 @@ model_t *Mod_ForName(const char *name, model_t *parent_model, qboolean crash)
 	default:
 		Com_Error(ERR_DROP, "Mod_ForName: unknown fileid for %s", mod->name);
 		break;
+	}
+
+	if (!mod->extradata)
+	{
+		if (crash)
+			Com_Error(ERR_DROP, "Mod_ForName: %s failed to load", mod->name);
+		Com_Printf("Mod_ForName: failed to load '%s'\n", mod->name);
+		Mem_Zero(mod->name, sizeof(mod->name));
+		return NULL;
 	}
 
 	/* Alias/sprite models get their skin/glow pointer block here, sized
@@ -1104,7 +1114,7 @@ void Mod_GetModelMemory(size_t *brush, size_t *alias, size_t *sprite)
 		if (!mod_known[i].name[0]) continue;
 		switch (mod_known[i].type)
 		{
-		case mod_brush:  *brush  += mod_known[i].extradatasize + mod_known[i].lightdata_filelen; break;
+		case mod_brush:  *brush  += mod_known[i].extradatasize; break;
 		case mod_alias:  *alias  += mod_known[i].extradatasize; break;
 		case mod_sprite: *sprite += mod_known[i].extradatasize; break;
 		default: break;

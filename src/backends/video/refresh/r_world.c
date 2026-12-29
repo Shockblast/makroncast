@@ -74,13 +74,24 @@ R_MarkLeaves(void)
 	/* may have to combine two clusters because of solid water boundaries */
 	if (r_viewcluster2 != r_viewcluster)
 	{
-		Mem_Copy(fatvis, vis, (r_worldmodel->vis->numclusters + 7) / 8);
+		int nclusters = r_worldmodel->vis->numclusters;
+		if (nclusters < 0 || nclusters > MAX_MAP_LEAFS)
+			nclusters = MAX_MAP_LEAFS;
+		Mem_Zero(fatvis, sizeof(fatvis));
+		if (vis)
+			Mem_Copy(fatvis, vis, (nclusters + 7) / 8);
 		vis = Mod_ClusterPVS(r_viewcluster2, r_worldmodel);
-		c = (r_worldmodel->vis->numclusters + 31) / 32;
-
-		for (i = 0; i < c; i++)
+		if (vis)
 		{
-			((int *)fatvis)[i] |= ((int *)vis)[i];
+			c = (nclusters + 31) / 32;
+			for (i = 0; i < c; i++)
+			{
+				uint32_t a, b;
+				Mem_Copy(&a, fatvis + i * 4, sizeof(a));
+				Mem_Copy(&b, vis + i * 4, sizeof(b));
+				a |= b;
+				Mem_Copy(fatvis + i * 4, &a, sizeof(a));
+			}
 		}
 
 		vis = fatvis;

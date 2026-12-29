@@ -279,6 +279,12 @@ R_SubdivideSurface(model_t *loadmodel, msurface_t *fa)
 
 	warpface = fa;
 
+	if (fa->numedges < 3 || fa->numedges > MAX_SUBDIVIDE_VERTS ||
+		fa->numedges > (int)(sizeof(verts) / sizeof(verts[0])))
+	{
+		Com_Error(ERR_DROP, "%s: numedges = %i", __func__, fa->numedges);
+	}
+
 	/* convert edges back to a normal polygon */
 	numverts = 0;
 

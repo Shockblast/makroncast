@@ -175,7 +175,7 @@ R_GlowLoad(void)
 	/* At least the slot array address: 0 entries + non-NULL idx =
 	 * valid empty set (deny all), NULL idx = legacy probing. */
 	r_glow_idx = (char **)Mem_AllocTagged(
-		(size_t)((n > 1 ? n - 1 : 1)) * sizeof(char *), TAG_RENDERER);
+		(size_t)(n + 1) * sizeof(char *), TAG_RENDERER);
 	if (!r_glow_idx)
 	{
 		Z_Free(dst);

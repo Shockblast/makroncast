@@ -324,7 +324,7 @@ void R_PushDlights(const model_t *model)
 		if (R_CullBox(mins, maxs, frustum))
 			continue;
 
-		R_MarkLights(l, 1 << i, model->nodes + model->firstnode, r_dlightframecount, 
+		R_MarkLights(l, 1u << i, model->nodes + model->firstnode, r_dlightframecount,
 			R_MarkSurfaceLights);
 	}
 
@@ -634,7 +634,7 @@ R_AddDynamicLights(msurface_t *surf)
 	{
 		if (lnum >= limit)
 			continue;
-		if (!(surf->dlightbits & (1 << lnum)))
+		if (!(surf->dlightbits & (1u << lnum)))
 		{
 			continue; /* not lit by this light */
 		}

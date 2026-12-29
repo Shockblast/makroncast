@@ -95,9 +95,16 @@ Mod_LoadSubmodels (model_t *loadmodel, byte *mod_base, lump_t *l)
 		// visleafs
 		out->numleafs = 0;
 		//  check limits
-		if (out->firstnode >= loadmodel->numnodes)
+		if (out->firstnode >= loadmodel->numnodes ||
+			(out->firstnode < 0 &&
+			 (((long)-1 - (long)out->firstnode) >= (long)loadmodel->numleafs ||
+			  out->nummodelsurfaces > 0)) ||
+			out->firstmodelsurface < 0 ||
+			out->nummodelsurfaces < 0 ||
+			out->firstmodelsurface > loadmodel->numsurfaces ||
+			out->nummodelsurfaces > loadmodel->numsurfaces - out->firstmodelsurface)
 		{
-			Com_Error(ERR_DROP, "%s: Inline model %i has bad firstnode",
+			Com_Error(ERR_DROP, "%s: Inline model %i has bad ranges",
 					__func__, i);
 		}
 	}
@@ -294,7 +301,8 @@ Mod_LoadFaces(model_t *loadmodel, byte *mod_base, lump_t *l)
 			out->styles[i] = in->styles[i];
 
 		i = LittleLong(in->lightofs);
-		out->samples = (i == -1 || !loadmodel->lightdata) ?
+		out->samples = (i == -1 || !loadmodel->lightdata || i < 0 ||
+			i >= loadmodel->lightdata_filelen) ?
 			NULL : loadmodel->lightdata + i;
 
 		if (out->texinfo->flags & SURF_WARP)
@@ -410,6 +418,13 @@ Mod_LoadLeafs(model_t *loadmodel, byte *mod_base, lump_t *l, qboolean share_tree
 
 		out->cluster = LittleShort(in->cluster);
 		out->area = LittleShort(in->area);
+		if (out->cluster < -1 ||
+			(out->cluster >= 0 && loadmodel->vis &&
+			 out->cluster >= loadmodel->vis->numclusters))
+		{
+			Com_Error(ERR_DROP, "%s: bad leaf cluster %d in %s",
+				__func__, out->cluster, loadmodel->name);
+		}
 
 		// make unsigned long from signed short
 		firstleafface = LittleShort(in->firstleafface) & 0xFFFF;
@@ -466,11 +481,15 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	dheader_t *header;
 	byte *mod_base;
 
-	(void)modfilelen;
-
 	if (mod != mod_known)
 	{
 		Com_Error(ERR_DROP, "%s: Loaded a brush model after the world", __func__);
+	}
+
+	if (modfilelen < (int)sizeof(dheader_t))
+	{
+		Com_Error(ERR_DROP, "%s: %s has a truncated BSP header",
+			__func__, mod->name);
 	}
 
 	header = (dheader_t *)buffer;
@@ -481,6 +500,18 @@ Mod_LoadBrushModelImplementation(model_t *mod, void *buffer, int modfilelen)
 	{
 		Com_Error(ERR_DROP, "%s: %s has wrong version number (%i should be %i)",
 				__func__, mod->name, i, BSPVERSION);
+	}
+
+	for (i = 0; i < HEADER_LUMPS; i++)
+	{
+		int ofs = LittleLong(header->lumps[i].fileofs);
+		int len = LittleLong(header->lumps[i].filelen);
+		if (ofs < 0 || len < 0 || ofs > modfilelen ||
+			len > modfilelen - ofs)
+		{
+			Com_Error(ERR_DROP, "%s: %s has an out-of-range lump %d",
+				__func__, mod->name, i);
+		}
 	}
 
 	/* swap all the lumps */

@@ -626,7 +626,7 @@ typedef struct msurface_s
 
 	/* lighting info */
 	int dlightframe;
-	int dlightbits;
+	uint32_t dlightbits;
 #ifdef RENDERER_GL
 	qboolean dirty_lightmap;
 #endif

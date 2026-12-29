@@ -25,7 +25,7 @@
 #define MAXVERTS		64
 #define MAXWORKINGVERTS	(MAXVERTS+4)
 
-#define BACKFACE_EPSILON 0.15
+#define BACKFACE_EPSILON 0.15f
 #define NEAR_CLIP		0.01
 
 #include "../../../backends/hal_cpu.h"
