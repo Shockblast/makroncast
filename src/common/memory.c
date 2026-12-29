@@ -190,9 +190,13 @@ byte *Mem_GetMCBScratch(int bytes) {
  * frame and a live map change would leave them stale (crashed AL_AddLoopSounds
  * on the 3rd map). They stay in the managed heap instead.
  */
+extern void KOS_Stream_InvalidateHunkRing(void) __attribute__((weak));
+
 void Mem_InvalidateHunkBuffers(void) {
 	SV_ResetFatPVSBuffer();
 	Mod_ResetPVSBuffer();
+	if (KOS_Stream_InvalidateHunkRing)
+		KOS_Stream_InvalidateHunkRing();
 }
 
 /*

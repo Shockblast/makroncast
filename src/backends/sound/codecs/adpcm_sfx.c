@@ -21,7 +21,7 @@ static const int16_t ymz_step_table[8] = {
 	230, 230, 230, 230, 307, 409, 512, 614
 };
 
-static int16_t ymz_decode_sample(uint8_t step, int16_t *history, int16_t *step_size)
+static inline int16_t ymz_decode_sample(uint8_t step, int16_t *history, int16_t *step_size)
 {
 	int sign  = step & 8;
 	int delta = step & 7;
@@ -54,15 +54,14 @@ void ADPCM_Decode(const uint8_t *in, int16_t *out, int num_samples)
 	for (i = 0; i < num_samples; i += 2)
 	{
 		uint8_t byte = in[sample_idx++];
+		uint8_t lo = byte & 0x0F;
+		uint8_t hi = byte >> 4;
 
-		int8_t nib0 = (int8_t)(byte << 4) >> 4;
-		int8_t nib1 = (int8_t)byte >> 4;
-
-		out[i] = ymz_decode_sample((uint8_t)nib0, &history, &step_size);
+		out[i] = ymz_decode_sample(lo, &history, &step_size);
 
 		if (i + 1 < num_samples)
 		{
-			out[i + 1] = ymz_decode_sample((uint8_t)nib1, &history, &step_size);
+			out[i + 1] = ymz_decode_sample(hi, &history, &step_size);
 		}
 	}
 }

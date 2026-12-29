@@ -76,6 +76,8 @@ typedef struct {
 	qboolean loop;
 	unsigned char priority;	/* channel tier: protects voice/FX one-shots */
 	float vol;		/* base 0..1 (oal_vol at play time) */
+	int last_vol;
+	int last_pan;
 	unsigned int start_ms;
 	unsigned int end_ms;
 	snd_stream_hnd_t hnd;
@@ -313,10 +315,6 @@ static size_t sfx_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 	if (load_len > (size_t)sizeof(v->scratch))
 		load_len = (size_t)sizeof(v->scratch);
 
-	/* Fill with ADPCM silence (0x80 = alternating 0/8 nibbles) so the
-	 * ring tail and one-shot end never replay stale data. */
-	memset(v->scratch, 0x80, load_len);
-
 	have = 0;
 	while (have < size_req)
 	{
@@ -344,6 +342,11 @@ static size_t sfx_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 		v->pos += rem;
 		have += (size_t)rem;
 	}
+
+	/* Fill only the uncovered tail with ADPCM silence (0x80 = alternating
+	 * 0/8 nibbles); a full refill overwrites the whole scratch anyway. */
+	if (have < load_len)
+		memset(v->scratch + have, 0x80, load_len - have);
 
 	/* The callback gets P2 (0xA08xxxxx) addresses; spu_memload_sq() wants
 	 * the 0x008xxxxx SPU-RAM alias. */
@@ -376,6 +379,8 @@ static void voice_release(sfxvoice_t *v)
 	v->sfx = NULL;
 	v->ch_idx = -1;
 	v->data = NULL;
+	v->last_vol = -1;
+	v->last_pan = -1;
 }
 
 /* Voice channels outrank CHAN_AUTO one-shots (the server masks the wire
@@ -478,6 +483,7 @@ static void voice_spatial(sfxvoice_t *v, channel_t *ch)
 {
 	float vol;
 	int pan = 128;
+	int vol255;
 
 	if (!v || !ch)
 		return;
@@ -492,7 +498,6 @@ static void voice_spatial(sfxvoice_t *v, channel_t *ch)
 	{
 		vec3_t origin, dir;
 		vec_t dist, atten, side;
-		vec_t len;
 
 		if (ch->fixed_origin)
 		{
@@ -521,10 +526,9 @@ static void voice_spatial(sfxvoice_t *v, channel_t *ch)
 
 		vol *= atten;
 
-		len = VectorLength(dir);
-		if (len > 0.001f)
+		if (dist > 0.001f)
 		{
-			side = DotProduct(dir, listener_right) / len;
+			side = DotProduct(dir, listener_right) / dist;
 			if (side > 1.0f)
 				side = 1.0f;
 			if (side < -1.0f)
@@ -542,8 +546,15 @@ static void voice_spatial(sfxvoice_t *v, channel_t *ch)
 	if (vol > 1.0f)
 		vol = 1.0f;
 
-	snd_stream_volume(v->hnd, (int)(vol * 255.0f));
-	snd_stream_pan(v->hnd, pan, pan);
+	vol255 = (int)(vol * 255.0f);
+	if (vol255 != v->last_vol) {
+		snd_stream_volume(v->hnd, vol255);
+		v->last_vol = vol255;
+	}
+	if (pan != v->last_pan) {
+		snd_stream_pan(v->hnd, pan, pan);
+		v->last_pan = pan;
+	}
 }
 
 /* ------------------------------------------------------------------ */
@@ -559,6 +570,8 @@ qboolean SFXStream_Init(void)
 		sfx_voices[i].active = false;
 		sfx_voices[i].sfx = NULL;
 		sfx_voices[i].ch_idx = -1;
+		sfx_voices[i].last_vol = -1;
+		sfx_voices[i].last_pan = -1;
 		sfx_voices[i].hnd = snd_stream_alloc(NULL, SFXSTREAM_BUF_BYTES);
 
 		if (sfx_voices[i].hnd != SND_STREAM_INVALID)
@@ -652,7 +665,7 @@ sfxcache_t *SFXStream_Load(sfx_t *s, wavinfo_t *info, byte *data, short volume)
 	sc = s->cache = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
 	if (!sc)
 		return NULL;
-	sc->length = ((uint64_t)info->samples * 1000) / info->rate;
+	sc->length = ((uint64_t)(info->samples / info->channels) * 1000) / info->rate;
 	sc->loopstart = info->loopstart;
 	sc->width = 1;
 	sc->size = bytes;
@@ -764,6 +777,8 @@ void SFXStream_Play(channel_t *ch)
 	snd_stream_reinit(v->hnd, NULL);
 	snd_stream_set_callback_direct(v->hnd, sfx_hw_cb);
 	snd_stream_start_adpcm(v->hnd, 11025, 0);
+	v->last_vol = -1;
+	v->last_pan = -1;
 	voice_spatial(v, ch);
 
 	sl->touched = ++sfx_clock;

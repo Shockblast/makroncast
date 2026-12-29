@@ -212,7 +212,13 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	 * write position and flood "g2_dma: Unaligned g2bus DMA". Round down to
 	 * the aligned boundary (drops only the sub-1024-sample tail at the loop
 	 * point, which is inaudible). */
-	n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
+	if (n > 0 && n < (STREAM_ALIGN_BYTES / 2)) {
+		memset(stream_scratch.adpcm + n, 0,
+			(STREAM_ALIGN_BYTES / 2 - n) * sizeof(short));
+		n = STREAM_ALIGN_BYTES / 2;
+	} else {
+		n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
+	}
 	if (n <= 0) {
 		/* Sub-quantum wrap remainder (or tail smaller than one DMA
 		 * quantum): answering zero freezes last_write_pos, so KOS
@@ -230,8 +236,13 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 			ADPCM_Music_SeekStart(adpcm_stream);
 			n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
 		}
-		if (n > 0)
+		if (n > 0 && n < (STREAM_ALIGN_BYTES / 2)) {
+			memset(stream_scratch.adpcm + n, 0,
+				(STREAM_ALIGN_BYTES / 2 - n) * sizeof(short));
+			n = STREAM_ALIGN_BYTES / 2;
+		} else if (n > 0) {
 			n &= ~(STREAM_ALIGN_BYTES / 2 - 1);
+		}
 		if (n <= 0) {
 			*smp_recv = 0;
 			return NULL;
@@ -254,6 +265,7 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
                           uintptr_t right, size_t size_req)
 {
 	int per_ch = (int)(size_req / 2);
+	int got;
 	byte *l, *r;
 
 	(void)hnd;
@@ -267,11 +279,15 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 	l = stream_scratch.raw;
 	r = l + per_ch;
 
-	if (!ADPCM_Music_ReadPlanarRaw(adpcm_stream, l, r, per_ch))
+	got = ADPCM_Music_ReadPlanarRaw(adpcm_stream, l, r, per_ch);
+	if (got < per_ch)
 	{
-		/* Read error: feed silence so the AICA never loops stale audio. */
-		memset(l, 0, per_ch);
-		memset(r, 0, per_ch);
+		/* Read error / short file: silence the uncovered tail so the
+		 * AICA never loops stale scratch audio. */
+		if (got < 0)
+			got = 0;
+		memset(l + got, 0, per_ch - got);
+		memset(r + got, 0, per_ch - got);
 	}
 
 	/* The callback gets P2 (0xA08xxxxx) addresses; spu_memload_sq() wants
@@ -628,8 +644,26 @@ void KOS_Stream_Shutdown(void)
 	adpcm_stream = NULL;
 
 	if (cin_ring) {
-		Z_Free(cin_ring);
+		if (!cin_ring_on_hunk)
+			Z_Free(cin_ring);
 		cin_ring = NULL;
+		cin_ring_on_hunk = false;
+	}
+	mutex_unlock(&stream_lock);
+}
+
+/* Called from Mem_InvalidateHunkBuffers() before the hunk island is
+ * cleared: a cinema ring living in the hunk becomes stale (the next
+ * RawSamples would write into reclaimed map memory). */
+void KOS_Stream_InvalidateHunkRing(void)
+{
+	if (!stream_lock_inited)
+		return;
+	mutex_lock(&stream_lock);
+	if (cin_ring_on_hunk) {
+		cin_ring = NULL;
+		cin_ring_on_hunk = false;
+		raw_head = raw_tail = raw_count = 0;
 	}
 	mutex_unlock(&stream_lock);
 }
@@ -898,19 +932,24 @@ qboolean KOS_Stream_BeginCinema(void)
 	 * servers), TAG_CINEMATIC heap otherwise. Freed (heap) or abandoned
 	 * for the next hunk clear (hunk) in EndCinema. Silent movie if both
 	 * fail. */
-	if (cin_ring && !cin_ring_on_hunk)
+	if (cin_ring && !cin_ring_on_hunk) {
 		Z_Free(cin_ring);
-	cin_ring = NULL;
-	cin_ring_on_hunk = false;
-	if (hunk_island && MEM_GetIslandFree(TAG_MAP) >= RAW_RING_BYTES + CIN_HUNK_MARGIN) {
-		cin_ring = (byte *)Hunk_Alloc(RAW_RING_BYTES);
-		if (cin_ring)
-			cin_ring_on_hunk = true;
+		cin_ring = NULL;
 	}
+	/* A hunk-backed ring is kept across movies until the next hunk clear
+	 * (KOS_Stream_InvalidateHunkRing) so repeated cinematics don't leak
+	 * 256 KB each. */
 	if (!cin_ring) {
-		cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
-		if (!cin_ring)
-			Com_Printf("KOS_Stream: no memory for cinema ring, movie will be silent.\n");
+		if (hunk_island && MEM_GetIslandFree(TAG_MAP) >= RAW_RING_BYTES + CIN_HUNK_MARGIN) {
+			cin_ring = (byte *)Hunk_Alloc(RAW_RING_BYTES);
+			if (cin_ring)
+				cin_ring_on_hunk = true;
+		}
+		if (!cin_ring) {
+			cin_ring = (byte *)Z_TagMalloc(RAW_RING_BYTES, TAG_CINEMATIC);
+			if (!cin_ring)
+				Com_Printf("KOS_Stream: no memory for cinema ring, movie will be silent.\n");
+		}
 	}
 
 	if (!stream_realloc(KOS_STREAM_CINEMA_BUFSIZE)) {
@@ -937,12 +976,11 @@ void KOS_Stream_EndCinema(void)
 	 * repeated movies would wedge the pool). */
 	stream_stop_locked();
 
-	if (cin_ring) {
-		if (!cin_ring_on_hunk)
-			Z_Free(cin_ring);
+	if (cin_ring && !cin_ring_on_hunk) {
+		Z_Free(cin_ring);
 		cin_ring = NULL;
-		cin_ring_on_hunk = false;
 	}
+	/* Hunk-backed ring stays cached for reuse until the next map clear. */
 
 	stream_realloc(music_bufsize());
 	mutex_unlock(&stream_lock);

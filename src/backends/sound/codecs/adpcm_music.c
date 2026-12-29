@@ -25,7 +25,7 @@ static const int16_t ymz_step_table[8] = {
 	230, 230, 230, 230, 307, 409, 512, 614
 };
 
-static int16_t ymz_decode_step(uint8_t step, int16_t *history, int16_t *step_size)
+static inline int16_t ymz_decode_step(uint8_t step, int16_t *history, int16_t *step_size)
 {
 	int sign  = step & 8;
 	int delta = step & 7;
@@ -46,7 +46,7 @@ static int16_t ymz_decode_step(uint8_t step, int16_t *history, int16_t *step_siz
 	return (int16_t)newval;
 }
 
-static void decode_byte(uint8_t byte, int16_t *out, int16_t *history, int16_t *step_size)
+static inline void decode_byte(uint8_t byte, int16_t *out, int16_t *history, int16_t *step_size)
 {
 	int8_t nib0 = (int8_t)(byte << 4) >> 4;
 	int8_t nib1 = (int8_t)byte >> 4;
@@ -123,14 +123,20 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 
 	if (!adpcm_buf_handle)
 		adpcm_buf_handle = Mem_BufferCreateDynamic("adpcm_buf", 4096, 0, TAG_SOUND);
-	if (!adpcm_buf_r_handle)
-		adpcm_buf_r_handle = Mem_BufferCreateDynamic("adpcm_buf_r", 4096, 0, TAG_SOUND);
 	if (!adpcm_dec_handle)
 		adpcm_dec_handle = Mem_BufferCreateDynamic("adpcm_dec", 8192 * sizeof(int16_t), 0, TAG_SOUND);
-	if (!adpcm_dec_r_handle)
-		adpcm_dec_r_handle = Mem_BufferCreateDynamic("adpcm_dec_r", 8192 * sizeof(int16_t), 0, TAG_SOUND);
+	if (s->channels == 2)
+	{
+		if (!adpcm_buf_r_handle)
+			adpcm_buf_r_handle = Mem_BufferCreateDynamic("adpcm_buf_r", 4096, 0, TAG_SOUND);
+		if (!adpcm_dec_r_handle)
+			adpcm_dec_r_handle = Mem_BufferCreateDynamic("adpcm_dec_r", 8192 * sizeof(int16_t), 0, TAG_SOUND);
+	}
 
 	uint8_t *buf = Mem_BufferData(adpcm_buf_handle);
+	uint8_t *buf_r = (s->channels == 2) ? Mem_BufferData(adpcm_buf_r_handle) : NULL;
+	if (!buf || (s->channels == 2 && !buf_r))
+		return 0;
 
 	/* Read left (or mono) channel.
 	 * Small reads on purpose: a 16 KB per-half read-ahead cache
@@ -141,7 +147,6 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 	if ((int)IO_FRead(buf, 1, to_read, s->file) != to_read)
 		return 0;
 
-	uint8_t *buf_r = Mem_BufferData(adpcm_buf_r_handle);
 	if (s->channels == 2)
 	{
 		IO_FSeek(s->file, pos + s->half, SEEK_SET);
@@ -154,22 +159,34 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 
 	/* Decode left/mono channel */
 	int16_t *dec = Mem_BufferData(adpcm_dec_handle);
+	if (!dec)
+		return 0;
+	int16_t hist = s->history[0];
+	int16_t step = s->step_size[0];
 	int dec_count = 0;
 	for (int i = 0; i < to_read; i++)
 	{
-		decode_byte(buf[i], dec + dec_count, &s->history[0], &s->step_size[0]);
+		decode_byte(buf[i], dec + dec_count, &hist, &step);
 		dec_count += 2;
 	}
+	s->history[0] = hist;
+	s->step_size[0] = step;
 
 	if (s->channels == 2)
 	{
 		int16_t *dec_r = Mem_BufferData(adpcm_dec_r_handle);
+		if (!dec_r)
+			return 0;
 		int dec_r_count = 0;
+		int16_t hist = s->history[1];
+		int16_t step = s->step_size[1];
 		for (int i = 0; i < to_read; i++)
 		{
-			decode_byte(buf_r[i], dec_r + dec_r_count, &s->history[1], &s->step_size[1]);
+			decode_byte(buf_r[i], dec_r + dec_r_count, &hist, &step);
 			dec_r_count += 2;
 		}
+		s->history[1] = hist;
+		s->step_size[1] = step;
 
 		int written = 0;
 		int limit = (dec_count < dec_r_count) ? dec_count : dec_r_count;
