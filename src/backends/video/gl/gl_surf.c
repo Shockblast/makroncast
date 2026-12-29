@@ -1562,6 +1562,8 @@ R_RenderDlightsQ3(void)
 	float dl_color[MAX_DLIGHTS][3];
 	int dl_blend[MAX_DLIGHTS];
 	byte dl_valid[MAX_DLIGHTS];
+	float vcol_const[4];
+	float side_l, perp_l, mod_l;
 
 	c_q3blob_marked = 0;
 	c_q3blob_surfs = 0;
@@ -1798,6 +1800,72 @@ R_RenderDlightsQ3(void)
 					VectorCopy(r_newrefdef.dlights[lnum].origin, dlorigin);
 				}
 
+				/* Planar surface: side/backface/perp (and therefore
+				 * modulate and the vertex colour) are constant for this
+				 * surface/light. Skip backfacing or out-of-radius
+				 * surfaces before decoding any vertex. */
+				side_l = DotProduct(dlorigin, surf->plane->normal) -
+					surf->plane->dist;
+				if ((surf->flags & SURF_PLANEBACK) ?
+					(side_l > 0.0f) : (side_l < 0.0f))
+				{
+					continue;
+				}
+				perp_l = (side_l < 0.0f) ? -side_l : side_l;
+				if (perp_l > radius)
+				{
+					continue;
+				}
+				if (perp_l < radius * 0.5f)
+				{
+					mod_l = 1.0f;
+				}
+				else
+				{
+					mod_l = 2.0f * (radius - perp_l) * scale;
+				}
+				/* Modo 1 (SRC_ALPHA,ONE global): el RGB lleva el tinte y el
+				 * alpha la intensidad (lineal en modulate x gain).
+				 * Modo 2 + luz aditiva (ONE,ONE, ignora A): el gain
+				 * va premultiplicado en el RGB (clamp 255).
+				 * Resto (0, o 2 no-aditiva): RGB lleva tinte x
+				 * modulate. */
+				if (bmode == 1)
+				{
+					alpha = mod_l * gain;
+					if (alpha > 1.0f)
+					{
+						alpha = 1.0f;
+					}
+					vcol_const[0] = R_DlightQ3Color(fcolor[0]);
+					vcol_const[1] = R_DlightQ3Color(fcolor[1]);
+					vcol_const[2] = R_DlightQ3Color(fcolor[2]);
+					vcol_const[3] = R_DlightQ3Color(alpha * 255.0f);
+				}
+				else if (bmode == 2)
+				{
+					g0 = fcolor[0] * mod_l * gain;
+					g1 = fcolor[1] * mod_l * gain;
+					g2 = fcolor[2] * mod_l * gain;
+					if (g0 > 255.0f)
+						g0 = 255.0f;
+					if (g1 > 255.0f)
+						g1 = 255.0f;
+					if (g2 > 255.0f)
+						g2 = 255.0f;
+					vcol_const[0] = R_DlightQ3Color(g0);
+					vcol_const[1] = R_DlightQ3Color(g1);
+					vcol_const[2] = R_DlightQ3Color(g2);
+					vcol_const[3] = R_DlightQ3Color(mod_l * 255.0f);
+				}
+				else
+				{
+					vcol_const[0] = R_DlightQ3Color(fcolor[0] * mod_l);
+					vcol_const[1] = R_DlightQ3Color(fcolor[1] * mod_l);
+					vcol_const[2] = R_DlightQ3Color(fcolor[2] * mod_l);
+					vcol_const[3] = R_DlightQ3Color(mod_l * 255.0f);
+				}
+
 				drew = false;
 				for (p = surf->polys; p != NULL; p = p->chain)
 				{
@@ -1826,9 +1894,6 @@ R_RenderDlightsQ3(void)
 					for (j = 0; j < n; j++)
 					{
 						vec3_t dist;
-						float modulate = 0.0f;
-						float side, perp;
-						qboolean backface;
 						int clip = 0;
 
 						VectorSubtract(dlorigin, v, dist);
@@ -1838,111 +1903,27 @@ R_RenderDlightsQ3(void)
 						vuv[j][0] = 0.5f + DotProduct(dist, planeU) * scale;
 						vuv[j][1] = 0.5f + DotProduct(dist, planeV) * scale;
 
-						/* Backface clip on the visible side: PLANEBACK
-						 * surfaces are seen from -normal, so the
-						 * sign flips (Q3 has no planeback: its
-						 * normals always face the viewer). */
-						side = dist[0] * surf->plane->normal[0] +
-							dist[1] * surf->plane->normal[1] +
-							dist[2] * surf->plane->normal[2];
-						backface = (surf->flags & SURF_PLANEBACK) ?
-							(side > 0.0f) : (side < 0.0f);
-
-						if (backface)
+						if (vuv[j][0] < 0.0f)
 						{
-							clip = 63;
+							clip |= 1;
 						}
-						else
+						else if (vuv[j][0] > 1.0f)
 						{
-							if (vuv[j][0] < 0.0f)
-							{
-								clip |= 1;
-							}
-							else if (vuv[j][0] > 1.0f)
-							{
-								clip |= 2;
-							}
-							if (vuv[j][1] < 0.0f)
-							{
-								clip |= 4;
-							}
-							else if (vuv[j][1] > 1.0f)
-							{
-								clip |= 8;
-							}
-
-							/* Height falloff from the perpendicular
-							 * distance to the plane (uniform across
-							 * the wall now that the texture carries
-							 * the in-plane circle). */
-							perp = (side < 0.0f) ? -side : side;
-
-							if (perp > radius)
-							{
-								clip |= 16;
-								modulate = 0.0f;
-							}
-							else if (perp < radius * 0.5f)
-							{
-								modulate = 1.0f;
-							}
-							else
-							{
-								modulate = 2.0f * (radius - perp) * scale;
-							}
+							clip |= 2;
+						}
+						if (vuv[j][1] < 0.0f)
+						{
+							clip |= 4;
+						}
+						else if (vuv[j][1] > 1.0f)
+						{
+							clip |= 8;
 						}
 						vclip[j] = (byte)clip;
-						/* Modo 1 (SRC_ALPHA,ONE global): el RGB lleva el tinte y el
-						 * alpha la intensidad (lineal en modulate x gain).
-						 * Modo 2 + luz aditiva (ONE,ONE, ignora A): el gain
-						 * va premultiplicado en el RGB (clamp 255).
-						 * Resto (0, o 2 no-aditiva): RGB lleva tinte x
-						 * modulate. No apagar el RGB en verts clipados evita
-						 * cortes en abanicos gruesos; el borde cero del blob
-						 * hace el recorte circular. */
-						if (bmode == 1)
-						{
-							alpha = modulate * gain;
-
-							if (alpha > 1.0f)
-							{
-								alpha = 1.0f;
-							}
-							vcol[j][0] = R_DlightQ3Color(fcolor[0]);
-							vcol[j][1] = R_DlightQ3Color(fcolor[1]);
-							vcol[j][2] = R_DlightQ3Color(fcolor[2]);
-							vcol[j][3] = R_DlightQ3Color(alpha * 255.0f);
-						}
-						else if (bmode == 2)
-						{
-							g0 = fcolor[0] * modulate * gain;
-							g1 = fcolor[1] * modulate * gain;
-							g2 = fcolor[2] * modulate * gain;
-
-							if (g0 > 255.0f)
-							{
-								g0 = 255.0f;
-							}
-							if (g1 > 255.0f)
-							{
-								g1 = 255.0f;
-							}
-							if (g2 > 255.0f)
-							{
-								g2 = 255.0f;
-							}
-							vcol[j][0] = R_DlightQ3Color(g0);
-							vcol[j][1] = R_DlightQ3Color(g1);
-							vcol[j][2] = R_DlightQ3Color(g2);
-							vcol[j][3] = R_DlightQ3Color(modulate * 255.0f);
-						}
-						else
-						{
-							vcol[j][0] = R_DlightQ3Color(fcolor[0] * modulate);
-							vcol[j][1] = R_DlightQ3Color(fcolor[1] * modulate);
-							vcol[j][2] = R_DlightQ3Color(fcolor[2] * modulate);
-							vcol[j][3] = R_DlightQ3Color(modulate * 255.0f);
-						}
+						vcol[j][0] = vcol_const[0];
+						vcol[j][1] = vcol_const[1];
+						vcol[j][2] = vcol_const[2];
+						vcol[j][3] = vcol_const[3];
 						v += VERTEXSIZE;
 					}
 
