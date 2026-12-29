@@ -136,10 +136,10 @@ CopyString(const char *in)
 		Com_Error(ERR_FATAL, "CopyString: string too long (%zu bytes)", len);
 	}
 
-	out = Z_Malloc(len + 1);
+	out = Z_AllocRaw(len + 1);
 	if (!out)
 	{
-		Com_Error(ERR_FATAL, "CopyString: Z_Malloc(%zu) returned NULL", len + 1);
+		Com_Error(ERR_FATAL, "CopyString: Z_AllocRaw(%zu) returned NULL", len + 1);
 	}
 
 	strcpy(out, in);

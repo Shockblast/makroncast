@@ -359,12 +359,55 @@ int Q_sort_strcomp(const void *s1, const void *s2);
 
 /* ============================================= */
 
-short BigShort(short l);
-short LittleShort(short l);
-int BigLong(int l);
-int LittleLong(int l);
-float BigFloat(float l);
-float LittleFloat(float l);
+static inline short YQ2_ShortSwap(short l)
+{
+	uint16_t v = (uint16_t)l;
+
+	return (short)(((v & 0x00FFu) << 8) | ((v & 0xFF00u) >> 8));
+}
+
+static inline int YQ2_LongSwap(int l)
+{
+	uint32_t v = (uint32_t)l;
+
+	return (int)(((v & 0x000000FFu) << 24) |
+		((v & 0x0000FF00u) << 8) |
+		((v & 0x00FF0000u) >> 8) |
+		((v & 0xFF000000u) >> 24));
+}
+
+static inline float YQ2_FloatSwap(float f)
+{
+	union
+	{
+		float f;
+		uint32_t u;
+	} v;
+
+	v.f = f;
+	v.u = ((v.u & 0x000000FFu) << 24) |
+		((v.u & 0x0000FF00u) << 8) |
+		((v.u & 0x00FF0000u) >> 8) |
+		((v.u & 0xFF000000u) >> 24);
+	return v.f;
+}
+
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && \
+	(__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+static inline short BigShort(short l) { return l; }
+static inline short LittleShort(short l) { return YQ2_ShortSwap(l); }
+static inline int BigLong(int l) { return l; }
+static inline int LittleLong(int l) { return YQ2_LongSwap(l); }
+static inline float BigFloat(float l) { return l; }
+static inline float LittleFloat(float l) { return YQ2_FloatSwap(l); }
+#else
+static inline short BigShort(short l) { return YQ2_ShortSwap(l); }
+static inline short LittleShort(short l) { return l; }
+static inline int BigLong(int l) { return YQ2_LongSwap(l); }
+static inline int LittleLong(int l) { return l; }
+static inline float BigFloat(float l) { return YQ2_FloatSwap(l); }
+static inline float LittleFloat(float l) { return l; }
+#endif
 
 void Swap_Init(void);
 char *va(const char *format, ...)  PRINTF_ATTR(1, 2);

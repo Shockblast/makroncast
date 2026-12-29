@@ -868,7 +868,7 @@ StringList_Add(stringlist_t *sl, const char *s)
 
 	sl->n++;
 
-	*cs = Z_Malloc(strlen(s) + 1);
+	*cs = Z_AllocRaw(strlen(s) + 1);
 	strcpy(*cs, s);
 }
 

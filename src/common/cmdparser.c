@@ -65,6 +65,14 @@ static mem_buffer_t cmd_text_buf = NULL;
 char *defer_text_buf;
 static mem_buffer_t defer_text_buf_handle = NULL;
 
+#define CMD_TOKEN_ARENA_SIZE (MAX_STRING_CHARS + MAX_STRING_TOKENS)
+static char cmd_token_arena[CMD_TOKEN_ARENA_SIZE];
+static size_t cmd_token_arena_used;
+static qboolean cmd_argv_heap[MAX_STRING_TOKENS];
+
+static char cbuf_line[1024];
+static char cbuf_requeue[sizeof(cbuf_line) + 2];
+
 /*
  * Causes execution of the remainder of the command buffer to be delayed
  * until next frame.  This allows commands like: bind g "impulse 5 ;
@@ -128,7 +136,7 @@ Cbuf_InsertText(char *text)
 
 	if (templen)
 	{
-		temp = Z_Malloc(templen);
+		temp = Z_AllocRaw(templen);
 		memcpy(temp, cmd_text.data, templen);
 		SZ_Clear(&cmd_text);
 	}
@@ -242,7 +250,7 @@ Cbuf_Execute(void)
 {
 	int i;
 	char *text;
-	char line[1024];
+	char *line = cbuf_line;
 	int quotes;
 
 	if(cmd_wait > 0)
@@ -283,10 +291,10 @@ Cbuf_Execute(void)
 			}
 		}
 
-		if (i > sizeof(line) - 1)
+		if (i > sizeof(cbuf_line) - 1)
 		{
-			memcpy(line, text, sizeof(line) - 1);
-			line[sizeof(line) - 1] = 0;
+			memcpy(line, text, sizeof(cbuf_line) - 1);
+			line[sizeof(cbuf_line) - 1] = 0;
 		}
 		else
 		{
@@ -313,10 +321,8 @@ Cbuf_Execute(void)
 		   inserts at the front, so expanded lines are gated here too. */
 		if (cbuf_roq_guard && cbuf_roq_guard() && Cbuf_RoqDenied(line))
 		{
-			char requeue[sizeof(line) + 2];
-
-			Com_sprintf(requeue, sizeof(requeue), "%s\n", line);
-			Cbuf_InsertText(requeue);
+			Com_sprintf(cbuf_requeue, sizeof(cbuf_requeue), "%s\n", line);
+			Cbuf_InsertText(cbuf_requeue);
 			cbuf_roq_deferred = true;
 			break;
 		}
@@ -401,7 +407,7 @@ Cbuf_AddLateCommands(void)
 		return false;
 	}
 
-	text = Z_Malloc(s + 1);
+	text = Z_AllocRaw(s + 1);
 	text[0] = 0;
 
 	for (i = 1; i < argc; i++)
@@ -605,8 +611,8 @@ Cmd_Args(void)
 	return cmd_args;
 }
 
-static char *
-Cmd_MacroExpandString(char *text)
+static char * __attribute__((noinline))
+Cmd_MacroExpandStringSlow(char *text)
 {
 	size_t len;
 	int i, count;
@@ -694,6 +700,46 @@ Cmd_MacroExpandString(char *text)
 	return scan;
 }
 
+static char *
+Cmd_MacroExpandString(char *text)
+{
+	size_t len;
+	int i;
+	qboolean inquote;
+
+	len = strlen(text);
+
+	if (len >= MAX_STRING_CHARS)
+	{
+		Com_Printf("Line exceeded %i chars, discarded.\n", MAX_STRING_CHARS);
+		return NULL;
+	}
+
+	inquote = false;
+
+	for (i = 0; i < (int)len; i++)
+	{
+		if (text[i] == '"')
+		{
+			inquote ^= 1;
+			continue;
+		}
+
+		if (!inquote && (text[i] == '$'))
+		{
+			return Cmd_MacroExpandStringSlow(text);
+		}
+	}
+
+	if (inquote)
+	{
+		Com_Printf("Line has unmatched quote, discarded.\n");
+		return NULL;
+	}
+
+	return text;
+}
+
 /*
  * Parses the given string into command line tokens.
  * $Cvars will be expanded unless they are in a quoted token
@@ -707,10 +753,15 @@ Cmd_TokenizeString(char *text, qboolean macroExpand)
 	/* clear the args from the last string */
 	for (i = 0; i < cmd_argc; i++)
 	{
-		Z_Free(cmd_argv[i]);
+		if (cmd_argv_heap[i])
+		{
+			Z_Free(cmd_argv[i]);
+		}
+		cmd_argv_heap[i] = false;
 	}
 
 	cmd_argc = 0;
+	cmd_token_arena_used = 0;
 	cmd_args[0] = 0;
 
 	/* macro expand the text */
@@ -777,8 +828,21 @@ Cmd_TokenizeString(char *text, qboolean macroExpand)
 
 		if (cmd_argc < MAX_STRING_TOKENS)
 		{
-			cmd_argv[cmd_argc] = Z_Malloc(strlen(com_token) + 1);
-			strcpy(cmd_argv[cmd_argc], com_token);
+			size_t tok_len = strlen(com_token) + 1;
+
+			if (cmd_token_arena_used + tok_len <= sizeof(cmd_token_arena))
+			{
+				cmd_argv[cmd_argc] = cmd_token_arena + cmd_token_arena_used;
+				memcpy(cmd_argv[cmd_argc], com_token, tok_len);
+				cmd_token_arena_used += tok_len;
+				cmd_argv_heap[cmd_argc] = false;
+			}
+			else
+			{
+				cmd_argv[cmd_argc] = Z_AllocRaw(tok_len);
+				memcpy(cmd_argv[cmd_argc], com_token, tok_len);
+				cmd_argv_heap[cmd_argc] = true;
+			}
 			cmd_argc++;
 		}
 	}

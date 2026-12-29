@@ -3338,6 +3338,11 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	int length;
 	static unsigned last_checksum;
 
+	/* Only the client may reuse the parsed map. A server (re)load must
+	 * fall through so Hunk_ResetMap reclaims map-scoped server buffers
+	 * (baselines, client_entities, game/map arenas). Original Quake2
+	 * returned here for !clientload too and only reset portalopen; the
+	 * reload below clears portalopen via the normal map-load path. */
 	if (strcmp(map_name, name) == 0 && (clientload || !Cvar_VariableValue("flushmap")))
 	{
 		*checksum = last_checksum;

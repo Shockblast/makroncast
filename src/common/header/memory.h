@@ -214,10 +214,18 @@ static inline void Z_FreeTags(unsigned short tag) {
 static inline void *Z_Malloc(size_t size) {
 	return MEM_CallocTagged(1, size, TAG_VAR);
 }
+static inline void *Z_AllocRaw(size_t size) {
+	return MEM_AllocTagged(size, TAG_VAR);
+}
 static inline void *Z_TagMalloc(size_t size, unsigned short tag) { 
 	if (tag == 765) tag = MK_TAG_GAME;
 	else if (tag == 766) tag = MK_TAG_LEVEL;
 	return MEM_CallocTagged(1, size, (int)tag); 
+}
+static inline void *Z_TagAllocRaw(size_t size, unsigned short tag) {
+	if (tag == 765) tag = MK_TAG_GAME;
+	else if (tag == 766) tag = MK_TAG_LEVEL;
+	return MEM_AllocTagged(size, (int)tag);
 }
 static inline void *Z_Realloc(void *ptr, size_t size) {
 	if (!ptr) return MEM_CallocTagged(1, size, TAG_VAR);

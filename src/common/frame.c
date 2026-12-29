@@ -502,6 +502,12 @@ Qcommon_Frame(int usec)
 	// Accumulated time since last server run.
 	static int servertimedelta = 0;
 
+	static double client_fractional = 0.0;
+	static double server_fractional = 0.0;
+	double client_scaled, server_scaled;
+	float time_scale;
+	int client_usec, server_usec;
+
 	/* A packetframe runs the server and the client,
 	   but not the renderer. The minimal interval of
 	   packetframes is about 10.000 microsec. If run
@@ -671,19 +677,27 @@ Qcommon_Frame(int usec)
 	packetdelta += usec;
 	renderdelta += usec;
 
-	static double client_fractional = 0.0;
-	static double server_fractional = 0.0;
+	time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0f;
 
-	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
+	if (time_scale == 1.0f)
+	{
+		client_usec = usec;
+		server_usec = usec;
+		client_fractional = 0.0;
+		server_fractional = 0.0;
+	}
+	else
+	{
+		client_scaled = usec * (double)time_scale + client_fractional;
+		client_usec = (int)client_scaled;
+		client_fractional = client_scaled - client_usec;
 
-	double client_scaled = usec * time_scale + client_fractional;
-	int client_usec = (int)client_scaled;
-	client_fractional = client_scaled - client_usec;
+		server_scaled = usec * (double)time_scale + server_fractional;
+		server_usec = (int)server_scaled;
+		server_fractional = server_scaled - server_usec;
+	}
+
 	clienttimedelta += client_usec;
-
-	double server_scaled = usec * time_scale + server_fractional;
-	int server_usec = (int)server_scaled;
-	server_fractional = server_scaled - server_usec;
 	servertimedelta += server_usec;
 
 	if (!cl_timedemo->value)
@@ -803,6 +817,11 @@ Qcommon_Frame(int usec)
 	// Accumulated time since last server run.
 	static int servertimedelta = 0;
 
+	static double server_fractional = 0.0;
+	double server_scaled;
+	float time_scale;
+	int server_usec;
+
 	/* A packetframe runs the server and the client,
 	   but not the renderer. The minimal interval of
 	   packetframes is about 10.000 microsec. If run
@@ -849,11 +868,20 @@ Qcommon_Frame(int usec)
 	// Calculate timings.
 	packetdelta += usec;
 
-	static double server_fractional = 0.0;
-	double time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0;
-	double server_scaled = usec * time_scale + server_fractional;
-	int server_usec = (int)server_scaled;
-	server_fractional = server_scaled - server_usec;
+	time_scale = (timescale && timescale->value > 0.0f) ? timescale->value : 1.0f;
+
+	if (time_scale == 1.0f)
+	{
+		server_usec = usec;
+		server_fractional = 0.0;
+	}
+	else
+	{
+		server_scaled = usec * (double)time_scale + server_fractional;
+		server_usec = (int)server_scaled;
+		server_fractional = server_scaled - server_usec;
+	}
+
 	servertimedelta += server_usec;
 
 
