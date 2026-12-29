@@ -1573,13 +1573,627 @@ SCR_ExecuteLayoutString(char *s)
 }
 
 /*
+ * Cached statusbar layout (O4): the statusbar mini-program changes only with
+ * the CS_STATUSBAR configstrings, but is executed every frame. Compile it
+ * once into a small opcode list and re-run only that per frame.
+ */
+typedef enum
+{
+	LAYOUT_XL,
+	LAYOUT_XR,
+	LAYOUT_XV,
+	LAYOUT_YT,
+	LAYOUT_YB,
+	LAYOUT_YV,
+	LAYOUT_PIC,
+	LAYOUT_CLIENT,
+	LAYOUT_CTF,
+	LAYOUT_PICN,
+	LAYOUT_NUM,
+	LAYOUT_HNUM,
+	LAYOUT_ANUM,
+	LAYOUT_RNUM,
+	LAYOUT_STAT_STRING,
+	LAYOUT_CSTRING,
+	LAYOUT_STRING,
+	LAYOUT_CSTRING2,
+	LAYOUT_STRING2,
+	LAYOUT_IF,
+	LAYOUT_ENDIF
+} layout_cmd_type_t;
+
+typedef struct
+{
+	layout_cmd_type_t type;
+	int arg[6];
+} layout_cmd_t;
+
+#define LAYOUT_MAX_CMDS 160
+#define LAYOUT_SRC_MAX 2048
+#define LAYOUT_POOL_MAX 1024
+
+static layout_cmd_t layout_cmds[LAYOUT_MAX_CMDS];
+static char layout_src[LAYOUT_SRC_MAX];
+static char layout_pool[LAYOUT_POOL_MAX];
+static int layout_num_cmds;
+static int layout_pool_used;
+static int layout_cache_state; /* 0=empty, 1=ready, -1=compile failed */
+
+static int
+SCR_LayoutPoolStore(const char *s)
+{
+	size_t len;
+	int off;
+
+	len = strlen(s) + 1;
+	if (len > sizeof(layout_pool) - (size_t)layout_pool_used)
+	{
+		return -1;
+	}
+	off = layout_pool_used;
+	Mem_Copy(layout_pool + off, s, len);
+	layout_pool_used += (int)len;
+	return off;
+}
+
+static qboolean
+SCR_CompileLayout(const char *source)
+{
+	char *s;
+	const char *token;
+	int n;
+	int i;
+	int j;
+	int index;
+	int value;
+	int width;
+	int score;
+	int ping;
+	int time;
+	int off;
+	int xbase;
+	int ybase;
+	layout_cmd_type_t type;
+	layout_cmd_t *cmd;
+
+	s = (char *)source;
+	n = 0;
+	layout_pool_used = 0;
+
+	while (s)
+	{
+		token = COM_Parse(&s);
+		if (!token[0])
+		{
+			continue;
+		}
+
+		if (n >= LAYOUT_MAX_CMDS)
+		{
+			return false;
+		}
+		cmd = &layout_cmds[n];
+		Mem_Zero(cmd, sizeof(*cmd));
+
+		if (!strcmp(token, "endif"))
+		{
+			cmd->type = LAYOUT_ENDIF;
+			n++;
+		}
+		else if (!strcmp(token, "xl") || !strcmp(token, "xr") ||
+			!strcmp(token, "xv") || !strcmp(token, "yt") ||
+			!strcmp(token, "yb") || !strcmp(token, "yv"))
+		{
+			if (!strcmp(token, "xl"))
+			{
+				cmd->type = LAYOUT_XL;
+			}
+			else if (!strcmp(token, "xr"))
+			{
+				cmd->type = LAYOUT_XR;
+			}
+			else if (!strcmp(token, "xv"))
+			{
+				cmd->type = LAYOUT_XV;
+			}
+			else if (!strcmp(token, "yt"))
+			{
+				cmd->type = LAYOUT_YT;
+			}
+			else if (!strcmp(token, "yb"))
+			{
+				cmd->type = LAYOUT_YB;
+			}
+			else
+			{
+				cmd->type = LAYOUT_YV;
+			}
+			token = COM_Parse(&s);
+			cmd->arg[0] = (int)strtol(token, NULL, 10);
+			n++;
+		}
+		else if (!strcmp(token, "pic"))
+		{
+			token = COM_Parse(&s);
+			index = (int)strtol(token, NULL, 10);
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				Com_DPrintf("%s: bad stats index %d (0x%x) in pic\n",
+					__func__, index, index);
+				continue;
+			}
+			cmd->type = LAYOUT_PIC;
+			cmd->arg[0] = index;
+			n++;
+		}
+		else if (!strcmp(token, "client"))
+		{
+			token = COM_Parse(&s);
+			xbase = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			ybase = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			value = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			score = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			ping = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			time = (int)strtol(token, NULL, 10);
+			if ((value >= MAX_CLIENTS) || (value < 0))
+			{
+				/* Fall back to the uncached parser for malformed layouts. */
+				return false;
+			}
+			cmd->type = LAYOUT_CLIENT;
+			cmd->arg[0] = xbase;
+			cmd->arg[1] = ybase;
+			cmd->arg[2] = value;
+			cmd->arg[3] = score;
+			cmd->arg[4] = ping;
+			cmd->arg[5] = time;
+			n++;
+		}
+		else if (!strcmp(token, "ctf"))
+		{
+			token = COM_Parse(&s);
+			xbase = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			ybase = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			value = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			score = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			ping = (int)strtol(token, NULL, 10);
+			if ((value >= MAX_CLIENTS) || (value < 0))
+			{
+				/* Fall back to the uncached parser for malformed layouts. */
+				return false;
+			}
+			if (ping > 999)
+			{
+				ping = 999;
+			}
+			cmd->type = LAYOUT_CTF;
+			cmd->arg[0] = xbase;
+			cmd->arg[1] = ybase;
+			cmd->arg[2] = value;
+			cmd->arg[3] = score;
+			cmd->arg[4] = ping;
+			n++;
+		}
+		else if (!strcmp(token, "picn"))
+		{
+			token = COM_Parse(&s);
+			off = SCR_LayoutPoolStore(token);
+			if (off < 0)
+			{
+				return false;
+			}
+			cmd->type = LAYOUT_PICN;
+			cmd->arg[0] = off;
+			n++;
+		}
+		else if (!strcmp(token, "num"))
+		{
+			token = COM_Parse(&s);
+			width = (int)strtol(token, NULL, 10);
+			token = COM_Parse(&s);
+			index = (int)strtol(token, NULL, 10);
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				Com_DPrintf("%s: bad stats index %d (0x%x) in num\n",
+					__func__, index, index);
+				continue;
+			}
+			cmd->type = LAYOUT_NUM;
+			cmd->arg[0] = width;
+			cmd->arg[1] = index;
+			n++;
+		}
+		else if (!strcmp(token, "hnum"))
+		{
+			cmd->type = LAYOUT_HNUM;
+			n++;
+		}
+		else if (!strcmp(token, "anum"))
+		{
+			cmd->type = LAYOUT_ANUM;
+			n++;
+		}
+		else if (!strcmp(token, "rnum"))
+		{
+			cmd->type = LAYOUT_RNUM;
+			n++;
+		}
+		else if (!strcmp(token, "stat_string"))
+		{
+			token = COM_Parse(&s);
+			index = (int)strtol(token, NULL, 10);
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				Com_DPrintf("%s: bad stats index %d (0x%x) in stat_string\n",
+					__func__, index, index);
+				continue;
+			}
+			cmd->type = LAYOUT_STAT_STRING;
+			cmd->arg[0] = index;
+			n++;
+		}
+		else if (!strcmp(token, "cstring") || !strcmp(token, "string") ||
+			!strcmp(token, "cstring2") || !strcmp(token, "string2"))
+		{
+			if (!strcmp(token, "cstring"))
+			{
+				type = LAYOUT_CSTRING;
+			}
+			else if (!strcmp(token, "string"))
+			{
+				type = LAYOUT_STRING;
+			}
+			else if (!strcmp(token, "cstring2"))
+			{
+				type = LAYOUT_CSTRING2;
+			}
+			else
+			{
+				type = LAYOUT_STRING2;
+			}
+			token = COM_Parse(&s);
+			off = SCR_LayoutPoolStore(token);
+			if (off < 0)
+			{
+				return false;
+			}
+			cmd->type = type;
+			cmd->arg[0] = off;
+			n++;
+		}
+		else if (!strcmp(token, "if"))
+		{
+			token = COM_Parse(&s);
+			index = (int)strtol(token, NULL, 10);
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				Com_DPrintf("%s: bad stats index %d (0x%x) in if\n",
+					__func__, index, index);
+				index = -1;
+			}
+			cmd->type = LAYOUT_IF;
+			cmd->arg[0] = index;
+			n++;
+		}
+		else
+		{
+			Com_DPrintf("%s: Unknown token: %s\n", __func__, token);
+		}
+	}
+
+	/*
+	 * Resolve false branches exactly like the uncached parser: skip to the
+	 * next textual "endif" (including nested layouts, if any).
+	 */
+	for (i = 0; i < n; i++)
+	{
+		if (layout_cmds[i].type != LAYOUT_IF)
+		{
+			continue;
+		}
+		for (j = i + 1; j < n; j++)
+		{
+			if (layout_cmds[j].type == LAYOUT_ENDIF)
+			{
+				break;
+			}
+		}
+		layout_cmds[i].arg[1] = j;
+	}
+
+	layout_num_cmds = n;
+	return true;
+}
+
+static qboolean
+SCR_EnsureLayoutCache(const char *source)
+{
+	size_t len;
+
+	if (layout_cache_state != 0 && !strcmp(source, layout_src))
+	{
+		return layout_cache_state > 0;
+	}
+
+	len = strlen(source);
+	if (len >= sizeof(layout_src))
+	{
+		return false;
+	}
+	Mem_Copy(layout_src, source, len + 1);
+	if (SCR_CompileLayout(layout_src))
+	{
+		layout_cache_state = 1;
+		return true;
+	}
+	layout_cache_state = -1;
+	return false;
+}
+
+static void
+SCR_ExecuteLayoutCached(const char *source)
+{
+	float scale;
+	int x, y;
+	int i;
+	int index, value, width, color;
+	int score, ping, time;
+	int w, h;
+	clientinfo_t *ci;
+	const char *text;
+	layout_cmd_t *cmd;
+	char block[80];
+
+	if ((cls.state != ca_active) || !cl.refresh_prepped)
+	{
+		return;
+	}
+
+	if (!source || !source[0])
+	{
+		return;
+	}
+
+	if (!SCR_EnsureLayoutCache(source))
+	{
+		SCR_ExecuteLayoutString((char *)source);
+		return;
+	}
+
+	scale = SCR_GetHUDScale();
+	x = SCR_HUDPadX(scale);
+	y = SCR_HUDPadY(scale);
+
+	for (i = 0; i < layout_num_cmds; i++)
+	{
+		cmd = &layout_cmds[i];
+
+		switch (cmd->type)
+		{
+			case LAYOUT_XL:
+				x = SCR_HUDPadX(scale) + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_XR:
+				x = viddef.width - SCR_HUDPadX(scale) + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_XV:
+				x = viddef.width / 2 - scale * 160 + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_YT:
+				y = SCR_HUDPadY(scale) + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_YB:
+				y = viddef.height - SCR_HUDPadY(scale) + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_YV:
+				y = viddef.height / 2 - scale * 120 + scale * cmd->arg[0];
+				break;
+
+			case LAYOUT_PIC:
+				index = cmd->arg[0];
+				value = cl.frame.playerstate.stats[index];
+				if ((value < 0) || (value >= MAX_IMAGES))
+				{
+					Com_DPrintf("%s: Pic %d out of range in pic\n",
+						__func__, value);
+					break;
+				}
+				if (cl.configstrings[CS_IMAGES + value][0] != '\0')
+				{
+					text = cl.configstrings[CS_IMAGES + value];
+					Draw_GetPicSize(&w, &h, text);
+					SCR_AddDirtyPoint(x, y);
+					SCR_AddDirtyPoint(x + (w - 1) * scale,
+						y + (h - 1) * scale);
+					Draw_PicScaled(x, y, text, scale);
+				}
+				break;
+
+			case LAYOUT_CLIENT:
+				x = viddef.width / 2 - scale * 160 + scale * cmd->arg[0];
+				y = viddef.height / 2 - scale * 120 + scale * cmd->arg[1];
+				SCR_AddDirtyPoint(x, y);
+				SCR_AddDirtyPoint(x + scale * 159, y + scale * 31);
+				value = cmd->arg[2];
+				ci = &cl.clientinfo[value];
+				score = cmd->arg[3];
+				ping = cmd->arg[4];
+				time = cmd->arg[5];
+				DrawAltStringScaled(x + scale * 32, y, ci->name, scale);
+				DrawAltStringScaled(x + scale * 32, y + scale * CHAR_SIZE,
+					"Score: ", scale);
+				DrawAltStringScaled(x + scale * (32 + 7 * CHAR_SIZE),
+					y + scale * CHAR_SIZE, va("%i", score), scale);
+				DrawStringScaled(x + scale * 32, y + scale * 16,
+					va("Ping:  %i", ping), scale);
+				DrawStringScaled(x + scale * 32, y + scale * 24,
+					va("Time:  %i", time), scale);
+				if (!ci->icon)
+				{
+					ci = &cl.baseclientinfo;
+				}
+				Draw_PicScaled(x, y, ci->iconname, scale);
+				break;
+
+			case LAYOUT_CTF:
+				x = viddef.width / 2 - scale * 160 + scale * cmd->arg[0];
+				y = viddef.height / 2 - scale * 120 + scale * cmd->arg[1];
+				SCR_AddDirtyPoint(x, y);
+				SCR_AddDirtyPoint(x + scale * 159, y + scale * 31);
+				value = cmd->arg[2];
+				ci = &cl.clientinfo[value];
+				score = cmd->arg[3];
+				ping = cmd->arg[4];
+				sprintf(block, "%3d %3d %-12.12s", score, ping,
+					ci->name);
+				if (value == cl.playernum)
+				{
+					DrawAltStringScaled(x, y, block, scale);
+				}
+				else
+				{
+					DrawStringScaled(x, y, block, scale);
+				}
+				break;
+
+			case LAYOUT_PICN:
+				text = layout_pool + cmd->arg[0];
+				Draw_GetPicSize(&w, &h, text);
+				SCR_AddDirtyPoint(x, y);
+				SCR_AddDirtyPoint(x + scale * (w - 1), y + scale * (h - 1));
+				Draw_PicScaled(x, y, text, scale);
+				break;
+
+			case LAYOUT_NUM:
+				value = cl.frame.playerstate.stats[cmd->arg[1]];
+				SCR_DrawFieldScaled(x, y, 0, cmd->arg[0], value, scale);
+				break;
+
+			case LAYOUT_HNUM:
+				width = 3;
+				value = cl.frame.playerstate.stats[STAT_HEALTH];
+				if (value > 25)
+				{
+					color = 0;
+				}
+				else if (value > 0)
+				{
+					color = (cl.frame.serverframe >> 2) & 1;
+				}
+				else
+				{
+					color = 1;
+				}
+				if (cl.frame.playerstate.stats[STAT_FLASHES] & 1)
+				{
+					Draw_PicScaled(x, y, "field_3", scale);
+				}
+				SCR_DrawFieldScaled(x, y, color, width, value, scale);
+				break;
+
+			case LAYOUT_ANUM:
+				width = 3;
+				value = cl.frame.playerstate.stats[STAT_AMMO];
+				if (value > 5)
+				{
+					color = 0;
+				}
+				else if (value >= 0)
+				{
+					color = (cl.frame.serverframe >> 2) & 1;
+				}
+				else
+				{
+					break;
+				}
+				if (cl.frame.playerstate.stats[STAT_FLASHES] & 4)
+				{
+					Draw_PicScaled(x, y, "field_3", scale);
+				}
+				SCR_DrawFieldScaled(x, y, color, width, value, scale);
+				break;
+
+			case LAYOUT_RNUM:
+				width = 3;
+				value = cl.frame.playerstate.stats[STAT_ARMOR];
+				if (value < 1)
+				{
+					break;
+				}
+				color = 0;
+				if (cl.frame.playerstate.stats[STAT_FLASHES] & 2)
+				{
+					Draw_PicScaled(x, y, "field_3", scale);
+				}
+				SCR_DrawFieldScaled(x, y, color, width, value, scale);
+				break;
+
+			case LAYOUT_STAT_STRING:
+				index = cl.frame.playerstate.stats[cmd->arg[0]];
+				if ((index < 0) || (index >= MAX_CONFIGSTRINGS))
+				{
+					Com_DPrintf("%s: bad stats index %d (0x%x) in stat_string\n",
+						__func__, index, index);
+					break;
+				}
+				DrawStringScaled(x, y, cl.configstrings[index], scale);
+				break;
+
+			case LAYOUT_CSTRING:
+				DrawHUDStringScaled(layout_pool + cmd->arg[0], x, y, 320, 0, scale);
+				break;
+
+			case LAYOUT_STRING:
+				DrawStringScaled(x, y, layout_pool + cmd->arg[0], scale);
+				break;
+
+			case LAYOUT_CSTRING2:
+				DrawHUDStringScaled(layout_pool + cmd->arg[0], x, y, 320, 0x80, scale);
+				break;
+
+			case LAYOUT_STRING2:
+				DrawAltStringScaled(x, y, layout_pool + cmd->arg[0], scale);
+				break;
+
+			case LAYOUT_IF:
+				index = cmd->arg[0];
+				value = ((index >= 0) && (index < MAX_STATS)) ?
+					cl.frame.playerstate.stats[index] : 0;
+				if (!value)
+				{
+					/* arg[1] is the index of the matching endif. */
+					i = cmd->arg[1];
+				}
+				break;
+
+			case LAYOUT_ENDIF:
+				break;
+		}
+	}
+}
+
+/*
  * The status bar is a small layout program that
  * is based on the stats array
  */
 static void
 SCR_DrawStats(void)
 {
-	SCR_ExecuteLayoutString(cl.configstrings[CS_STATUSBAR]);
+	SCR_ExecuteLayoutCached(cl.configstrings[CS_STATUSBAR]);
 }
 
 #define STAT_LAYOUTS 13
