@@ -12,10 +12,10 @@ Referencias usadas:
 - `/home/daniel/Documents/projects/reference/sh4zam` (trig/atan2/floor/etc. float).
 - Historial del repo (`1455a693`, `69542998`: FPSCR.PR=0 / trig float-only previos).
 
-Estado: **cerrado en código** — lotes 1–3 aplicados y compilados (PC/DC debug
+Estado: **cerrado en código** — lotes 1–4 aplicados y compilados (PC/DC debug
 y release) + `./mkdc lint`; pendiente validación en HW/Flycast de usuario.
-Ver *Estado de cierre*. O4/O6 quedan como propuestas (sin implementar hasta
-medir con métricas).
+Ver *Estado de cierre*. Incluye O4 (cache del statusbar), O6 (scaneo de cheats
+por cambio) y O8 (endurecimiento del PCX compartido de `refresh`).
 
 Cada hallazgo tiene un ID (`B*` = bug/riesgo, `O*` = optimización) para ir
 cerrándolos uno a uno. Las líneas son las del árbol en el momento de la
@@ -54,10 +54,11 @@ revisión y pueden moverse al aplicar cambios.
 | O1 | Optimización SH-4 | `cl_view.c`, `cl_entities.c`, `cl_particles.c`, `cl_effects.c`, `cl_screen.c` | Matemática `double` en rutas por frame/partícula (FPSCR.PR y coste SH-4): `CalcFov` (tan/atan), `AdaptFov` (tanf/atanf libm), `sin` del tracker, `*0.001` por partícula, división `1.0/...`, `cos` en `CL_TrackerTrail`, `PARTICLE_GRAVITY*0.2`, `45.0*ratio`, etc. | Alta | Hecho |
 | O2 | Optimización CPU | `cl_prediction.c` | `atof(cl.configstrings[CS_AIRACCEL])` en cada `CL_PredictMovement` (cada renderframe): cachear al llegar el configstring | Media | Hecho |
 | O3 | Optimización CPU | `cl_entities.c` | `strcmp(game->string, "rogue")` por entidad con color shell; cachear bool una vez por frame | Baja | Hecho |
-| O4 | Optimización CPU | `cl_screen.c` | `SCR_ExecuteLayoutString` re-parsea todo el statusbar (COM_Parse/strtol/strcmp) **cada frame** de HUD; candidato a cache de comandos pre-parseados por cambio de statusbar | Media | Propuesta |
+| O4 | Optimización CPU | `cl_screen.c` | `SCR_ExecuteLayoutString` re-parsea todo el statusbar (COM_Parse/strtol/strcmp) **cada frame** de HUD; cache de comandos pre-parseados por cambio de statusbar | Media | Hecho |
 | O5 | Optimización mem/CPU | `cl_download.c` | `CL_DownloadFilter` hace `strdup`/`strtok`/`free` por cada fichero incluso con `cl_nodownload_list` vacía; evitar alloc si vacía o recorrer tokens con buffer de stack | Media | Hecho |
-| O6 | Optimización CPU | `cl_main.c` | `CL_FixCvarCheats` recorre `cheatvars` con `strcmp` cada frame en multijugador y compara el configstring `MAXCLIENTS` cada frame aun en single player; fast-path/estado | Baja | Propuesta |
+| O6 | Optimización CPU | `cl_main.c` | `CL_FixCvarCheats` recorre `cheatvars` con `strcmp` cada frame en multijugador y compara el configstring `MAXCLIENTS` cada frame aun en single player; fast-path + serial de cambios de cvars | Baja | Hecho |
 | O7 | Optimización CPU | `cl_view.c` | `CalcFov` se recalcula cada frame aunque `fov_x/width/height` no cambien; cachear por clave es visualmente neutro | Baja/Media | Hecho |
+| O8 | Bug memoria/seguridad | `backends/video/textures/pcx.c` | Copia del decoder PCX de `cl_image.c` sin el endurecimiento de B4; `GetPCXInfo` lee `pcx_t` sin comprobar longitud | Media | Hecho |
 
 ---
 
@@ -139,8 +140,34 @@ revisión y pueden moverse al aplicar cambios.
   `strdup` si no lo está.
 - **O7 — Hecho.** Cache de `CalcFov` por `(fov_x,width,height)` en
   `V_RenderView` (`R_RenderFrame`).
-- **O4/O6 — Propuestas** (sin implementar); anotadas arriba para medir
-  con métricas antes de tocar.
+- **O4/O6/O8 — Hecho.** Aplicados en el lote 4 (ver abajo).
+
+### Lote 4 — seguimiento post-revisión (2026-12-29)
+
+- **O4 — Hecho.** `cl_screen.c`: cache de opcodes del statusbar (ver arriba);
+  el estado de caché se valida por contenido (`strcmp` contra `layout_src`),
+  por lo que un `svc_configstring` que cambie `CS_STATUSBAR` recompila en el
+  siguiente frame. Se corrigió en revisión el bug de detección de tipo
+  `cstring`/`string` (el tipo se guarda antes de parsear el argumento) y los
+  saltos de `if` se resuelven al `endif` textual siguiente para replicar al
+  parser original incluso con anidamiento/índices inválidos.
+- **O6 — Hecho.** `common/cvar.c`/`common/header/common.h`: nuevo
+  `unsigned int cvar_change_serial` visible al cliente, incrementado en
+  `Cvar_AddToList`, `Cvar_SetVar` (normal y latch), `Cvar_FullSet` y
+  `Cvar_GetLatchedVars`; `CL_FixCvarCheats` solo recorre `cheatvars` si
+  cambió un cvar o `CS_MAXCLIENTS`. En single player limpia
+  `last_cheat_maxclients` para no saltarse el primer pase al volver a
+  multijugador.
+- **O8 — Hecho.** `backends/video/textures/pcx.c`: `PCX_Decode` sincronizado
+  con el endurecido de `cl_image.c` + `GetPCXInfo` con comprobación de
+  tamaño. (Verificación de no regresión: harness PCX de B4 cubre el decoder
+  compartido; pendiente prueba de carga de paleta/colormap en HW.)
+- **Verificación del lote 4**: `./mkdc lint` OK; `./mkdc pc`,
+  `./mkdc pc --release`, `./mkdc dc`, `./mkdc dc --release` OK. Harness
+  diferencial temporal de layout (fuera del repo): 1200 casos original vs
+  cacheado (`ok=1200 fail=0`), incluyendo statusbars single/dm, todos los
+  comandos, `client`/`ctf`, `if` anidados, índices inválidos y cambios de
+  layout entre frames.
 
 ### Verificación del lote
 
@@ -583,15 +610,16 @@ en el resto de efectos).
   por frame de HUD, más aún en layouts mod. `statusbar` cambia sólo
   cuando el servidor manda `svc_configstring` de `CS_STATUSBAR..END` o al
   cargar mapa.
-- Propuesta (si se mide que pesa en `SCR_HUDLayout`): al cambiar el
-  statusbar (generación en `CL_ParseConfigString`), pre-tokenizar en un
-  array estático de comandos con tipo enum + argumentos enteros/strings
-  y resolver `if/endif` a índice de salto; `SCR_ExecuteLayoutString` solo
-  recorre comandos y dibuja. Requiere cuidado con `cstring`/`string` tokens
-  (que apuntan al configstring o a `com_token`) y con `cl.layout` (usar
-  otro caché o invalidar por contenido para `SCR_ExecuteLayoutString` de
-  layout de intermisión). No aplicar sin medición / prueba visual; se deja
-  como propuesta en esta revisión.
+- **Implementado (O4):** `SCR_CompileLayout` pre-tokeniza el source en
+  `layout_cmds[]` (tipo enum + `arg[6]`), copia las cadenas de
+  `string`/`cstring`/`picn` a un pool estático y `SCR_ExecuteLayoutCached`
+  recorre esa lista sin `COM_Parse`/`strtol`/`strcmp`. El caché se valida
+  por contenido del source (`layout_src`); cualquier cambio recompila. Si
+  un layout es demasiado grande o tiene `client`/`ctf` inválidos (donde el
+  parser original consumiría tokens distinto), cae al parser original
+  `SCR_ExecuteLayoutString`. `SCR_DrawLayout` (cl.layout dinámico) sigue
+  con el parser original. Verificado con harness diferencial de 1200 casos
+  (mismo trace de dibujo que el parser sin caché).
 
 ### O5. `CL_DownloadFilter`: evitar `strdup`/`free` por fichero
 - `src/client/cl_download.c:784-841`.
@@ -613,11 +641,14 @@ en el resto de efectos).
   sale pronto con `strcmp(cl.configstrings[CS_MAXCLIENTS], "1")` (barato
   pero cada frame); en multiplayer recorre `cheatvars` (16 entradas) y
   hace `strcmp` de cada cvar contra su valor esperado cada frame.
-- Propuesta baja prioridad: cachear `is_single = (configstring == "1")` o
-  comparar `[0]=='1' && [1]=='\0'`; y en multiplayer limitar la
-  comprobación a cambios reales (o cada N frames / cuando un cvar cambia),
-  manteniendo el reset de cheats igual. No es un cuello grande; queda como
-  candidato.
+- **Implementado (O6):** fast-path `maxclients[0]=='1' && maxclients[1]=='\0'`
+  (o vacío); en multijugador se salta el barrido si ni `CS_MAXCLIENTS` ni
+  `cvar_change_serial` cambiaron desde el último pase. El serial se
+  incrementa en todas las escrituras de cvars de `cvar.c`. Al entrar en
+  single player se limpia `last_cheat_maxclients` para forzar el pase
+  completo al volver a multijugador. Comportamiento de reset de cheats
+  equivalente al original (difiere sólo el frame exacto ya que el scan
+  ocurre al cambiar un cvar).
 
 ### O7. Cache de `CalcFov`
 - `src/client/cl_view.c:697-698` `cl.refdef.fov_y = CalcFov(cl.refdef.fov_x,
@@ -632,8 +663,11 @@ en el resto de efectos).
 - El decoder `LoadPCX`/`GetPCXInfo` de `src/backends/video/textures/pcx.c`
   contiene el mismo `PCX_Decode` copiado que `cl_image.c` (mismos riesgos
   de B4) y `GetPCXInfo` lee `pcx_t` sin comprobar longitud del fichero.
-  No se toca en este lote de `client/`; anotado para una revisión de
-  `refresh`/texturas.
+- **Implementado (O8):** `PCX_Decode` de `pcx.c` igualado al endurecido de
+  `cl_image.c` (límites 8192x8192/64 MiB, `size_t`, scanlines cortas,
+  `malloc` nulos, limpieza de `*pic`/`*palette`, líneas/paletas a cero) y
+  `GetPCXInfo` valida `len >= sizeof(pcx_t)` (usa `LittleShort` para
+  `xmax`/`ymax`) antes de leer el header.
 
 ---
 
@@ -654,15 +688,17 @@ en el resto de efectos).
   - Menú: navegación con todos los ítems deshabilitados, recarga con
     `menu_load` (medir fugas), borrado VMU con slot inválido.
   - Métricas A/B (si se dispone de dump): `CL_Frame`, `SCR_HUDLayout`,
-    `SCR_Stats`, `R_AliasEmit`, `R_DrawParticles` antes/después de O1/O2.
+    `SCR_Stats`, `R_AliasEmit`, `R_DrawParticles` antes/después de O1/O2/O4/O6.
+- Harness diferencial de layout O4 (hecho en PC): 1200 casos original vs
+  cacheado con trace idéntico (`ok=1200 fail=0`).
 
 ---
 
 ## Notas de implementación
 
 - Aplicar por lotes pequeños y compilar después de cada uno; mantener
-  cambios visualmente neutros en O1/O2/O3/O7 y dejar O4/O6 como propuestas
-  hasta medir con métricas.
+  cambios visualmente neutros en O1/O2/O3/O7 y validar O4 con el harness
+  diferencial antes de llevarlo a HW.
 - Respetar estilo del proyecto: locales al inicio de la función (sin
   bloques anónimos), `Mem_Zero`/`Mem_Set`/`Mem_Copy` en vez de `memset`/
   `memcpy` donde aplique, y no introducir `double` en rutas SH-4.
