@@ -471,6 +471,9 @@ extern qboolean userinfo_modified;
 /* this is set each time a CVAR_USERINFO variable is changed */
 /* so that the client knows to send it to the server */
 
+/* incremented whenever any cvar string is changed (see CL_FixCvarCheats) */
+extern unsigned int cvar_change_serial;
+
 /* NET */
 
 #define PORT_ANY -1

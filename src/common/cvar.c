@@ -265,6 +265,7 @@ Cvar_AddToList(const char *var_name, const char *var_value, int flags)
 	var->flags = flags;
 	var->modified = true;
 	var->value = strtod(var_value, (char **)NULL);
+	cvar_change_serial++;
 
 #ifdef DEBUG_BUILD
 	Cvar_CheckIntegrity();
@@ -427,6 +428,7 @@ Cvar_SetVar(cvar_t *var, const char *value, qboolean force)
 					FS_BuildGameSpecificSearchPath(var->string);
 				}
 			}
+			cvar_change_serial++;
 
 			return var;
 		}
@@ -454,6 +456,7 @@ Cvar_SetVar(cvar_t *var, const char *value, qboolean force)
 
 	var->string = Cvar_CopyString(var->string, value);
 	var->value = strtod(var->string, (char **)NULL);
+	cvar_change_serial++;
 
 	return var;
 }
@@ -518,6 +521,7 @@ Cvar_FullSet(const char *var_name, const char *value, int flags)
 
 	var->string = Cvar_CopyString(var->string, value);
 	var->value = (float)strtod(var->string, (char **)NULL);
+	cvar_change_serial++;
 
 	var->flags = flags;
 
@@ -560,6 +564,7 @@ Cvar_GetLatchedVars(void)
 		var->string = var->latched_string;
 		var->latched_string = NULL;
 		var->value = strtod(var->string, (char **)NULL);
+		cvar_change_serial++;
 
 		if (!strcmp(var->name, "game"))
 		{
@@ -793,6 +798,7 @@ Cvar_List_f(void)
 }
 
 qboolean userinfo_modified;
+unsigned int cvar_change_serial;
 
 static char *
 Cvar_BitInfo(int bit)

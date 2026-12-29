@@ -766,20 +766,30 @@ cheatvar_t cheatvars[] = {
 };
 
 static int numcheatvars;
+static unsigned int last_cheat_serial;
+static char last_cheat_maxclients[16];
 
 static void
 CL_FixCvarCheats(void)
 {
 	int i;
 	cheatvar_t *var;
+	const char *maxclients;
+	qboolean force;
 
-	if (!strcmp(cl.configstrings[CS_MAXCLIENTS], "1") ||
-		!cl.configstrings[CS_MAXCLIENTS][0])
+	maxclients = cl.configstrings[CS_MAXCLIENTS];
+
+	/* Fast path: exact "1" (how g_spawn writes single player) or blank. */
+	if ((maxclients[0] == '1' && maxclients[1] == '\0') ||
+		!maxclients[0])
 	{
+		/* Force a full pass if we later return to a multiplayer server. */
+		last_cheat_maxclients[0] = '\0';
 		return; /* single player can cheat  */
 	}
 
 	/* find all the cvars if we haven't done it yet */
+	force = false;
 	if (!numcheatvars)
 	{
 		while (cheatvars[numcheatvars].name)
@@ -787,6 +797,21 @@ CL_FixCvarCheats(void)
 			cheatvars[numcheatvars].var = Cvar_Get(cheatvars[numcheatvars].name,
 					cheatvars[numcheatvars].value, 0);
 			numcheatvars++;
+		}
+		force = true;
+	}
+
+	/* No cvar or server-mode change since the last pass: nothing to do. */
+	if (!force)
+	{
+		if (strncmp(maxclients, last_cheat_maxclients,
+				sizeof(last_cheat_maxclients)) != 0)
+		{
+			force = true;
+		}
+		else if (cvar_change_serial == last_cheat_serial)
+		{
+			return;
 		}
 	}
 
@@ -798,6 +823,10 @@ CL_FixCvarCheats(void)
 			Cvar_Set(var->name, var->value);
 		}
 	}
+
+	Q_strlcpy(last_cheat_maxclients, maxclients,
+		sizeof(last_cheat_maxclients));
+	last_cheat_serial = cvar_change_serial;
 }
 
 static void
