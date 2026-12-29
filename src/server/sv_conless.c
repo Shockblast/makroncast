@@ -269,6 +269,7 @@ gotnewcl:
 	   initialized. Zero it in place instead of copying a stack-sized
 	   client_t (~8.7 KB on DC) into the slot. */
 	Mem_Zero(newcl, sizeof(client_t));
+	newcl->cached_framenum = -1;
 	sv_client = newcl;
 	ent = CL_EDICT(newcl);
 	newcl->challenge = challenge; /* save challenge for checksumming */

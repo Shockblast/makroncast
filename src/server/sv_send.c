@@ -48,6 +48,14 @@ SV_FlushRedirect(int sv_redirected, char *outputbuf)
 	}
 }
 
+void
+SV_ClientPrintfStr(client_t *cl, int level, const char *string)
+{
+	MSG_WriteByte(&cl->netchan.message, svc_print);
+	MSG_WriteByte(&cl->netchan.message, level);
+	MSG_WriteString(&cl->netchan.message, string);
+}
+
 /*
  * Sends text across to be displayed if the level passes
  */
@@ -61,9 +69,7 @@ SV_ClientPrintf(client_t *cl, int level, const char *fmt, ...)
 	vsnprintf(string, sizeof(string), fmt, argptr);
 	va_end(argptr);
 
-	MSG_WriteByte(&cl->netchan.message, svc_print);
-	MSG_WriteByte(&cl->netchan.message, level);
-	MSG_WriteString(&cl->netchan.message, string);
+	SV_ClientPrintfStr(cl, level, string);
 }
 
 /*
@@ -74,8 +80,9 @@ SV_BroadcastPrintf(int level, const char *fmt, ...)
 {
 	va_list argptr;
 	char string[2048];
+	char copy[256];
 	client_t *cl;
-	int i;
+	int i, n;
 
 	va_start(argptr, fmt);
 	vsnprintf(string, sizeof(string), fmt, argptr);
@@ -84,17 +91,21 @@ SV_BroadcastPrintf(int level, const char *fmt, ...)
 	/* echo to console */
 	if (dedicated->value)
 	{
-		char copy[1024];
-		int i;
+		/* mask off high bits in chunks instead of one large stack copy */
+		i = 0;
 
-		/* mask off high bits */
-		for (i = 0; i < 1023 && string[i]; i++)
+		while (string[i])
 		{
-			copy[i] = string[i] & 127;
-		}
+			n = 0;
 
-		copy[i] = 0;
-		Com_Printf("%s", copy);
+			while ((n < (int)sizeof(copy) - 1) && string[i])
+			{
+				copy[n++] = string[i++] & 127;
+			}
+
+			copy[n] = 0;
+			Com_Printf("%s", copy);
+		}
 	}
 
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
@@ -181,7 +192,10 @@ SV_GetClientLeafCache(client_t *client, int *area, int *cluster)
 {
 	edict_t *e = CL_EDICT(client);
 
-	if (client->cached_framenum != sv.framenum ||
+	/* cached_framenum is a map-valid marker here (negative = invalidated
+	   on map/client init); the cached leaf only depends on the origin and
+	   the map, so standing still does not need a BSP descent every frame. */
+	if ((client->cached_framenum < 0) ||
 	    !VectorCompare(client->cached_origin, e->s.origin))
 	{
 		VectorCopy(e->s.origin, client->cached_origin);
@@ -460,14 +474,13 @@ SV_StartSound(const vec3_t origin, const edict_t *entity, int channel, int sound
 }
 
 static qboolean
-SV_SendClientDatagram(client_t *client)
+SV_SendClientDatagram(client_t *client, byte *msg_buf)
 {
-	byte msg_buf[MAX_MSGLEN];
 	sizebuf_t msg;
 
 	SV_BuildClientFrame(client);
 
-	SZ_Init(&msg, msg_buf, sizeof(msg_buf));
+	SZ_Init(&msg, msg_buf, MAX_MSGLEN);
 	msg.allowoverflow = true;
 
 	/* send over all the relevant entity_state_t
@@ -669,7 +682,7 @@ SV_SendClientMessages(void)
 				continue;
 			}
 
-			SV_SendClientDatagram(c);
+			SV_SendClientDatagram(c, msgbuf);
 		}
 
 		/* messages to non-spawned clients are sent by SendPrepClientMessages */

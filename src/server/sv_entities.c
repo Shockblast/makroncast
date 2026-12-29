@@ -251,7 +251,8 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 		(ps->gunangles[2] != ops->gunangles[2]))
 		pflags |= PS_WEAPONFRAME;
 
-	pflags |= PS_WEAPONINDEX;
+	if (ps->gunindex != ops->gunindex)
+		pflags |= PS_WEAPONINDEX;
 
 	MSG_WriteByte(msg, svc_playerinfo);
 	MSG_WriteShort(msg, pflags);
@@ -464,6 +465,8 @@ SV_BuildClientFrame(client_t *client)
 	byte *clientphs;
 	byte *bitvector;
 
+	clientphs = NULL;
+
 	clent = CL_EDICT(client);
 
 	if (!clent->client)
@@ -488,7 +491,6 @@ SV_BuildClientFrame(client_t *client)
 	frame->ps = clent->client->ps;
 
 	SV_FatPVS(org);
-	clientphs = CM_ClusterPHS(clientcluster);
 
 	frame->num_entities = 0;
 	frame->first_entity = svs.next_client_entities;
@@ -518,6 +520,11 @@ SV_BuildClientFrame(client_t *client)
 
 			if (ent->s.renderfx & RF_BEAM)
 			{
+				if (!clientphs)
+				{
+					clientphs = CM_ClusterPHS(clientcluster);
+				}
+
 				l = ent->clusternums[0];
 
 				if (!(clientphs[l >> 3] & (1 << (l & 7))))

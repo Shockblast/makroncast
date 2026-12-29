@@ -95,7 +95,7 @@ GAME_cprintf(const edict_t *ent, int level, const char *fmt, ...)
 
 	if (ent)
 	{
-		SV_ClientPrintf(svs.clients + (n - 1), level, "%s", msg);
+		SV_ClientPrintfStr(svs.clients + (n - 1), level, msg);
 	}
 	else
 	{

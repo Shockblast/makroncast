@@ -157,7 +157,18 @@ SV_CalcPings(void)
 			}
 		}
 
-		cl->ping = (!count) ? 0 : (total / count);
+		if (!count)
+		{
+			cl->ping = 0;
+		}
+		else if (count == LATENCY_COUNTS)
+		{
+			cl->ping = total / LATENCY_COUNTS; /* shift, steady state */
+		}
+		else
+		{
+			cl->ping = total / count;
+		}
 
 		/* let the game dll know about the ping */
 		CL_EDICT(cl)->client->ping = cl->ping;
