@@ -146,8 +146,16 @@ void ServerCommand(void);
 /* global variables shared between the game and the server */
 
 /* The edict array is allocated in the game so it can vary in size.
-   The size is fixed when InitGame() is called. */
-extern struct edict_s *g_edicts;
+   The size is fixed when InitGame() is called.
+   Server and game see different edict_s layouts (server-visible prefix vs
+   full game struct); with LTO the two declarations must not claim the same
+   struct type or the compiler reports a type mismatch. Keep the server's
+   view opaque; game code gets edict_t * through GAME_INCLUDE below. */
+#ifdef GAME_INCLUDE
+extern edict_t *g_edicts;
+#else
+extern void *g_edicts;
+#endif
 extern int edict_size;
 extern int num_edicts;          /* current number, <= max_edicts */
 extern int max_edicts;

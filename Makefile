@@ -75,7 +75,7 @@ else
   MODE_CFLAGS := -O2 -DNDEBUG   # ENABLE_METRICS stays 0 (default in metrics.h)
   ifneq ($(filter 1 yes,$(WITH_LTO)),)
     MODE_CFLAGS += -flto -fipa-pta
-    LTO_LDFLAGS := -flto -fipa-pta
+    LTO_LDFLAGS := -flto -fipa-pta -fno-strict-aliasing
   endif
 endif
 
@@ -457,7 +457,8 @@ config:
 # ------------------------------------------------------ #
 $(BUILD_DIR)/%.bin: $(BUILD_DIR)/%.elf
 	@echo "===> Converting $< to $@"
-	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@
+	$(Q)$(if $(KOS_OBJCOPY),$(KOS_OBJCOPY),sh-elf-objcopy) -R .stack -O binary $< $@.tmp && \
+		mv -f $@.tmp $@
 
 # DC only: the flat .elf name is shared between the Maple and SDL2
 # branches (objects are per-branch via OBJ_PLAT). Without this, switching
@@ -494,7 +495,8 @@ $(CFLAGS_STAMP): force-cflags-check
 
 $(BUILD_DIR)/$(TARGET_NAME)$(if $(PLATFORM_PC),,.elf): $(LOCAL_OBJS) $(BRANCH_DIRTY) $(LINK_PREREQS)
 	@echo "Linking $@"
-	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@ $(LOCAL_OBJS) $(FINAL_LIBS)
+	$(Q)$(if $(PLATFORM_PC),$(CC),$(KOS_CC)) $(FINAL_LDFLAGS) -o $@.tmp $(LOCAL_OBJS) $(FINAL_LIBS) && \
+		mv -f $@.tmp $@
 	$(if $(BRANCH_STAMP),@echo "$(BRANCH_WANT)" > $(BRANCH_STAMP))
 
 # Installed ramcast headers live under -isystem / system include paths,

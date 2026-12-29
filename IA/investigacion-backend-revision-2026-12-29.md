@@ -274,6 +274,11 @@ Revisión de código previa a compilar (correcciones hechas durante la revisión
   `R_MarkLeaves` tolera `vis == NULL` antes de copiar.
 - #11: se validó además la carga de `base2` (submodelos con `firstnode` hoja negativo) y los
   53 `.mcbsp` de `gamedata` con un chequeo cruzado de rangos.
+- Release LTO (posteriores): `game.h` declara `g_edicts` como `void *` en la vista del
+  server (el game conserva `edict_t *` con `GAME_INCLUDE`) para eliminar el
+  `-Wlto-type-mismatch` entre las dos definiciones de `struct edict_s`, y el enlace LTO
+  pasa `-fno-strict-aliasing`. Los `.elf`/`.bin` se escriben a `.tmp` y se renombran,
+  de modo que un enlace interrumpido no deje un ELF vacío que objcopy luego rechace.
 
 Todos los commits se compilaron incrementalmente en PC y DC (debug) + `./mkdc lint`; al cerrar
 se recompiló release PC/DC y `./mkdc pc --mcmd2`.
