@@ -355,6 +355,9 @@ qboolean NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_mes
 	if (loop->get >= loop->send) return false;
 	i = loop->get & (MAX_LOOPBACK - 1);
 	loop->get++;
+	if (loop->msgs[i].datalen > net_message->maxsize) {
+		return false;
+	}
 	Mem_Copy(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
 	net_message->cursize = loop->msgs[i].datalen;
 	
@@ -367,6 +370,9 @@ qboolean NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_mes
 void NET_SendLoopPacket(netsrc_t sock, int length, void *data, netadr_t to) {
 	int i;
 	loopback_t *loop = &loopbacks[sock ^ 1];
+	if (length < 0 || length > MAX_MSGLEN) {
+		return;
+	}
 	i = loop->send & (MAX_LOOPBACK - 1);
 	loop->send++;
 	Mem_Copy(loop->msgs[i].data, data, length);
@@ -490,7 +496,7 @@ int NET_Socket(char *net_interface, int port, netsrc_t type) {
 	int newsocket = 0;
 	struct sockaddr_in addr;
 
-	if (port < 0 || port > 65535) {
+	if (port != PORT_ANY && (port < 0 || port > 65535)) {
 		Com_Printf("NET_Socket: invalid port %d\n", port);
 		return 0;
 	}

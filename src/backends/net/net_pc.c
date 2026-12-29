@@ -485,6 +485,11 @@ NET_GetLoopPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message)
 	i = loop->get & (MAX_LOOPBACK - 1);
 	loop->get++;
 
+	if (loop->msgs[i].datalen < 0 ||
+		loop->msgs[i].datalen > (int)net_message->maxsize)
+	{
+		return false;
+	}
 	CPU_Memcpy32(net_message->data, loop->msgs[i].data, loop->msgs[i].datalen);
 	net_message->cursize = loop->msgs[i].datalen;
 	*net_from = net_local_adr;
@@ -498,6 +503,11 @@ NET_SendLoopPacket(netsrc_t sock, int length, void *data, netadr_t to)
 	loopback_t *loop;
 
 	loop = &loopbacks[sock ^ 1];
+
+	if (length < 0 || length > MAX_MSGLEN)
+	{
+		return;
+	}
 
 	i = loop->send & (MAX_LOOPBACK - 1);
 	loop->send++;
@@ -542,10 +552,9 @@ NET_GetPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message)
 		}
 
 		fromlen = sizeof(from);
+		Mem_Zero(&from, sizeof(from));
 		ret = recvfrom(net_socket, net_message->data, net_message->maxsize,
 				0, (struct sockaddr *)&from, &fromlen);
-
-		SockadrToNetadr(&from, net_from);
 
 		if (ret == -1)
 		{
@@ -556,10 +565,11 @@ NET_GetPacket(netsrc_t sock, netadr_t *net_from, sizebuf_t *net_message)
 				continue;
 			}
 
-			Com_Printf("%s: %s from %s\n", NET_ErrorString(),
-					__func__, NET_AdrToString(*net_from));
+			Com_Printf("%s: %s\n", NET_ErrorString(), __func__);
 			continue;
 		}
+
+		SockadrToNetadr(&from, net_from);
 
 		if (ret == net_message->maxsize)
 		{
