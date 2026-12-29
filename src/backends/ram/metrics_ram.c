@@ -99,12 +99,11 @@ void MEM_CvarsInit(void) {
 }
 
 void MEM_PublishMetrics(void) {
-	size_t global_used = Mem_GetIslandUsed(TAG_GLOBALS);
-	size_t global_cap  = Mem_GetIslandCapacity(TAG_GLOBALS);
-	size_t zone_used   = Mem_GetManagedUsed();
-	size_t zone_cap    = Mem_GetManagedCapacity();
-	size_t hunk_used   = Mem_GetIslandUsed(TAG_MAP);
-	size_t hunk_cap    = Mem_GetIslandCapacity(TAG_MAP);
+	size_t global_used, global_cap, zone_used, zone_cap, hunk_used, hunk_cap;
+
+	MEM_GetMetricsPoolStats(TAG_GLOBALS, TAG_MAP,
+		&global_used, &global_cap, &zone_used, &zone_cap,
+		&hunk_used, &hunk_cap);
 
 	/* Peak tracking is always recorded (even with cl_metrics_mem off) so
 	   'mem_peaks' reports the real session peak after running the menu/maps. */

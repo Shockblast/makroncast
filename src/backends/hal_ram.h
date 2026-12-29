@@ -150,11 +150,17 @@ int      MEM_IsReady(void);
 size_t   MEM_GetIslandUsed(int tag);
 size_t   MEM_GetIslandCapacity(int tag);
 size_t   MEM_GetIslandFree(int tag);
+void     MEM_GetIslandStats(int tag, size_t *used, size_t *cap);
 size_t   MEM_GetTotalUsed(void);
 
 /* Managed heap (default Mem_Alloc pool, not a tagged island) */
 size_t   MEM_GetManagedUsed(void);
 size_t   MEM_GetManagedCapacity(void);
+void     MEM_GetManagedStats(size_t *used, size_t *cap);
+void     MEM_GetMetricsPoolStats(int tag_global, int tag_hunk,
+	size_t *global_used, size_t *global_cap,
+	size_t *zone_used, size_t *zone_cap,
+	size_t *hunk_used, size_t *hunk_cap);
 
 /* ================================================================
  *  ADAPTIVE / PROTECTION

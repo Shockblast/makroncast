@@ -264,12 +264,26 @@ void MEM_ResetPeaks(void)
 int MEM_GameStackOverflowed(void)
 {
 #ifdef PLATFORM_DC
-	size_t used;
+	uint32_t *words;
+	size_t nwords;
+	size_t i;
+	size_t limit;
 
 	if (!g_game_stack_base || !g_game_stack_size)
 		return 0;
-	used = MEM_GameStackHighWater();
-	return (used + 1024 >= g_game_stack_size);
+	words = (uint32_t *)g_game_stack_base;
+	nwords = g_game_stack_size / 4;
+	/* Only the bottom 1 KiB matters for the warning: scanning the whole
+	 * stack (15-20 KB) every frame was the expensive part. */
+	limit = 1024 / 4 + 1;
+	if (limit > nwords)
+		limit = nwords;
+	for (i = 0; i < limit; i++)
+	{
+		if (words[i] != GAME_STACK_PATTERN)
+			return 1;
+	}
+	return 0;
 #else
 	return 0;
 #endif

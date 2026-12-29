@@ -197,6 +197,14 @@ size_t MEM_GetIslandFree(int tag)
 	return stats.total_free;
 }
 
+void MEM_GetIslandStats(int tag, size_t *used, size_t *cap)
+{
+	MemStats stats;
+	Mem_GetTagStats(&stats, tag);
+	if (used) *used = stats.total_used;
+	if (cap) *cap = stats.total_ram;
+}
+
 size_t MEM_GetTotalUsed(void)
 {
 	MemStats stats;
@@ -216,6 +224,83 @@ size_t MEM_GetManagedCapacity(void)
 	MemStats stats;
 	Mem_GetStats(&stats);
 	return stats.managed_used + stats.managed_free;
+}
+
+void MEM_GetManagedStats(size_t *used, size_t *cap)
+{
+	MemStats stats;
+	Mem_GetStats(&stats);
+	if (used) *used = stats.managed_used;
+	if (cap) *cap = stats.managed_used + stats.managed_free;
+}
+
+/* Debug metrics snapshot: global/hunk island stats and the managed heap
+ * in one locked pass over islands/blocks (mirrors Mem_GetTagStats'
+ * island+managed-block accounting and Mem_GetStats' managed counters). */
+void MEM_GetMetricsPoolStats(int tag_global, int tag_hunk,
+	size_t *global_used, size_t *global_cap,
+	size_t *zone_used, size_t *zone_cap,
+	size_t *hunk_used, size_t *hunk_cap)
+{
+	size_t gu = 0, gc = 0, hu = 0, hc = 0, zu = 0, zc = 0;
+	int managed_seen = 0;
+
+	if (ramcast_pool)
+	{
+		struct ramcast_island_s *curr;
+
+		RAMCAST_LOCK();
+		for (curr = ramcast_island_head; curr; curr = curr->next)
+		{
+			size_t used;
+
+			if (curr->magic != RAMCAST_ISLAND_MAGIC)
+				break;
+			used = curr->used + (curr->size - curr->high);
+			if (curr->tag == tag_global)
+			{
+				gu += used;
+				gc += curr->size;
+			}
+			if (curr->tag == tag_hunk)
+			{
+				hu += used;
+				hc += curr->size;
+			}
+			if (!managed_seen &&
+				curr->strategy == RAMCAST_STRATEGY_MANAGED &&
+				curr->tag == RC_TAG_NONE)
+			{
+				ramcast_block_t *block;
+				size_t mused = 0;
+
+				managed_seen = 1;
+				for (block = ramcast_fast_head; block; block = block->next)
+				{
+					size_t bsize;
+
+					if (block->free)
+						continue;
+					bsize = block->size + sizeof(ramcast_block_t);
+					mused += bsize;
+					if (block->tag == tag_global)
+						gu += bsize;
+					else if (block->tag == tag_hunk)
+						hu += bsize;
+				}
+				zu = mused;
+				zc = curr->size;
+			}
+		}
+		RAMCAST_UNLOCK();
+	}
+
+	if (global_used) *global_used = gu;
+	if (global_cap) *global_cap = gc;
+	if (zone_used) *zone_used = zu;
+	if (zone_cap) *zone_cap = zc;
+	if (hunk_used) *hunk_used = hu;
+	if (hunk_cap) *hunk_cap = hc;
 }
 
 /* ---- Adaptive / protection ---- */
