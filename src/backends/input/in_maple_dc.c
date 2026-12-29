@@ -15,6 +15,7 @@
 #include <dc/maple/keyboard.h>
 #include <dc/maple/mouse.h>
 #include <dc/maple/purupuru.h>
+#include <kos/irq.h>
 
 /* Accumulated state, mirroring in_sdl_common.c semantics:
  * HID_Update() polls hardware, HID_Read() copies out. */
@@ -392,6 +393,7 @@ static void HID_UpdateKeyboard(void)
 {
 	uint8_t all_mods = 0;
 	maple_device_t *dev;
+	irq_mask_t irq_state;
 	int i = 0;
 
 	while ((dev = maple_enum_type(i++, MAPLE_FUNC_KEYBOARD)) != NULL) {
@@ -440,8 +442,14 @@ static void HID_UpdateKeyboard(void)
 			if (!down && !up)
 				continue;
 
+			/* Snapshot+clear atomically so an IRQ transition landing
+			 * between read and clear cannot be lost. */
+			irq_state = irq_disable();
+			down = maple_kb_down[k] != 0;
+			up = maple_kb_up[k] != 0;
 			maple_kb_down[k] = 0;
 			maple_kb_up[k] = 0;
+			irq_restore(irq_state);
 
 			qkey = Maple_TranslateKey((kbd_key_t)k);
 			if (!qkey)
@@ -488,10 +496,17 @@ void Controller_Rumble(const char *name, vec3_t source, qboolean from_player,
 	float strength;
 	int fpow;
 
-	(void)name;
+	static cvar_t *joy_haptic = NULL;
 
-	mag = Cvar_VariableValue("joy_haptic_magnitude");
-	if (mag <= 0.0f || volume == 0 || duration == 0) {
+	(void)name;
+	if (volume == 0 || duration == 0) {
+		return;
+	}
+	if (!joy_haptic) {
+		joy_haptic = Cvar_Get("joy_haptic_magnitude", "1.0", CVAR_ARCHIVE);
+	}
+	mag = joy_haptic ? joy_haptic->value : 0.0f;
+	if (mag <= 0.0f) {
 		return;
 	}
 

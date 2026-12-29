@@ -17,11 +17,11 @@ void HID_HandleJoystickEvent(SDL_Event *event)
 
 	switch (event->type) {
 		case SDL_JOYBUTTONDOWN:
-			Key_Event(K_JOY_FIRST_BTN + btn, true, Sys_Milliseconds());
+			Key_Event(K_JOY_FIRST_BTN + btn, true, true);
 			break;
 
 		case SDL_JOYBUTTONUP:
-			Key_Event(K_JOY_FIRST_BTN + btn, false, Sys_Milliseconds());
+			Key_Event(K_JOY_FIRST_BTN + btn, false, true);
 			break;
 	}
 }

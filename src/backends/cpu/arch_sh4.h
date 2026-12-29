@@ -86,6 +86,10 @@
 #define fmodf(x, y)             shz_fmodf(x, y)
 #endif
 
+#ifndef powf
+#define powf(x, y)              shz_powf(x, y)
+#endif
+
 /* Single-call sin/cos pair (SH4: one FSCA instruction). */
 typedef shz_sincos_t mk_sincos_t;
 #define MK_Sincosf(radians)     shz_sincosf(radians)

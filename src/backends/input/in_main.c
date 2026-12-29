@@ -223,10 +223,20 @@ void IN_Update(void)
 }
 
 static float IN_ApplyExpo(float value, float deadzone, float expo) {
-	float abs_v = fabsf(value);
+	float abs_v;
+	float normalized;
+	float result;
+
+	if (deadzone < 0.0f) deadzone = 0.0f;
+	if (deadzone > 0.95f) deadzone = 0.95f;
+	abs_v = fabsf(value);
 	if (abs_v < deadzone) return 0;
-	float normalized = (abs_v - deadzone) / (1.0f - deadzone);
-	float result = powf(normalized, expo);
+	normalized = (abs_v - deadzone) / (1.0f - deadzone);
+	if (normalized > 1.0f) normalized = 1.0f;
+	if (expo == 1.0f)
+		result = normalized;
+	else
+		result = powf(normalized, expo);
 	return (value > 0) ? result : -result;
 }
 
@@ -244,10 +254,9 @@ void IN_Move(usercmd_t *cmd)
 	}
 
 	/* 2. Process Joystick Movement */
-	jx = IN_ApplyExpo(joy_x / 128.0f, joy_left_deadzone->value, joy_left_expo->value);
-	jy = IN_ApplyExpo(joy_y / 128.0f, joy_left_deadzone->value, joy_left_expo->value);
-
 	if (cls.key_dest == key_game) {
+		jx = IN_ApplyExpo(joy_x / 128.0f, joy_left_deadzone->value, joy_left_expo->value);
+		jy = IN_ApplyExpo(joy_y / 128.0f, joy_left_deadzone->value, joy_left_expo->value);
 		joy_sens = joy_sensitivity ? joy_sensitivity->value : 1.0f;
 		if (joy_sens < 0.0f) {
 			joy_sens = 0.0f;

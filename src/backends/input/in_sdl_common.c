@@ -25,6 +25,16 @@ static qboolean trig_right_pressed = false;
  * Each platform (in_pc.c / in_sdl_dc.c) must implement this. */
 extern void HID_HandleJoystickEvent(SDL_Event *event);
 
+static void HID_ResetMotionState(void)
+{
+	current_state.joy_x = 0;
+	current_state.joy_y = 0;
+	current_state.joy2_x = 0;
+	current_state.joy2_y = 0;
+	trig_left_pressed = false;
+	trig_right_pressed = false;
+}
+
 qboolean HID_IsSpecialKey(unsigned int keysym)
 {
 	switch (keysym) {
@@ -231,8 +241,8 @@ void HID_UpdateCommon(void)
 			case SDL_MOUSEWHEEL:
 				if (event.wheel.y != 0) {
 					key = (event.wheel.y > 0) ? K_MWHEELUP : K_MWHEELDOWN;
-					Key_Event(key, true, Sys_Milliseconds());
-					Key_Event(key, false, Sys_Milliseconds());
+					Key_Event(key, true, true);
+					Key_Event(key, false, true);
 				}
 				break;
 
@@ -246,7 +256,7 @@ void HID_UpdateCommon(void)
 					case SDL_BUTTON_X2: key = K_MOUSE5; break;
 					default: key = 0; break;
 				}
-				if (key) Key_Event(key, (event.type == SDL_MOUSEBUTTONDOWN), Sys_Milliseconds());
+				if (key) Key_Event(key, (event.type == SDL_MOUSEBUTTONDOWN), true);
 				break;
 
 case SDL_JOYHATMOTION:
@@ -260,13 +270,13 @@ case SDL_JOYHATMOTION:
 					changed = prev_hat_state[hat] ^ new_state;
 
 					if (changed & SDL_HAT_UP)
-						Key_Event(K_DPAD_UP, (new_state & SDL_HAT_UP) != 0, Sys_Milliseconds());
+						Key_Event(K_DPAD_UP, (new_state & SDL_HAT_UP) != 0, true);
 					if (changed & SDL_HAT_DOWN)
-						Key_Event(K_DPAD_DOWN, (new_state & SDL_HAT_DOWN) != 0, Sys_Milliseconds());
+						Key_Event(K_DPAD_DOWN, (new_state & SDL_HAT_DOWN) != 0, true);
 					if (changed & SDL_HAT_LEFT)
-						Key_Event(K_DPAD_LEFT, (new_state & SDL_HAT_LEFT) != 0, Sys_Milliseconds());
+						Key_Event(K_DPAD_LEFT, (new_state & SDL_HAT_LEFT) != 0, true);
 					if (changed & SDL_HAT_RIGHT)
-						Key_Event(K_DPAD_RIGHT, (new_state & SDL_HAT_RIGHT) != 0, Sys_Milliseconds());
+						Key_Event(K_DPAD_RIGHT, (new_state & SDL_HAT_RIGHT) != 0, true);
 
 					prev_hat_state[hat] = new_state;
 				}
@@ -281,19 +291,19 @@ case SDL_JOYAXISMOTION:
 						case 2: /* Right trigger → K_TRIG_RIGHT */
 							if (v < TRIGGER_PRESSED && !trig_right_pressed) {
 								trig_right_pressed = true;
-								Key_Event(K_TRIG_RIGHT, true, Sys_Milliseconds());
+								Key_Event(K_TRIG_RIGHT, true, true);
 							} else if (v > TRIGGER_RELEASED && trig_right_pressed) {
 								trig_right_pressed = false;
-								Key_Event(K_TRIG_RIGHT, false, Sys_Milliseconds());
+								Key_Event(K_TRIG_RIGHT, false, true);
 							}
 							break;
 						case 3: /* Left trigger → K_TRIG_LEFT */
 							if (v < TRIGGER_PRESSED && !trig_left_pressed) {
 								trig_left_pressed = true;
-								Key_Event(K_TRIG_LEFT, true, Sys_Milliseconds());
+								Key_Event(K_TRIG_LEFT, true, true);
 							} else if (v > TRIGGER_RELEASED && trig_left_pressed) {
 								trig_left_pressed = false;
-								Key_Event(K_TRIG_LEFT, false, Sys_Milliseconds());
+								Key_Event(K_TRIG_LEFT, false, true);
 							}
 							break;
 						case 4: current_state.joy2_x = v / 256; break;
@@ -305,6 +315,11 @@ case SDL_JOYAXISMOTION:
 case SDL_JOYBUTTONDOWN:
 			case SDL_JOYBUTTONUP:
 				HID_HandleJoystickEvent(&event);
+				break;
+
+			case SDL_JOYDEVICEREMOVED:
+				Key_MarkAllUp();
+				HID_ResetMotionState();
 				break;
 
 			case SDL_WINDOWEVENT:
@@ -325,6 +340,7 @@ case SDL_JOYBUTTONDOWN:
 						}
 
 						Key_MarkAllUp();
+						HID_ResetMotionState();
 
 						if (windowed_pauseonfocuslost->value != 1)
 						{

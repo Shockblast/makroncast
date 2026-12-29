@@ -37,12 +37,12 @@ void HID_HandleJoystickEvent(SDL_Event *event)
 	switch (event->type) {
 		case SDL_JOYBUTTONDOWN:
 			if (btn < 8 && (q2_key = dc_btn_map[btn]) != 0)
-				Key_Event(q2_key, true, Sys_Milliseconds());
+				Key_Event(q2_key, true, true);
 			break;
 
 		case SDL_JOYBUTTONUP:
 			if (btn < 8 && (q2_key = dc_btn_map[btn]) != 0)
-				Key_Event(q2_key, false, Sys_Milliseconds());
+				Key_Event(q2_key, false, true);
 			break;
 	}
 }
