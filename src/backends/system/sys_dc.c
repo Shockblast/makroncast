@@ -72,6 +72,7 @@ void OS_DebugPrintf(const char *fmt, va_list args) {
 
 void OS_Reboot(void)
 {
+	FS_VMU_WaitWrites();
 	CL_Shutdown();
 	Com_LogFlushClose();
 	Qcommon_Shutdown();
@@ -347,6 +348,14 @@ char *Sys_FloatToString(float value, int precision) {
 	if (precision > 6) precision = 6;
 
 	char *p = buf;
+	if (value != value) {
+		strcpy(buf, "nan");
+		return buf;
+	}
+	if (value > 1.0e9f || value < -1.0e9f) {
+		strcpy(buf, value < 0 ? "-inf" : "inf");
+		return buf;
+	}
 	if (value < 0) {
 		*p++ = '-';
 		value = -value;

@@ -75,10 +75,16 @@ main(int argc, char **argv)
 						return 1;
 					}
 
-					if(realpath(argv[i + 1], datadir) == NULL)
+					char *rp = realpath(argv[i + 1], NULL);
+					if (rp == NULL)
 					{
 						printf("realpath(datadir) failed: %s\n", strerror(errno));
 						datadir[0] = '\0';
+					}
+					else
+					{
+						Q_strlcpy(datadir, rp, sizeof(datadir));
+						free(rp);
 					}
 				}
 				else
