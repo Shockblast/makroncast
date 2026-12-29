@@ -75,7 +75,9 @@ else
   MODE_CFLAGS := -O2 -DNDEBUG   # ENABLE_METRICS stays 0 (default in metrics.h)
   ifneq ($(filter 1 yes,$(WITH_LTO)),)
     MODE_CFLAGS += -flto -fipa-pta
-    LTO_LDFLAGS := -flto -fipa-pta -fno-strict-aliasing
+    # Link with -flto=auto so GCC parallelizes the LTRANS jobs (jobserver /
+    # nproc) instead of falling back to serial compilation.
+    LTO_LDFLAGS := -flto=auto -fipa-pta -fno-strict-aliasing
   endif
 endif
 
