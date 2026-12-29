@@ -3742,9 +3742,7 @@ void VID_MenuInit(void) {
 	}
 }
 
-qboolean menu_startdemoloop(void) {
-	return false;
-}
+qboolean menu_startdemoloop = false;
 
 void CleanCachedMapsList(void) {
 	// Stub

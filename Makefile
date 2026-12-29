@@ -44,6 +44,12 @@ BASE_CFLAGS := -Wall -fno-strict-aliasing -fwrapv \
 # make MCMD2=1 / MCMD2=yes / ./mkdc ... --mcmd2). Same binary name either way;
 # the cflags stamp forces a full recompile when toggling, like EDITOR=1.
 MCMD2 ?= no
+
+# Release codegen tuning (see sh4zam docs: LTO allows cross-TU inlining of
+# MSG_Write*/collision helpers; per-TU -O3 keeps hot server paths aggressive
+# without inflating the whole binary). Both can be disabled in config.mk.
+WITH_LTO ?= yes
+WITH_HOT_O3 ?= yes
 ifneq ($(filter 1 yes,$(MCMD2)),)
   BASE_CFLAGS += -DWITH_MCMD2
   MCMD2_OBJS_ := $(MAKRONCAST_SRC)/backends/video/models/mcmd2.o
@@ -61,11 +67,16 @@ endif
 # ------------------------------------------------------ #
 # Build mode                                              #
 # ------------------------------------------------------ #
+LTO_LDFLAGS :=
 ifeq ($(MODE), debug)
   MODE_CFLAGS := -DDC_DEBUG -DDEBUG_BUILD -g -DENABLE_METRICS=1
 else
   MODE := release
   MODE_CFLAGS := -O2 -DNDEBUG   # ENABLE_METRICS stays 0 (default in metrics.h)
+  ifneq ($(filter 1 yes,$(WITH_LTO)),)
+    MODE_CFLAGS += -flto -fipa-pta
+    LTO_LDFLAGS := -flto -fipa-pta
+  endif
 endif
 
 # ------------------------------------------------------ #
@@ -354,7 +365,7 @@ FINAL_INC     = $(PLAT_INC)
 FINAL_LIBS    = $(RENDER_LIBS) \
                 $(PLAT_LIBS) \
                 $(if $(PLATFORM_PC),,$(KOS_LIBS))
-FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS)
+FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLAGS) $(LTO_LDFLAGS)
 
 # Use recursive assignment (=) instead of immediate (:=) so that
 # command-line overrides like `make PC_ARCH=32` take effect. With := these
@@ -368,6 +379,28 @@ FINAL_LDFLAGS = $(PLAT_LDFLAGS) $(if $(PLATFORM_PC),,$(KOS_LDFLAGS)) $(SAN_LDFLA
 OBJ_PLAT   = $(if $(PLATFORM_PC),$(if $(filter 32,$(PC_ARCH)),pc32,pc64),dc$(if $(filter yes,$(WITH_SDL2)),-sdl2,))
 OBJ_DIR    = $(BUILD_DIR)/$(OBJ_PLAT)/$(MODE)/$(BUILD_TYPE)$(SND_SUFFIX)
 LOCAL_OBJS = $(patsubst %,$(OBJ_DIR)/%,$(OBJS_LIST))
+
+# Hot server/collision/message TUs get -O3 in release; the rest stays -O2
+# (global -O3 bloats the DC binary for little gain outside these paths).
+HOT_O3_SRCS := \
+	server/sv_cmd.c \
+	server/sv_entities.c \
+	server/sv_game.c \
+	server/sv_main.c \
+	server/sv_send.c \
+	server/sv_user.c \
+	server/sv_world.c \
+	common/collision.c \
+	common/movemsg.c \
+	common/netchan.c \
+	common/shared/shared.c
+HOT_O3_OBJS := $(patsubst %,$(OBJ_DIR)/src/%.o,$(basename $(HOT_O3_SRCS)))
+HOT_O3_SIG := hot_o3=$(if $(filter 1 yes,$(WITH_HOT_O3)),yes,no)
+ifeq ($(MODE),release)
+ifneq ($(filter 1 yes,$(WITH_HOT_O3)),)
+$(HOT_O3_OBJS): FINAL_CFLAGS += -O3
+endif
+endif
 
 ifeq ($(PLATFORM_PC), 1)
   FINAL_TARGET := $(BUILD_DIR)/$(TARGET_NAME)
@@ -449,7 +482,7 @@ endif
 # per make invocation; the rewrite is content-identical across parallel
 # jobs so -j is safe.
 CFLAGS_STAMP = $(OBJ_DIR)/cflags.stamp
-CFLAGS_WANT = $(FINAL_CFLAGS) $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_INC)
+CFLAGS_WANT = $(FINAL_CFLAGS) $(if $(PLATFORM_PC),,$(KOS_CFLAGS)) $(FINAL_INC) $(HOT_O3_SIG)
 .PHONY: force-cflags-check
 force-cflags-check:
 	@:

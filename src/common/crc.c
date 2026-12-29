@@ -170,10 +170,7 @@ COM_BlockSequenceCRCByte(const byte *base, int length, int sequence)
 
 	p = chktbl + (sequence % (sizeof(chktbl) - 4));
 
-	if (length > 60)
-	{
-		length = 60;
-	}
+	length = Q_clamp(length, 0, 60);
 
 	CPU_Memcpy32(chkb, base, length);
 

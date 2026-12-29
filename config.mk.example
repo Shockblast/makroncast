@@ -70,6 +70,14 @@ KOS_HEADROOM_KB := 16
 #      boots, where SCIF traffic can disturb the SD card in SPI mode.
 WITH_SERIAL := no
 
+# --- Release code generation ---
+# LTO + interprocedural pointer analysis lets the linker inline MSG_Write*,
+# SZ_*, collision/vector helpers into hot server paths (sh4zam docs: very
+# important for DC performance). HOT_O3 applies -O3 only to the hot server,
+# collision, message and shared TUs while the rest of the binary stays -O2.
+WITH_LTO := yes
+WITH_HOT_O3 := yes
+
 # --- Memory Wrapping ---
 # Route third-party malloc/free through ramcast for unified memory metrics.
 # Set to 'no' for Valgrind/ASAN compatibility (libraries use system malloc).
