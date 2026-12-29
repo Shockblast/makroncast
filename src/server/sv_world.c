@@ -253,14 +253,14 @@ SV_LinkEdict(edict_t *ent)
 		for (i = 0; i < 3; i++)
 		{
 			float v;
-			v = (float)fabs(ent->mins[i]);
+			v = fabsf(ent->mins[i]);
 
 			if (v > max)
 			{
 				max = v;
 			}
 
-			v = (float)fabs(ent->maxs[i]);
+			v = fabsf(ent->maxs[i]);
 
 			if (v > max)
 			{

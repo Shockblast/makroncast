@@ -1151,9 +1151,9 @@ CM_RecursiveHullCheck(const mnode_t *node, float p1f, float p2f,
 
 		else
 		{
-			offset = (float)fabs(trace_extents[0] * plane->normal[0]) +
-					 (float)fabs(trace_extents[1] * plane->normal[1]) +
-					 (float)fabs(trace_extents[2] * plane->normal[2]);
+			offset = fabsf(trace_extents[0] * plane->normal[0]) +
+					 fabsf(trace_extents[1] * plane->normal[1]) +
+					 fabsf(trace_extents[2] * plane->normal[2]);
 		}
 	}
 
@@ -1181,7 +1181,7 @@ CM_RecursiveHullCheck(const mnode_t *node, float p1f, float p2f,
 
 	else if (t1 > t2)
 	{
-		idist = 1.0 / (t1 - t2);
+		idist = 1.0f / (t1 - t2);
 		side = 0;
 		frac2 = (t1 - offset - DIST_EPSILON) * idist;
 		frac = (t1 + offset + DIST_EPSILON) * idist;
@@ -1380,7 +1380,7 @@ CM_TransformedBoxTrace(const vec3_t start, const vec3_t end,
 	/* sweep the box through the model */
 	trace = CM_BoxTrace(start_l, end_l, mins, maxs, headnode, brushmask);
 
-	if (rotated && (trace.fraction != 1.0))
+	if (rotated && (trace.fraction != 1.0f))
 	{
 		vec3_t a;
 
