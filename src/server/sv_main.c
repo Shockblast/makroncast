@@ -94,7 +94,7 @@ SV_StatusString(void)
 {
 	char player[1024];
 	static char status[MAX_MSGLEN - 16];
-	int i;
+	int i, maxc;
 	client_t *cl;
 	int statusLength;
 	int playerLength;
@@ -102,8 +102,9 @@ SV_StatusString(void)
 	Q_strlcpy(status, Cvar_Serverinfo(), sizeof(status));
 	Q_strlcat(status, "\n", sizeof(status));
 	statusLength = (int)strlen(status);
+	maxc = (int)maxclients->value;
 
-	for (i = 0; i < maxclients->value; i++)
+	for (i = 0; i < maxc; i++)
 	{
 		cl = &svs.clients[i];
 
@@ -132,11 +133,13 @@ SV_StatusString(void)
 static void
 SV_CalcPings(void)
 {
-	int i, j;
+	int i, j, maxc;
 	client_t *cl;
 	int total, count;
 
-	for (i = 0; i < maxclients->value; i++)
+	maxc = (int)maxclients->value;
+
+	for (i = 0; i < maxc; i++)
 	{
 		cl = &svs.clients[i];
 
@@ -182,7 +185,7 @@ SV_CalcPings(void)
 static void
 SV_GiveMsec(void)
 {
-	int i;
+	int i, maxc;
 	client_t *cl;
 
 	if (sv.framenum & 15)
@@ -190,7 +193,9 @@ SV_GiveMsec(void)
 		return;
 	}
 
-	for (i = 0; i < maxclients->value; i++)
+	maxc = (int)maxclients->value;
+
+	for (i = 0; i < maxc; i++)
 	{
 		cl = &svs.clients[i];
 
@@ -206,9 +211,11 @@ SV_GiveMsec(void)
 static void
 SV_ReadPackets(void)
 {
-	int i;
+	int i, maxc;
 	client_t *cl;
 	int qport;
+
+	maxc = (int)maxclients->value;
 
 	while (NET_GetPacket(NS_SERVER, &net_from, &net_message))
 	{
@@ -238,7 +245,7 @@ SV_ReadPackets(void)
 		qport = MSG_ReadShort(&net_message) & 0xffff;
 
 		/* check for packets from connected clients */
-		for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+		for (i = 0, cl = svs.clients; i < maxc; i++, cl++)
 		{
 			if (cl->state == cs_free)
 			{
@@ -278,7 +285,7 @@ SV_ReadPackets(void)
 			break;
 		}
 
-		if (i != maxclients->value)
+		if (i != maxc)
 		{
 			continue;
 		}
@@ -297,15 +304,16 @@ SV_ReadPackets(void)
 static void
 SV_CheckTimeouts(void)
 {
-	int i;
+	int i, maxc;
 	client_t *cl;
 	int droppoint;
 	int zombiepoint;
 
 	droppoint = svs.realtime - 1000 * timeout->value;
 	zombiepoint = svs.realtime - 1000 * zombietime->value;
+	maxc = (int)maxclients->value;
 
-	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+	for (i = 0, cl = svs.clients; i < maxc; i++, cl++)
 	{
 		/* message times may be wrong across a changelevel */
 		if (cl->lastmessage > svs.realtime)

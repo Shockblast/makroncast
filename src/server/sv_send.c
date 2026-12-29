@@ -82,7 +82,7 @@ SV_BroadcastPrintf(int level, const char *fmt, ...)
 	char string[2048];
 	char copy[256];
 	client_t *cl;
-	int i, n;
+	int i, n, maxc;
 
 	va_start(argptr, fmt);
 	vsnprintf(string, sizeof(string), fmt, argptr);
@@ -108,7 +108,9 @@ SV_BroadcastPrintf(int level, const char *fmt, ...)
 		}
 	}
 
-	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
+	maxc = (int)maxclients->value;
+
+	for (i = 0, cl = svs.clients; i < maxc; i++, cl++)
 	{
 		if (cl->state != cs_spawned)
 		{
@@ -196,7 +198,9 @@ SV_GetClientLeafCache(client_t *client, int *area, int *cluster)
 	   on map/client init); the cached leaf only depends on the origin and
 	   the map, so standing still does not need a BSP descent every frame. */
 	if ((client->cached_framenum < 0) ||
-	    !VectorCompare(client->cached_origin, e->s.origin))
+	    (client->cached_origin[0] != e->s.origin[0]) ||
+	    (client->cached_origin[1] != e->s.origin[1]) ||
+	    (client->cached_origin[2] != e->s.origin[2]))
 	{
 		VectorCopy(e->s.origin, client->cached_origin);
 		client->cached_leafnum = CM_PointLeafnum(e->s.origin);
@@ -217,6 +221,7 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 	client_t *client;
 	const byte *mask;
 	size_t mask_size = 0;
+	int maxc = (int)maxclients->value;
 
 	reliable = false;
 
@@ -281,7 +286,7 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 	}
 
 	/* send the data to all relevent clients */
-	for (j = 0, client = svs.clients; j < maxclients->value; j++, client++)
+	for (j = 0, client = svs.clients; j < maxc; j++, client++)
 	{
 		if ((client->state == cs_free) || (client->state == cs_zombie))
 		{
@@ -633,7 +638,7 @@ SV_SendDisconnect(client_t *c)
 void
 SV_SendClientMessages(void)
 {
-	int i;
+	int i, maxc;
 	client_t *c;
 	int msglen;
 	byte msgbuf[MAX_MSGLEN];
@@ -655,7 +660,9 @@ SV_SendClientMessages(void)
 	}
 
 	/* send a message to each spawned client */
-	for (i = 0, c = svs.clients; i < maxclients->value; i++, c++)
+	maxc = (int)maxclients->value;
+
+	for (i = 0, c = svs.clients; i < maxc; i++, c++)
 	{
 		if (c->state == cs_free)
 		{
@@ -693,7 +700,7 @@ void
 SV_SendPrepClientMessages(void)
 {
 	client_t *c;
-	int i;
+	int i, maxc;
 
 	if ((sv.state == ss_cinematic) ||
 		(sv.state == ss_demo) ||
@@ -703,7 +710,9 @@ SV_SendPrepClientMessages(void)
 	}
 
 	/* send a message to each inactive client if needed */
-	for (i = 0, c = svs.clients; i < maxclients->value; i++, c++)
+	maxc = (int)maxclients->value;
+
+	for (i = 0, c = svs.clients; i < maxc; i++, c++)
 	{
 		if ((c->state == cs_free) || (c->state == cs_spawned))
 		{
