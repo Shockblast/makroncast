@@ -15,6 +15,8 @@ static cin_decoder_t *decoder;
 static byte *buffers[2], *buffers_raw[2];
 static byte *pic;
 static int static_w, static_h, static_bits;
+/* Dreamcast static picture: renderer image name (drawn via Draw_StretchPic) */
+static char static_pic[MAX_QPATH];
 
 static void alloc_buffers(size_t frame_bytes) {
 	for (int i = 0; i < 2; i++) {
@@ -35,6 +37,7 @@ void SCR_StopCinematic(void) {
 	if (pic && pic != buffers[0] && pic != buffers[1])
 		Z_Free(pic);
 	pic = NULL;
+	static_pic[0] = 0;
 	static_w = static_h = static_bits = 0;
 
 	if (cl.cinematicpalette_active) {
@@ -143,7 +146,7 @@ qboolean SCR_DrawCinematic(void) {
 		}
 	}
 
-	if (!pic) return true;
+	if (!pic && !static_pic[0]) return true;
 
 	int cw = decoder ? decoder->width : static_w;
 	int ch = decoder ? decoder->height : static_h;
@@ -170,7 +173,10 @@ qboolean SCR_DrawCinematic(void) {
 	if (y > 0) Draw_Fill(x,0,w,y,color);
 	if (y+h < viddef.height) Draw_Fill(x,y+h,w,viddef.height-(y+h),color);
 
-	Draw_StretchRaw(x,y,w,h,cw,ch,pic,cb);
+	if (static_pic[0])
+		Draw_StretchPic(x, y, w, h, static_pic);
+	else
+		Draw_StretchRaw(x,y,w,h,cw,ch,pic,cb);
 	return true;
 }
 
@@ -207,6 +213,12 @@ static byte *load_hicolor(const char *namewe, const char *ext, int *w, int *h, b
 void SCR_PlayCinematic(char *arg) {
 	byte *palette = NULL;
 	char name[MAX_OSPATH], *dot;
+#ifdef PLATFORM_DC
+	char pvr_name[MAX_OSPATH];
+	const char *stem;
+	size_t stem_len;
+	int pvr_w, pvr_h;
+#endif
 
 	In_FlushQueue(); abort_cinematic = INT_MAX;
 	SCR_StopCinematic();
@@ -222,7 +234,39 @@ void SCR_PlayCinematic(char *arg) {
 		Mem_Zero(namewe, 256);
 		Mem_Copy(namewe, name, strlen(name) - strlen(dot));
 
-		if (r_retexturing->value) {
+#ifdef PLATFORM_DC
+		/* Dreamcast ships cooked .pvr assets only. Resolve the picture
+		 * through the renderer (same path as UI pics, which already loads
+		 * pics/<name>.pvr via r_retexturing) and draw it as a 2D quad;
+		 * the raw-pixel PCX/PNG/JPG path has no source files on disc. */
+		stem = namewe;
+		if (!strncmp(stem, "pics/", 5))
+			stem += 5;
+		stem_len = strlen(stem);
+		Com_sprintf(pvr_name, sizeof(pvr_name), "%s.pvr", namewe);
+		if (stem_len > 0 && stem_len < sizeof(static_pic) &&
+			FS_FileExists(pvr_name))
+		{
+			Mem_Copy(static_pic, stem, stem_len);
+			static_pic[stem_len] = 0;
+			pvr_w = pvr_h = 0;
+			Draw_GetPicSize(&pvr_w, &pvr_h, static_pic);
+			if (pvr_w > 0 && pvr_h > 0)
+			{
+				/* UI PVRs are square-stretched from the source 4:3
+				 * image; draw it back into a 4:3 box. */
+				static_w = 320;
+				static_h = 240;
+				static_bits = 0;
+			}
+			else
+			{
+				static_pic[0] = 0;
+			}
+		}
+#endif
+
+		if (r_retexturing->value && !static_pic[0]) {
 			int w=0,h=0,bpp=32;
 			pic = load_hicolor(namewe, "jpg", &w, &h, &palette, &bpp);
 			if (!pic) pic = load_hicolor(namewe, "png", &w, &h, &palette, &bpp);
@@ -245,7 +289,7 @@ void SCR_PlayCinematic(char *arg) {
 			if (pic) { static_w=w; static_h=h; static_bits=bpp; }
 		}
 
-		if (!pic) {
+		if (!pic && !static_pic[0]) {
 			pic = load_hicolor(namewe, dot+1, &static_w, &static_h, &palette, &static_bits);
 		}
 
@@ -255,7 +299,7 @@ void SCR_PlayCinematic(char *arg) {
 		}
 		cl.cinematicframe = -1; cl.cinematictime = Sys_Milliseconds();
 		SCR_EndLoadingPlaque(); cls.state = ca_active;
-		if (!pic) { cl.cinematictime = 0; }
+		if (!pic && !static_pic[0]) { cl.cinematictime = 0; }
 		else {
 			cls.key_dest = key_game;
 			if (palette) { Mem_Copy(cl.cinematicpalette, palette, 768); Z_Free(palette); }
