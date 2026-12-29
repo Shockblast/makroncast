@@ -366,12 +366,9 @@ R_Bind(int texnum)
 		return false;
 	}
 
-	fflush(stdout);
-	fflush(stderr);
 	gl_state.currenttextures[gl_state.currenttmu] = texnum;
 
 	glBindTexture(GL_TEXTURE_2D, texnum);
-	fflush(stdout);
 	return true;
 }
 
@@ -709,13 +706,6 @@ R_BuildPalettedTexture(byte *paletted_texture, byte *scaled,
 		int scaled_width, int scaled_height)
 {
 	int i;
-	static int log_count = 0;
-
-	if (log_count < 10) {
-		Com_Printf("R_BuildPalettedTexture: scaled_width=%d, scaled_height=%d\n", scaled_width, scaled_height);
-		log_count++;
-	}
-
 	for (i = 0; i < scaled_width * scaled_height; i++)
 	{
 		unsigned int r, g, b, c;
@@ -781,7 +771,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 	int comp;
 	samples = 0;
 
-	Com_Printf(" - Allocating scaled and paletted buffers (512K/128K)\n");
+	Com_DPrintf(" - Allocating scaled and paletted buffers (512K/128K)\n");
 	scaled = Z_TagMalloc(MEM_KB(512), TAG_RENDER_TEMP);
 	if (!scaled) { Com_Printf("ERROR: Failed to alloc scaled buffer\n"); return false; }
 	paletted_texture = Z_TagMalloc(MEM_KB(128), TAG_RENDER_TEMP);
@@ -789,14 +779,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 
 	uploaded_paletted = false;
 
-	Com_Printf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, r_palettedtexture);
+	Com_DPrintf(" - Checking CVars (down=%p, pic=%p, pal=%p)\n", gl_round_down, gl_picmip, r_palettedtexture);
 	if (!gl_round_down || !gl_picmip || !r_palettedtexture)
 	{
 		Com_Printf("ERROR: R_Upload32Soft: CVars not initialized!\n");
 		goto done;
 	}
 
-	Com_Printf(" - Calculating dimensions\n");
+	Com_DPrintf(" - Calculating dimensions\n");
 	scaled_width = NextPow2(width);
 
 	if (gl_round_down->value && (scaled_width > width) && mipmap)
@@ -842,7 +832,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 	upload_width = scaled_width;
 	upload_height = scaled_height;
 
-	Com_Printf("R_Upload32Soft: Original %dx%d, Internal %dx%d (mipmap: %d)\n", width, height, scaled_width, scaled_height, mipmap);
+	Com_DPrintf("R_Upload32Soft: Original %dx%d, Internal %dx%d (mipmap: %d)\n", width, height, scaled_width, scaled_height, mipmap);
 
 	if (scaled_width * scaled_height > MEM_KB(64))
 	{
@@ -856,7 +846,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 	samples = Q2_GL_SOLID_FORMAT;
 	comp = gl_tex_solid_format;
 
-	Com_Printf(" - Scanning for alpha (c=%d, p=%p)\n", c, data);
+	Com_DPrintf(" - Scanning for alpha (c=%d, p=%p)\n", c, data);
 	for (i = 0; i < c; i++, scan += 4)
 	{
 		if (*scan != 255)
@@ -866,7 +856,7 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 			break;
 		}
 	}
-	Com_Printf(" - Alpha scan result: %d (comp=0x%x)\n", samples, comp);
+	Com_DPrintf(" - Alpha scan result: %d (comp=0x%x)\n", samples, comp);
 
 	if ((scaled_width == width) && (scaled_height == height))
 	{
@@ -877,14 +867,14 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 				uploaded_paletted = true;
 				R_BuildPalettedTexture(paletted_texture, (unsigned char *)data,
 						scaled_width, scaled_height);
-				Com_Printf(" - glTexImage2D (8-bit, non-mipmap)\n");
+				Com_DPrintf(" - glTexImage2D (8-bit, non-mipmap)\n");
 				glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
 						scaled_width, scaled_height, 0, GL_COLOR_INDEX,
 						GL_UNSIGNED_BYTE, paletted_texture);
 			}
 			else
 			{
-				Com_Printf(" - glTexImage2D (32-bit, non-mipmap)\n");
+				Com_DPrintf(" - glTexImage2D (32-bit, non-mipmap)\n");
 				glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width,
 						scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 						data);
@@ -893,55 +883,54 @@ R_Upload32Soft(unsigned *data, int width, int height, qboolean mipmap, imagetype
 			goto done;
 		}
 
-		Com_Printf(" - Copying to scaled buffer\n");
+		Com_DPrintf(" - Copying to scaled buffer\n");
 		Mem_Copy(scaled, data, width * height * 4);
 	}
 	else
 	{
-		Com_Printf(" - Calling R_GenericResize\n");
+		Com_DPrintf(" - Calling R_GenericResize\n");
 		R_GenericResize((byte *)data, width, height,
 				  (byte *)scaled, scaled_width, scaled_height, 4);
 	}
 
-	Com_Printf(" - Applying LightScale\n");
+	Com_DPrintf(" - Applying LightScale\n");
 	qboolean only_gamma = !mipmap || (type == it_sprite);
 	R_LightScaleTexture(scaled, scaled_width, scaled_height, only_gamma);
 
 	if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
 	{
 		uploaded_paletted = true;
-		Com_Printf(" - Building Paletted Texture\n");
+		Com_DPrintf(" - Building Paletted Texture\n");
 		R_BuildPalettedTexture(paletted_texture, (unsigned char *)scaled,
 				scaled_width, scaled_height);
-		Com_Printf(" - glTexImage2D (8-bit)\n");
+		Com_DPrintf(" - glTexImage2D (8-bit)\n");
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
 				scaled_width, scaled_height, 0, GL_COLOR_INDEX,
 				GL_UNSIGNED_BYTE, paletted_texture);
 	}
 	else
 	{
-		Com_Printf(" - START glTexImage2D (miplevel 0, %dx%d)\n", scaled_width, scaled_height);
+		Com_DPrintf(" - START glTexImage2D (miplevel 0, %dx%d)\n", scaled_width, scaled_height);
 		if (samples == Q2_GL_SOLID_FORMAT) {
 			byte *p = (byte *)scaled;
-			Com_Printf("   Sample pixels [0]: %02x %02x %02x %02x\n", p[0], p[1], p[2], p[3]);
+			Com_DPrintf("   Sample pixels [0]: %02x %02x %02x %02x\n", p[0], p[1], p[2], p[3]);
 		}
 		glTexImage2D(GL_TEXTURE_2D, 0, comp, scaled_width,
 				scaled_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
 				scaled);
-		Com_Printf(" - END glTexImage2D (miplevel 0)\n");
+		Com_DPrintf(" - END glTexImage2D (miplevel 0)\n");
 	}
 
 	if (mipmap)
 	{
 		int miplevel = 0;
-		while (scaled_width > DC_MIN_TEX_SIZE || scaled_height > DC_MIN_TEX_SIZE)
+		while (scaled_width > DC_MIN_TEX_SIZE && scaled_height > DC_MIN_TEX_SIZE)
 		{
 			R_MipMap((byte *)scaled, scaled_width, scaled_height);
 			scaled_width >>= 1;
 			scaled_height >>= 1;
-
-			if (scaled_width < DC_MIN_TEX_SIZE) scaled_width = DC_MIN_TEX_SIZE;
-			if (scaled_height < DC_MIN_TEX_SIZE) scaled_height = DC_MIN_TEX_SIZE;
+			if (scaled_width < DC_MIN_TEX_SIZE || scaled_height < DC_MIN_TEX_SIZE)
+				break;
 			miplevel++;
 
 			if (gl_config.palettedtexture && (samples == Q2_GL_SOLID_FORMAT))
@@ -1166,6 +1155,10 @@ paletted_path:
 		if (scaled_width != width || scaled_height != height)
 		{
 			temp_data = (byte *)Z_TagMalloc(scaled_width * scaled_height, TAG_TEMP);
+			if (!temp_data)
+			{
+				return false;
+			}
 
 			if (type == it_skin)
 			{
@@ -1173,7 +1166,7 @@ paletted_path:
 				// SKIN PATH: Paletted + Padding + UV Trick
 				// Best for Models: save 50% VRAM and maintain nitidez.
 				// -------------------------------------------------------------
-				Com_Printf(" - Upload8 PADDING: %dx%d -> %dx%d (it_skin)\n", width, height, scaled_width, scaled_height);
+				Com_DPrintf(" - Upload8 PADDING: %dx%d -> %dx%d (it_skin)\n", width, height, scaled_width, scaled_height);
 				Mem_Zero(temp_data, scaled_width * scaled_height);
 				for (int y = 0; y < height; y++)
 				{
@@ -1188,7 +1181,7 @@ paletted_path:
 				// WORLD/SKY PATH: Paletted + Scaling
 				// Best for Walls: maintains perfect tiling.
 				// -------------------------------------------------------------
-				Com_Printf(" - Upload8 SCALING: %dx%d -> %dx%d (type=%d)\n", width, height, scaled_width, scaled_height, type);
+				Com_DPrintf(" - Upload8 SCALING: %dx%d -> %dx%d (type=%d)\n", width, height, scaled_width, scaled_height, type);
 				R_Scale8(data, width, height, temp_data, scaled_width, scaled_height);
 			}
 
@@ -1206,19 +1199,24 @@ paletted_path:
 			int m_height = scaled_height;
 			int m_level = 0;
 			byte *m_data = (byte *)Z_TagMalloc(s, TAG_TEMP);
+			if (!m_data)
+			{
+				if (temp_data) Z_Free(temp_data);
+				return false;
+			}
 			Mem_Copy(m_data, data, s);
 
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_COLOR_INDEX8_EXT,
 					m_width, m_height, 0, GL_COLOR_INDEX, GL_UNSIGNED_BYTE,
 					m_data);
 
-			while (m_width > DC_MIN_TEX_SIZE || m_height > DC_MIN_TEX_SIZE)
+			while (m_width > DC_MIN_TEX_SIZE && m_height > DC_MIN_TEX_SIZE)
 			{
 				R_MipMap8(m_data, m_width, m_height);
 				m_width >>= 1;
 				m_height >>= 1;
-				if (m_width < DC_MIN_TEX_SIZE) m_width = DC_MIN_TEX_SIZE;
-				if (m_height < DC_MIN_TEX_SIZE) m_height = DC_MIN_TEX_SIZE;
+				if (m_width < DC_MIN_TEX_SIZE || m_height < DC_MIN_TEX_SIZE)
+					break;
 				m_level++;
 
 				glTexImage2D(GL_TEXTURE_2D, m_level, GL_COLOR_INDEX8_EXT,
