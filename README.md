@@ -282,6 +282,17 @@ Makroncast stands on the shoulders of giants:
 - **SH4ZAM**: SH-4 math and vector library created by **Falco Girgis** and contributors, powering the Dreamcast math paths. [Website](https://sh4zam.com) | [GitHub](https://github.com/gyrovorbis/sh4zam)
 - **Flycast**: Dreamcast emulator used for testing and debugging. [GitHub](https://github.com/flyinghead/flycast)
 
+### AI assistance
+
+Development was supported by the following AI models and tools:
+
+- **DeepSeek V4.1 Flash** (OpenCode)
+- **Muse Spark 1.3** (OpenCode)
+- **Muse Ember 1.1** (OpenCode)
+- **Claude** (Web and Antigravity)
+- **Gemini** (Web and Antigravity)
+- **GitHub Copilot** (Web, from VS Code)
+
 ## About Yamagi Quake II
 
 Yamagi Quake II is an enhanced client for id Software's Quake II focused on
