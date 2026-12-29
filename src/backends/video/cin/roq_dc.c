@@ -188,6 +188,10 @@ static int cl_roq_quit_cb(void) {
 				break;
 			}
 			SCR_UpdateScreen();
+			/* Menu/console over a cinematic: show the default idle
+			 * animation on the VMU LCD instead of freezing the static
+			 * idlog icon or the last movie frame. */
+			FS_VMU_LCDUpdate(false, false, Sys_Milliseconds());
 			/* The main loop is parked inside roq_play: without this pump
 			 * menu beeps never submit (S_Update) and the stream starves. */
 			S_Update(cl.refdef.vieworg, cl.v_forward, cl.v_right, cl.v_up);
@@ -205,6 +209,13 @@ static int cl_roq_quit_cb(void) {
 		/* Resume: unpause audio and re-anchor the video clock so the
 		 * paused interval doesn't turn into a catch-up burst. */
 		roq_paused = 0;
+		if (roq_vmu_static)
+		{
+			if (FS_VMU_LCDShowFile("pics/vmu_idlogo.lcd") != 0)
+			{
+				FS_VMU_LCDClear();
+			}
+		}
 		KOS_Stream_Pause(false);
 		roq_video_delay = (float)Sys_Milliseconds() / 1000.0f;
 		roq_frame_count = 0;
