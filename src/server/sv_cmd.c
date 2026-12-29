@@ -176,6 +176,13 @@ static void
 SV_GameMap_f(void)
 {
 	char *map, mapvalue[MAX_QPATH];
+	char mapPath[MAX_QPATH];
+	fileHandle_t f = -1;
+	const char *realMapPath;
+	char *dot, *slash;
+	qboolean haveStar;
+	qboolean gotName = false;
+	int opened = -1;
 #ifdef USE_CLASSIC_SAVES
 	int i;
 	edict_t *clent;
@@ -261,27 +268,58 @@ SV_GameMap_f(void)
 	// so try to fix the mapname here
 	// NOTE: does not properly handle all variations like base2$base1 and whatever else we forgot
 	//       but so far we haven't run into problems with that anyway
-	char mapPath[MAX_QPATH];
+	haveStar = (map[0] == '*');
+	Com_sprintf(mapPath, sizeof(mapPath), "maps/%s.bsp",
+		haveStar ? map + 1 : map);
+
+	if (FS_FOpenFile(mapPath, &f, false) >= 0)
 	{
-		qboolean haveStar = (map[0] == '*');
-		Com_sprintf(mapPath, sizeof(mapPath), "maps/%s.bsp",
+		opened = 0;
+	}
+	else
+	{
+		/* Dreamcast ships maps only as MCBSP containers. */
+		Com_sprintf(mapPath, sizeof(mapPath), "maps/%s.mcbsp",
 			haveStar ? map + 1 : map);
-
-		fileHandle_t f = -1;
-		if(FS_FOpenFile(mapPath, &f, false) >= 0)
+		if (FS_FOpenFile(mapPath, &f, false) >= 0)
 		{
-			const char* realMapPath = FS_GetFilenameForHandle(f);
-			// now mapPath contains the fixed path
+			opened = 1;
+		}
+	}
+
+	if (opened >= 0)
+	{
+		realMapPath = FS_GetFilenameForHandle(f);
+
+		if (realMapPath)
+		{
 			Q_strlcpy(mapPath, realMapPath, sizeof(mapPath));
-			FS_FCloseFile(f);
+			gotName = true;
+		}
 
-			map = mapPath + 4; // skip "maps"
-			if(haveStar)
-				map[0] = '*'; // restore it (=> replace '/' by '*')
-			else
-				++map; // skip '/'
+		FS_FCloseFile(f);
 
-			map[strlen(map)-4] = '\0'; // cut off ".bsp"
+		if (gotName)
+		{
+			dot = strrchr(mapPath, '.');
+			if (dot)
+			{
+				*dot = '\0';
+			}
+
+			slash = strrchr(mapPath, '/');
+			if (slash)
+			{
+				if (haveStar)
+				{
+					*slash = '*'; /* replace '/' by '*' */
+					map = slash;
+				}
+				else
+				{
+					map = slash + 1;
+				}
+			}
 		}
 	}
 
@@ -339,39 +377,49 @@ SV_Map_f(void)
 	SV_GameMap_f();
 }
 
+static void
+SV_ListMapPattern(const char *pattern)
+{
+	char **userMapNames;
+	int nUserMaps = 0;
+	int i;
+	char *mapName, *lastsep;
+
+	userMapNames = FS_ListFiles2(pattern, &nUserMaps, 0, 0);
+
+	if (!userMapNames)
+	{
+		return;
+	}
+
+	for (i = 0; i < nUserMaps - 1; i++)
+	{
+		if ((lastsep = strrchr(userMapNames[i], '/')))
+		{
+			mapName = lastsep + 1;
+		}
+		else
+		{
+			mapName = userMapNames[i];
+		}
+
+		mapName = strtok(mapName, ".");
+
+		Com_Printf("%s\n", mapName);
+	}
+
+	FS_FreeList(userMapNames, nUserMaps);
+}
+
 /*
  * Lists available maps for user to load.
  */
 static void
 SV_ListMaps_f(void)
 {
-	char **userMapNames;
-	int nUserMaps = 0;
-	int i;
-	char* mapName, *lastsep;
-
 	Com_Printf("\n");
-
-	if ((userMapNames = FS_ListFiles2("maps/*.bsp", &nUserMaps, 0, 0)) != NULL)
-	{
-		for (i = 0; i < nUserMaps - 1; i++)
-		{
-			if ((lastsep = strrchr(userMapNames[i], '/')))
-			{
-				mapName = lastsep + 1;
-			}
-			else
-			{
-				mapName = userMapNames[i];
-			}
-
-			mapName = strtok(mapName, ".");
-
-			Com_Printf("%s\n", mapName);
-		}
-
-		FS_FreeList(userMapNames, nUserMaps);
-	}
+	SV_ListMapPattern("maps/*.bsp");
+	SV_ListMapPattern("maps/*.mcbsp");
 }
 
 /*
@@ -413,7 +461,7 @@ static void
 SV_Status_f(void)
 {
 	int i, j;
-	size_t l;
+	int l;
 	client_t *cl;
 	char *s;
 	int ping;
@@ -454,7 +502,7 @@ SV_Status_f(void)
 		}
 
 		Com_Printf("%s", cl->name);
-		l = 16 - strlen(cl->name);
+		l = 16 - (int)strlen(cl->name);
 
 		for (j = 0; j < l; j++)
 		{
@@ -465,7 +513,7 @@ SV_Status_f(void)
 
 		s = NET_AdrToString(cl->netchan.remote_address);
 		Com_Printf("%s", s);
-		l = 22 - strlen(s);
+		l = 22 - (int)strlen(s);
 
 		for (j = 0; j < l; j++)
 		{

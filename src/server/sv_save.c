@@ -383,10 +383,14 @@ SV_ReadServerFile(void)
 	}
 
 	/* read the comment field */
+	Mem_Zero(comment, sizeof(comment));
 	FS_Read(comment, sizeof(comment), f);
+	comment[sizeof(comment) - 1] = '\0';
 
 	/* read the mapcmd */
+	Mem_Zero(mapcmd, sizeof(mapcmd));
 	FS_Read(mapcmd, sizeof(mapcmd), f);
+	mapcmd[sizeof(mapcmd) - 1] = '\0';
 
 	/* read all CVAR_LATCH cvars
 	   these will be things like
@@ -399,7 +403,9 @@ SV_ReadServerFile(void)
 			break;
 		}
 
+		Mem_Zero(string, sizeof(string));
 		FS_Read(string, sizeof(string), f);
+		string[sizeof(string) - 1] = '\0';
 		Com_DPrintf("Set %s = %s\n", cvarname, string);
 		Cvar_ForceSet(cvarname, string);
 	}
@@ -409,7 +415,7 @@ SV_ReadServerFile(void)
 	/* start a new game fresh with new cvars */
 	SV_InitGame();
 
-	strcpy(svs.mapcmd, mapcmd);
+	Q_strlcpy(svs.mapcmd, mapcmd, sizeof(svs.mapcmd));
 
 	/* read game state */
 	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
@@ -519,7 +525,9 @@ SV_Savegame_f(void)
 	}
 
 	if ((maxclients->value == 1) &&
-		(CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))
+		(svs.clients &&
+		 (!CL_EDICT(&svs.clients[0])->client ||
+		  (CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))))
 	{
 		Com_Printf("\nCan't savegame while dead!\n");
 		return;

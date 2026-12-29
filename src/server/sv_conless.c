@@ -153,7 +153,6 @@ SVC_DirectConnect(void)
 	netadr_t adr;
 	int i;
 	client_t *cl, *newcl;
-	client_t temp;
 	edict_t *ent;
 	int version;
 	int qport;
@@ -172,7 +171,8 @@ SVC_DirectConnect(void)
 		return;
 	}
 
-	qport = (int)strtol(Cmd_Argv(2), (char **)NULL, 10);
+	/* qport is carried as a 16-bit field in the packet header */
+	qport = (int)strtol(Cmd_Argv(2), (char **)NULL, 10) & 0xffff;
 
 	challenge = (int)strtol(Cmd_Argv(3), (char **)NULL, 10);
 
@@ -219,8 +219,7 @@ SVC_DirectConnect(void)
 		}
 	}
 
-	newcl = &temp;
-	Mem_Zero(newcl, sizeof(client_t));
+	newcl = NULL;
 
 	/* if there is already a slot for this ip, reuse it */
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
@@ -248,8 +247,6 @@ SVC_DirectConnect(void)
 	}
 
 	/* find a client slot */
-	newcl = NULL;
-
 	for (i = 0, cl = svs.clients; i < maxclients->value; i++, cl++)
 	{
 		if (cl->state == cs_free)
@@ -268,9 +265,10 @@ SVC_DirectConnect(void)
 
 gotnewcl:
 
-	/* build a new connection  accept the new client this
-	   is the only place a client_t is ever initialized */
-	*newcl = temp;
+	/* Build a new connection: this is the only place a client_t is ever
+	   initialized. Zero it in place instead of copying a stack-sized
+	   client_t (~8.7 KB on DC) into the slot. */
+	Mem_Zero(newcl, sizeof(client_t));
 	sv_client = newcl;
 	ent = CL_EDICT(newcl);
 	newcl->challenge = challenge; /* save challenge for checksumming */
@@ -343,19 +341,26 @@ static void
 SVC_RemoteCommand(void)
 {
 	int i;
+	int msglen;
 	char remaining[1024];
+
+	msglen = net_message.cursize - 4;
+	if (msglen < 0)
+	{
+		msglen = 0;
+	}
 
 	i = Rcon_Validate();
 
 	if (i == 0)
 	{
-		Com_Printf("Bad rcon from %s:\n%s\n", NET_AdrToString(
-						net_from), net_message.data + 4);
+		Com_Printf("Bad rcon from %s:\n%.*s\n", NET_AdrToString(
+						net_from), msglen, net_message.data + 4);
 	}
 	else
 	{
-		Com_Printf("Rcon from %s:\n%s\n", NET_AdrToString(
-						net_from), net_message.data + 4);
+		Com_Printf("Rcon from %s:\n%.*s\n", NET_AdrToString(
+						net_from), msglen, net_message.data + 4);
 	}
 
 	Com_BeginRedirect(RD_PACKET, sv_outputbuf,

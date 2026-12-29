@@ -625,7 +625,9 @@ SV_SaveVMU_f(void)
 		return;
 	}
 
-	if ((CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))
+	if (!svs.clients ||
+		!CL_EDICT(&svs.clients[0])->client ||
+		(CL_EDICT(&svs.clients[0])->client->ps.stats[STAT_HEALTH] <= 0))
 	{
 		Com_Printf("\nCan't savegame while dead!\n");
 		VMU_ClientResult("save", 0);
@@ -719,7 +721,8 @@ VMU_DoLoad(const char *slot, int isauto)
 	/* gates before touching anything live */
 	for (i = 0; i < u.nmaps; i++)
 	{
-		if ((mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0) ||
+		if ((u.map_ids[i] >= (uint8_t)mkvl_map_count) ||
+			(mkvl_map_id(mkvl_map_names[u.map_ids[i]]) < 0) ||
 			(u.lens[i] == 0) || (u.lens[i] > MKVL_MAX_PAYLOAD))
 		{
 			Com_Printf("VMU: unknown map id %d.\n", u.map_ids[i]);
@@ -850,6 +853,8 @@ SV_CheckVMU_f(void)
 	uint8_t *file = NULL;
 	size_t flen = 0;
 	mkvl_unit_t u;
+	mkvl_save_t s;
+	const char *mapname;
 	char *slot;
 	int i, urc, prc, b, nbits, same;
 
@@ -873,6 +878,7 @@ SV_CheckVMU_f(void)
 		return;
 	}
 
+	Mem_Zero(&u, sizeof(u));
 	urc = mkvl_unit_parse(file, flen, &u);
 
 	if (urc == -3)
@@ -892,12 +898,14 @@ SV_CheckVMU_f(void)
 
 	for (i = 0; i < u.nmaps; i++)
 	{
-		mkvl_save_t s;
+		mapname = (u.map_ids[i] < (uint8_t)mkvl_map_count) ?
+			mkvl_map_names[u.map_ids[i]] : "?";
 
 		Com_Printf("  %s: payload %d B%s\n",
-			mkvl_map_names[u.map_ids[i]], u.lens[i],
+			mapname, u.lens[i],
 			(i == u.curmap) ? " (cur)" : "");
 
+		Mem_Zero(&s, sizeof(s));
 		prc = mkvl_parse(u.payloads[i], u.lens[i], &s);
 
 		if (prc == -3)

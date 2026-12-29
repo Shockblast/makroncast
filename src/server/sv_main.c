@@ -201,10 +201,21 @@ SV_ReadPackets(void)
 
 	while (NET_GetPacket(NS_SERVER, &net_from, &net_message))
 	{
+		if (net_message.cursize < 4)
+		{
+			continue;
+		}
+
 		/* check for connectionless packet (0xffffffff) first */
 		if (*(int *)net_message.data == -1)
 		{
 			SV_ConnectionlessPacket();
+			continue;
+		}
+
+		/* client packets carry two longs + qport before payload */
+		if (net_message.cursize < 10)
+		{
 			continue;
 		}
 

@@ -55,6 +55,7 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 	entity_state_t *oldent, *newent;
 	int oldindex, newindex;
 	int from_num_entities;
+	int oldnum, newnum, bits, idx;
 
 	MSG_WriteByte(msg, svc_packetentities);
 
@@ -74,9 +75,6 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 
 	while (newindex < to->num_entities || oldindex < from_num_entities)
 	{
-		int oldnum, newnum;
-		int bits;
-
 		if (msg->cursize > MAX_MSGLEN - 150)
 		{
 			break;
@@ -88,8 +86,15 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 		}
 		else
 		{
-			newent = &svs.client_entities[(to->first_entity +
-					 newindex) % svs.num_client_entities];
+			/* first_entity is wrapped and the per-frame entity count is
+			   <= MAX_EDICTS <= num_client_entities, so one subtract is
+			   enough. Avoids signed % (__sdivsi3 on SH-4) per entity. */
+			idx = to->first_entity + newindex;
+			if (idx >= svs.num_client_entities)
+			{
+				idx -= svs.num_client_entities;
+			}
+			newent = &svs.client_entities[idx];
 			newnum = newent->number;
 		}
 
@@ -99,8 +104,12 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 		}
 		else
 		{
-			oldent = &svs.client_entities[(from->first_entity +
-					 oldindex) % svs.num_client_entities];
+			idx = from->first_entity + oldindex;
+			if (idx >= svs.num_client_entities)
+			{
+				idx -= svs.num_client_entities;
+			}
+			oldent = &svs.client_entities[idx];
 			oldnum = oldent->number;
 		}
 
@@ -163,7 +172,7 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 	int pflags;
 	player_state_t *ps, *ops;
 	player_state_t dummy;
-	int statbits;
+	unsigned int statbits;
 
 	ps = &to->ps;
 
@@ -329,19 +338,19 @@ SV_WritePlayerstateToClient(client_frame_t *from, client_frame_t *to,
 	if (pflags & PS_RDFLAGS)
 		MSG_WriteByte(msg, ps->rdflags);
 
-	statbits = 0;
+	statbits = 0u;
 
 	for (i = 0; i < MAX_STATS; i++)
 	{
 		if (ps->stats[i] != ops->stats[i])
-			statbits |= 1 << i;
+			statbits |= 1u << i;
 	}
 
-	MSG_WriteLong(msg, statbits);
+	MSG_WriteLong(msg, (int)statbits);
 
 	for (i = 0; i < MAX_STATS; i++)
 	{
-		if (statbits & (1 << i))
+		if (statbits & (1u << i))
 			MSG_WriteShort(msg, ps->stats[i]);
 	}
 }
@@ -484,10 +493,10 @@ SV_BuildClientFrame(client_t *client)
 	frame->num_entities = 0;
 	frame->first_entity = svs.next_client_entities;
 
-	for (e = 1; e < num_edicts; e++)
-	{
-		ent = EDICT_NUM(e);
+	ent = EDICT_NUM(1);
 
+	for (e = 1; e < num_edicts; e++, ent = (edict_t *)((byte *)ent + edict_size))
+	{
 		if (ent->svflags & SVF_NOCLIENT)
 			continue;
 
@@ -497,7 +506,10 @@ SV_BuildClientFrame(client_t *client)
 
 		if (ent != clent)
 		{
-			if (!CM_AreasConnected(clientarea, ent->areanum))
+			/* Same area is always connected; skip the call for the
+			   common case. */
+			if ((ent->areanum != clientarea) &&
+				!CM_AreasConnected(clientarea, ent->areanum))
 			{
 				if (!ent->areanum2 ||
 					!CM_AreasConnected(clientarea, ent->areanum2))
@@ -546,8 +558,7 @@ SV_BuildClientFrame(client_t *client)
 			}
 		}
 
-		state = &svs.client_entities[svs.next_client_entities %
-				svs.num_client_entities];
+		state = &svs.client_entities[svs.next_client_entities];
 
 		if (ent->s.number != e)
 		{
@@ -561,6 +572,10 @@ SV_BuildClientFrame(client_t *client)
 			state->solid = 0;
 
 		svs.next_client_entities++;
+		if (svs.next_client_entities >= svs.num_client_entities)
+		{
+			svs.next_client_entities = 0;
+		}
 		frame->num_entities++;
 	}
 }

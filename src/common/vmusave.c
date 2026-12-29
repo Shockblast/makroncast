@@ -515,6 +515,10 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 		return -1;
 	}
 
+	/* Optional tails may be absent; zero so callers never see uninitialized
+	   counts/pointers (e.g. k6count/k7count on old-format payloads). */
+	memset(s, 0, sizeof(*s));
+
 	m0 = mkvl_get_u8(buf, &pos, len, &ok);
 	m1 = mkvl_get_u8(buf, &pos, len, &ok);
 	m2 = mkvl_get_u8(buf, &pos, len, &ok);

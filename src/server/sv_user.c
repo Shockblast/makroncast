@@ -432,6 +432,11 @@ SV_BeginDownload_f(void)
 		offset = (int)strtol(Cmd_Argv(2), (char **)NULL, 10); /* downloaded offset */
 	}
 
+	if (offset < 0)
+	{
+		offset = 0;
+	}
+
 	/* hacked by zoid to allow more conrol over download
 	   first off, no .. or global allow check */
 	if (strstr(name, "..") || strstr(name, "\\") || strstr(name, ":") || !allow_download->value
@@ -700,6 +705,13 @@ SV_ExecuteClientMessage(client_t *cl)
 				MSG_ReadDeltaUsercmd(&net_message, &nullcmd, &oldest);
 				MSG_ReadDeltaUsercmd(&net_message, &oldest, &oldcmd);
 				MSG_ReadDeltaUsercmd(&net_message, &oldcmd, &newcmd);
+
+				if (net_message.readcount > net_message.cursize)
+				{
+					Com_Printf("SV_ReadClientMessage: badread\n");
+					SV_DropClient(cl);
+					return;
+				}
 
 				if (cl->state != cs_spawned)
 				{

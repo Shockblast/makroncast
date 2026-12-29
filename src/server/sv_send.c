@@ -251,7 +251,9 @@ SV_Multicast(const vec3_t origin, multicast_t to)
 		mask_size = (CM_NumClusters() + 7) >> 3;
 	}
 
-	if (mask && (CM_PointContents(origin, 0) & MASK_WATER))
+	/* leafnum was already resolved above for the PHS/PVS mask; avoid a
+	   second full BSP descent through CM_PointContents. */
+	if (mask && (CM_LeafContents(leafnum) & MASK_WATER))
 	{
 		vec3_t origin2;
 		int water_leafnum;
@@ -325,6 +327,11 @@ SV_StartSound(const vec3_t origin, const edict_t *entity, int channel, int sound
 	qboolean use_phs;
 	multicast_t to;
 
+	if (!entity)
+	{
+		return;
+	}
+
 	if ((volume < 0.0f) || (volume > 1.0f))
 	{
 		Com_DPrintf("%s: volume out of bounds [0-1]: %f\n", __func__, volume);
@@ -345,7 +352,7 @@ SV_StartSound(const vec3_t origin, const edict_t *entity, int channel, int sound
 
 	ent = NUM_FOR_EDICT(entity);
 
-	if (ent > SND_MAX_ENTNUM)
+	if ((ent < 0) || (ent > SND_MAX_ENTNUM))
 	{
 		return;
 	}

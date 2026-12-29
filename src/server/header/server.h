@@ -34,7 +34,13 @@
 #define LATENCY_COUNTS 16
 #define RATE_MESSAGES 10
 
+#ifdef PLATFORM_DC
+/* The server only accepts a handful of clients on Dreamcast; 64 entries
+   keep challenge tracking small (44 B each) instead of 45 KB of BSS. */
+#define MAX_CHALLENGES 64
+#else
 #define MAX_CHALLENGES 1024
+#endif
 
 #define MAX_SAVE_TOKEN_CHARS 128
 
@@ -42,7 +48,34 @@
 #define EDICT_NUM(n) ((edict_t *)((byte *)g_edicts + edict_size * (n)))
 #define CL_EDICT(cl) EDICT_NUM(1 + ((cl) - svs.clients))
 #define CLNUM_EDICT(i) EDICT_NUM(i + 1)
-#define NUM_FOR_EDICT(e) (((byte *)(e) - (byte *)g_edicts) / edict_size)
+
+/* Fast path for the common case (s.number already matches the slot).
+   The integer division by the runtime edict_size compiles to a
+   __sdivsi3 library call on SH-4, and this runs for every GAME_(c|center)printf,
+   GAME_Unicast and SV_StartSound. Verify the cached number against the
+   pointer and fall back to the exact division when it is stale. */
+static inline int
+SV_NumForEdict(const edict_t *e)
+{
+	int n;
+
+	if (!e || !g_edicts || (edict_size <= 0))
+	{
+		return 0;
+	}
+
+	n = e->s.number;
+
+	if ((n >= 0) && (n < max_edicts) &&
+		(((const byte *)g_edicts + (size_t)edict_size * (size_t)n) ==
+		 (const byte *)e))
+	{
+		return n;
+	}
+
+	return (int)(((const byte *)e - (const byte *)g_edicts) / edict_size);
+}
+#define NUM_FOR_EDICT(e) SV_NumForEdict(e)
 
 typedef enum
 {

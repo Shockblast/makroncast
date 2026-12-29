@@ -203,6 +203,34 @@ SV_CreateBaseline(void)
 	entity_state_t *es;
 	edict_t *svent;
 	int entnum;
+	int last = 0;
+
+	/* Find the highest slot that will get a baseline, then reserve the
+	   range in a single allocation. Growing per entity reallocated and
+	   re-zeroed the array every 64 slots during map load, which is slow
+	   and fragments the tight managed heap. */
+	for (entnum = 1; entnum < num_edicts; entnum++)
+	{
+		svent = EDICT_NUM(entnum);
+
+		if (!svent->inuse)
+		{
+			continue;
+		}
+
+		if (!svent->s.modelindex && !svent->s.sound &&
+			!svent->s.effects)
+		{
+			continue;
+		}
+
+		last = entnum;
+	}
+
+	if (last > 0)
+	{
+		SV_AllocBaseline(last);
+	}
 
 	for (entnum = 1; entnum < num_edicts; entnum++)
 	{
@@ -332,6 +360,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	Com_SetServerState(sv.state);
 
 	/* wipe the entire per-level structure */
+	StringList_Free(&sv.configstrings_overflow);
 	SV_ClearBaselines();
 	Mem_Zero(&sv, sizeof(sv));
 	svs.realtime = 0;
@@ -366,6 +395,7 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 		}
 
 		svs.clients[i].lastframe = -1;
+		svs.clients[i].cached_framenum = -1;
 	}
 
 	sv.time = 1000;
@@ -604,23 +634,34 @@ SV_InitGame(void)
 		Cvar_FullSet("maxclients", "1", CVAR_SERVERINFO | CVAR_LATCH);
 	}
 
+	/* maxclients is a float cvar: reject fractional values so the
+	   allocation size and all int loop bounds agree. */
+	if (maxclients->value != (float)(int)maxclients->value)
+	{
+		Cvar_FullSet("maxclients", va("%i", (int)maxclients->value),
+			CVAR_SERVERINFO | CVAR_LATCH);
+	}
+
 	svs.gamemode = gamemode;
 	svs.spawncount = randk();
 	svs.clients = Z_TagMalloc(sizeof(client_t) * (int)maxclients->value, TAG_CLIENT);
-
-	if (svs.clients)
-		/* memset, not MEM_Zero: the SQ zero path can leave stale D-cache
-		 * lines on reused slot ranges after a server/map restart. */
-		memset(svs.clients, 0, sizeof(client_t) * (int)maxclients->value);
-
 	svs.num_client_entities = (int)(maxclients->value * UPDATE_BACKUP * 64);
 	svs.client_entities = Z_TagMalloc(sizeof(entity_state_t) * svs.num_client_entities, TAG_CLIENT);
 
-	if (svs.client_entities)
-		/* Same stale-D-cache hazard as sv.baselines (SV_AllocBaseline):
-		 * garbage entity_state_t numbers here desync the client's
-		 * packet-entity stream (CL_ParsePacketEntities: bad entity). */
-		memset(svs.client_entities, 0, sizeof(entity_state_t) * svs.num_client_entities);
+	if (!svs.clients || !svs.client_entities)
+	{
+		Com_Error(ERR_FATAL, "%s: out of memory for server state", __func__);
+	}
+
+	/* memset, not MEM_Zero: the SQ zero path can leave stale D-cache
+	 * lines on reused slot ranges after a server/map restart. */
+	memset(svs.clients, 0, sizeof(client_t) * (int)maxclients->value);
+
+	/* Same stale-D-cache hazard as sv.baselines (SV_AllocBaseline):
+	 * garbage entity_state_t numbers here desync the client's
+	 * packet-entity stream (CL_ParsePacketEntities: bad entity). */
+	memset(svs.client_entities, 0, sizeof(entity_state_t) * svs.num_client_entities);
+	svs.next_client_entities = 0;
 
 	/* init network stuff */
 	if (dedicated->value)
@@ -650,6 +691,7 @@ SV_InitGame(void)
 	for (i = 0; i < maxclients->value; i++)
 	{
 		CLNUM_EDICT(i)->s.number = i + 1;
+		svs.clients[i].cached_framenum = -1;
 		Mem_Zero(&svs.clients[i].lastcmd, sizeof(svs.clients[i].lastcmd));
 	}
 }
@@ -683,7 +725,13 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 		SV_InitGame(); /* the game is just starting */
 	}
 
-	strcpy(level, levelstring);
+	if (!levelstring || (strlen(levelstring) >= sizeof(level)))
+	{
+		Com_Printf("%s: map name too long\n", __func__);
+		return;
+	}
+
+	Q_strlcpy(level, levelstring, sizeof(level));
 
 	/* if there is a + in the map, set nextserver to the remainder */
 	ch = strstr(level, "+");
@@ -713,7 +761,7 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 	if (ch)
 	{
 		*ch = 0;
-		strcpy(spawnpoint, ch + 1);
+		Q_strlcpy(spawnpoint, ch + 1, sizeof(spawnpoint));
 	}
 	else
 	{
