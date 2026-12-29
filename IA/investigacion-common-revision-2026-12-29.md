@@ -4,7 +4,7 @@
 Objetivo: auditoría de corrección, seguridad y rendimiento en SH-4/Dreamcast,
 con foco en rutas calientes (`collision.c`, `pmove.c`, `shared.c`, `cmdparser.c`).
 
-Estado: **en ejecución — lotes 1 (alto impacto) y 2 (arreglos pequeños) aplicados y compilados**
+Estado: **cerrado en código — lotes 1–4 aplicados y compilados (PC/DC debug y release)**
 (ver *Estado de cierre*).
 Cada hallazgo tiene un ID (`B*` = bug/riesgo, `O*` = optimización) para ir
 cerrándolos uno a uno.
@@ -25,16 +25,16 @@ cerrándolos uno a uno.
 | B8 | Bug validación | `vmusave.c` | `mkvl_parse` no aplica topes de counts; `mkvl_payload_len` no comprueba punteros | Media/Alta | Hecho |
 | B9 | Bug memoria | `collision.c` | OOB read en `CM_DecompressVis`; `CM_ClusterPVS/PHS` sin guardas de vis | Media | Hecho |
 | B10 | Bug límites | `collision.c` | Off-by-one en áreas/portales (`CM_SetAreaPortalState`, `CM_AreasConnected`, `CM_WriteAreaBits`) | Media | Hecho |
-| B11 | Revisar intención | `collision.c` | Cache de `CM_LoadMap` solo retorna en `clientload`; server recarga mismo mapa | Media | Pendiente |
+| B11 | Verificado (intencional) | `collision.c` | Cache de `CM_LoadMap` solo retorna en `clientload`; server recarga mismo mapa | Media | Cerrado (intencional) |
 | B12 | Hardening | `collision.c` | `headnode` negativo / children MCB sin validar rango | Media | Hecho |
 | B13 | Menores | varios | `Q_log2` (-1), `assert("...")`, strings vacíos, aliasing, `usec` overflow, dedicado | Baja | Hecho |
 | O1 | Optimización | `collision.c` | Fast-path axial en `CM_ClipBoxToBrush` / `CM_TestBoxInBrush` | Alta | Hecho |
-| O2 | Optimización | `shared.c` | `Little*`/`Big*` por puntero a función → inline/macro endian | Media | Pendiente |
-| O3 | Optimización | `cmdparser.c` | `Cmd_TokenizeString`: evitar malloc/free por token | Media | Pendiente |
-| O4 | Optimización | `cmdparser.c` | Fast-path de `Cmd_MacroExpandString` + ahorrar 2 KB stack | Media | Pendiente |
-| O5 | Optimización | `cmdparser.c` | `Cbuf_Execute` con buffers de stack (2 KB) y `strlen` doble | Media | Pendiente |
-| O6 | Optimización | `frame.c` | Evitar doble en escalado temporal y `round` por frame | Media | Pendiente |
-| O7 | Optimización | `memory.h`, `argproc.c` | `Z_AllocRaw` para `CopyString`/calloc innecesario | Baja/Media | Pendiente |
+| O2 | Optimización | `shared.h`, `shared.c` | `Little*`/`Big*` por puntero a función → inline/macro endian | Media | Hecho |
+| O3 | Optimización | `cmdparser.c` | `Cmd_TokenizeString`: evitar malloc/free por token | Media | Hecho |
+| O4 | Optimización | `cmdparser.c` | Fast-path de `Cmd_MacroExpandString` + ahorrar 2 KB stack | Media | Hecho |
+| O5 | Optimización | `cmdparser.c` | `Cbuf_Execute` con buffers de stack (2 KB) y `strlen` doble | Media | Hecho |
+| O6 | Optimización | `frame.c` | Evitar doble en escalado temporal y `round` por frame | Media | Hecho |
+| O7 | Optimización | `memory.h`, `argproc.c` | `Z_AllocRaw` para `CopyString`/calloc innecesario | Baja/Media | Hecho |
 | O8 | Robustez | `memory.c` | `Mem_GetMCBScratch` no recuerda capacidad | Baja | Hecho |
 
 ---
@@ -110,6 +110,52 @@ Verificación del lote:
 - `./mkdc dc` → OK.
 - Pendiente prueba en juego/HW del lote 2 (mapas, guardado/carga VMU,
   consola/menú, y casos de error).
+
+### Lote 3 — verificación de B11 (2026-12-29)
+
+- **B11 — Verificado, no es un bug en Makroncast (intencional).**
+  En Quake2 original (`q2_sourceports/quake2-og/qcommon/cmodel.c:558-567`)
+  el cache de `CM_LoadMap` efectivamente retorna siempre; para
+  `!clientload` además hace `memset(portalopen, 0)` y
+  `FloodAreaConnections()`. Makroncast solo retorna en `clientload` porque
+  el camino server debe pasar por el reload + `Hunk_ResetMap()` para
+  reclamar los buffers map-scoped del hunk (`sv.baselines`,
+  `svs.client_entities`, arenas de juego/mapa; ver comentarios en
+  `src/server/sv_init.c:40-49` y `:319-324`). El reload limpia
+  `portalopen` por el camino normal (`collision.c` líneas finales de
+  `CM_LoadMap`), por lo que el resultado funcional de portales es
+  equivalente al original. Se añadió un comentario en `collision.c`
+  documentando la diferencia.
+
+### Lote 4 — optimizaciones restantes (2026-12-29)
+
+- **O2 — Hecho.** `shared.h` define `BigShort/ LittleShort/ BigLong/ LittleLong/
+  BigFloat/ LittleFloat` como `static inline` con identidad/swap resueltos en
+  compile-time según `__BYTE_ORDER__`; `shared.c` elimina los punteros a
+  función y simplifica `Swap_Init`. `common.h` deja de duplicar los prototipos.
+- **O3 — Hecho.** `Cmd_TokenizeString` usa un arena estática de
+  `MAX_STRING_CHARS + MAX_STRING_TOKENS` bytes para los tokens; solo cae a
+  `Z_AllocRaw`/`Z_Free` si una línea excepcional no entra en el arena.
+- **O4 — Hecho.** `Cmd_MacroExpandString` es ahora un wrapper rápido que solo
+  llama a `Cmd_MacroExpandStringSlow` (con `temporary[2048]` y `noinline`) si
+  hay un `$` fuera de comillas; el caso común no reserva 2 KB de stack.
+- **O5 — Hecho.** `Cbuf_Execute` usa `cbuf_line`/`cbuf_requeue` estáticos
+  (ahorra ~2 KB de stack) y `Cbuf_AddText` ya reutiliza `strlen`.
+- **O6 — Hecho.** `Qcommon_Frame` (normal y dedicado) salta el escalado
+  `double` cuando `timescale == 1.0f`, que es el caso normal; solo la ruta
+  escalada conserva el acumulador fraccionario `double`.
+- **O7 — Hecho.** `memory.h` añade `Z_AllocRaw`/`Z_TagAllocRaw`
+  (`MEM_AllocTagged` sin zero-fill) y se usan en `CopyString`,
+  `StringList_Add`, `Cbuf_InsertText`, `Cbuf_AddLateCommands` y el fallback
+  de tokens de `Cmd_TokenizeString`.
+
+Verificación del lote:
+- `./mkdc lint` → OK.
+- `./mkdc pc` / `./mkdc pc --release` → OK.
+- `./mkdc dc` / `./mkdc dc --release` → OK.
+- Pendiente prueba en juego/HW (comandos/alias/consola, menú, carga de mapas
+  y tiempos de carga; el cambio O2 acelera especialmente loaders de modelos /
+  BSP / texturas).
 
 ---
 
@@ -667,9 +713,9 @@ Para cada parche:
   rampas, entidades y HUD de velocidad.
 - Para B2/B4/B5/B6/B8/B9/B10/B12: tests/harness o al menos revisión de
   invariantes; B3 medir `mem_peaks`/stack high-water en DC.
-- Para B11: probar `map base1` dos veces seguidas y cambio mapa↔cinemática
-  para confirmar si la recarga es intencional y no deja punteros colgando en
-  cliente/renderer.
+- Para B11 (verificado en código original como intencional): opcionalmente
+  probar `map base1` dos veces seguidas y cambio mapa↔cinemática para
+  confirmar que el reload no deja punteros colgando en cliente/renderer.
 - Para B13 (dedicado): si se compila `DEDICATED_ONLY`, verificar pacing y
   `metrics` end frame.
 
