@@ -1139,6 +1139,53 @@ PVR_DlightQ3Blend(int q3blend, const dlight_t *dl)
 	return 0;
 }
 
+static uint32_t
+PVR_Q3BlobColor(int bmode, const float *fcol, float gain, float modulate)
+{
+	float alpha = 1.0f;
+	float fr, fg, fb;
+	unsigned r, g, b, a;
+
+	if (bmode == 1)
+	{
+		alpha = modulate * gain;
+		if (alpha > 1.0f)
+			alpha = 1.0f;
+		fr = fcol[0];
+		fg = fcol[1];
+		fb = fcol[2];
+	}
+	else if (bmode == 2)
+	{
+		fr = fcol[0] * modulate * gain;
+		fg = fcol[1] * modulate * gain;
+		fb = fcol[2] * modulate * gain;
+	}
+	else
+	{
+		fr = fcol[0] * modulate;
+		fg = fcol[1] * modulate;
+		fb = fcol[2] * modulate;
+	}
+	if (fr < 0.0f)
+		fr = 0.0f;
+	else if (fr > 255.0f)
+		fr = 255.0f;
+	if (fg < 0.0f)
+		fg = 0.0f;
+	else if (fg > 255.0f)
+		fg = 255.0f;
+	if (fb < 0.0f)
+		fb = 0.0f;
+	else if (fb > 255.0f)
+		fb = 255.0f;
+	r = (unsigned)fr;
+	g = (unsigned)fg;
+	b = (unsigned)fb;
+	a = (bmode == 1) ? (unsigned)(alpha * 255.0f) : 255u;
+	return PVR_PackARGB(a, r, g, b);
+}
+
 static void
 PVR_DlightQ3ApplyBlend(int mode, int *cur)
 {
@@ -1184,19 +1231,19 @@ PVR_DrawDlightsQ3(void)
 	vec3_t forward, right, up, tmp;
 	vec3_t bmins, bmaxs, borg, bforward, bright, bup, btmp;
 	float bdot;
-	float radius, scale, side, perp, modulate, len, inv;
+	float radius, scale, side, perp, len, inv;
 	const float *fcol;
-	float fr, fg, fb;
 	float uu[PVR_MAX_POLY_VERTS], vv[PVR_MAX_POLY_VERTS];
 	uint32_t col[PVR_MAX_POLY_VERTS];
 	byte vclip[PVR_MAX_POLY_VERTS];
 	uint64_t andbits;
 	vec3_t pvert;
-	float gain, alpha = 1.0f;
+	float gain;
+	float surface_mod;
+	uint32_t surface_col;
 	int tr_open = 0;
 	int blend_cur = -1;
 	int bmode = 0;
-	unsigned r, g, b, a;
 	qboolean backface;
 	qboolean rotated = false;
 	int clip;
@@ -1305,6 +1352,29 @@ PVR_DrawDlightsQ3(void)
 
 				VectorCopy(dl->origin, dlorigin);
 
+				/* All vertices of a planar surface sit on its plane:
+				 * side/backface/perp (and therefore modulate and
+				 * vertex colour) are constant for the whole surface
+				 * for this light. Skip the surface before decoding
+				 * any vertex when it is backfacing or beyond radius
+				 * (previously every vertex got clip=63/16 and the
+				 * whole-poly clip AND dropped it anyway). */
+				side = DotProduct(dlorigin, s->plane->normal) -
+					s->plane->dist;
+				backface = (s->flags & SURF_PLANEBACK) ?
+					(side > 0.0f) : (side < 0.0f);
+				if (backface)
+					continue;
+				perp = (side < 0.0f) ? -side : side;
+				if (perp > radius)
+					continue;
+				if (perp < radius * 0.5f)
+					surface_mod = 1.0f;
+				else
+					surface_mod = 2.0f * (radius - perp) * scale;
+				surface_col = PVR_Q3BlobColor(bmode, fcol, gain,
+					surface_mod);
+
 				for (p = s->polys; p; p = p->chain)
 				{
 					n = p->numverts;
@@ -1321,90 +1391,17 @@ PVR_DrawDlightsQ3(void)
 						uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 						vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
 
-						side = DotProduct(dist, s->plane->normal);
-						backface = (s->flags & SURF_PLANEBACK) ?
-							(side > 0.0f) : (side < 0.0f);
-
 						clip = 0;
-						modulate = 0.0f;
-						if (backface)
-						{
-							clip = 63;
-						}
-						else
-						{
-							if (uu[j] < 0.0f)
-								clip |= 1;
-							else if (uu[j] > 1.0f)
-								clip |= 2;
-							if (vv[j] < 0.0f)
-								clip |= 4;
-							else if (vv[j] > 1.0f)
-								clip |= 8;
+						if (uu[j] < 0.0f)
+							clip |= 1;
+						else if (uu[j] > 1.0f)
+							clip |= 2;
+						if (vv[j] < 0.0f)
+							clip |= 4;
+						else if (vv[j] > 1.0f)
+							clip |= 8;
 
-							perp = (side < 0.0f) ? -side : side;
-							if (perp > radius)
-							{
-								clip |= 16;
-							}
-							else if (perp < radius * 0.5f)
-							{
-								modulate = 1.0f;
-							}
-							else
-							{
-								modulate = 2.0f * (radius - perp) * scale;
-							}
-						}
-
-						if (bmode == 1)
-						{
-							alpha = modulate * gain;
-
-							if (alpha > 1.0f)
-							{
-								alpha = 1.0f;
-							}
-							fr = fcol[0];
-							fg = fcol[1];
-							fb = fcol[2];
-						}
-						else if (bmode == 2)
-						{
-							fr = fcol[0] * modulate * gain;
-							fg = fcol[1] * modulate * gain;
-							fb = fcol[2] * modulate * gain;
-						}
-						else
-						{
-							fr = fcol[0] * modulate;
-							fg = fcol[1] * modulate;
-							fb = fcol[2] * modulate;
-						}
-						if (fr < 0.0f)
-							fr = 0.0f;
-						else if (fr > 255.0f)
-							fr = 255.0f;
-						if (fg < 0.0f)
-							fg = 0.0f;
-						else if (fg > 255.0f)
-							fg = 255.0f;
-						if (fb < 0.0f)
-							fb = 0.0f;
-						else if (fb > 255.0f)
-							fb = 255.0f;
-						r = (unsigned)fr;
-						g = (unsigned)fg;
-						b = (unsigned)fb;
-						if (bmode == 1)
-						{
-							a = (unsigned)(alpha * 255.0f);
-						}
-						else
-						{
-							a = 255u;
-						}
-						col[j] = PVR_PackARGB(a, r, g, b);
+						col[j] = surface_col;
 						vclip[j] = (byte)clip;
 						andbits &= (uint64_t)vclip[j];
 					}
@@ -1556,6 +1553,22 @@ PVR_DrawDlightsQ3(void)
 						dlorigin[2] = DotProduct(tmp, up);
 					}
 
+					side = DotProduct(dlorigin, s->plane->normal) -
+						s->plane->dist;
+					backface = (s->flags & SURF_PLANEBACK) ?
+						(side > 0.0f) : (side < 0.0f);
+					if (backface)
+						continue;
+					perp = (side < 0.0f) ? -side : side;
+					if (perp > radius)
+						continue;
+					if (perp < radius * 0.5f)
+						surface_mod = 1.0f;
+					else
+						surface_mod = 2.0f * (radius - perp) * scale;
+					surface_col = PVR_Q3BlobColor(bmode, fcol, gain,
+						surface_mod);
+
 					for (p = s->polys; p; p = p->chain)
 					{
 						n = p->numverts;
@@ -1572,90 +1585,17 @@ PVR_DrawDlightsQ3(void)
 							uu[j] = 0.5f + DotProduct(dist, planeU) * scale;
 							vv[j] = 0.5f + DotProduct(dist, planeV) * scale;
 
-							side = DotProduct(dist, s->plane->normal);
-							backface = (s->flags & SURF_PLANEBACK) ?
-								(side > 0.0f) : (side < 0.0f);
-
 							clip = 0;
-							modulate = 0.0f;
-							if (backface)
-							{
-								clip = 63;
-							}
-							else
-							{
-								if (uu[j] < 0.0f)
-									clip |= 1;
-								else if (uu[j] > 1.0f)
-									clip |= 2;
-								if (vv[j] < 0.0f)
-									clip |= 4;
-								else if (vv[j] > 1.0f)
-									clip |= 8;
+							if (uu[j] < 0.0f)
+								clip |= 1;
+							else if (uu[j] > 1.0f)
+								clip |= 2;
+							if (vv[j] < 0.0f)
+								clip |= 4;
+							else if (vv[j] > 1.0f)
+								clip |= 8;
 
-								perp = (side < 0.0f) ? -side : side;
-								if (perp > radius)
-								{
-									clip |= 16;
-								}
-								else if (perp < radius * 0.5f)
-								{
-									modulate = 1.0f;
-								}
-								else
-								{
-									modulate = 2.0f * (radius - perp) * scale;
-								}
-							}
-
-							if (bmode == 1)
-							{
-								alpha = modulate * gain;
-
-								if (alpha > 1.0f)
-								{
-									alpha = 1.0f;
-								}
-								fr = fcol[0];
-								fg = fcol[1];
-								fb = fcol[2];
-							}
-							else if (bmode == 2)
-							{
-								fr = fcol[0] * modulate * gain;
-								fg = fcol[1] * modulate * gain;
-								fb = fcol[2] * modulate * gain;
-							}
-							else
-							{
-								fr = fcol[0] * modulate;
-								fg = fcol[1] * modulate;
-								fb = fcol[2] * modulate;
-							}
-							if (fr < 0.0f)
-								fr = 0.0f;
-							else if (fr > 255.0f)
-								fr = 255.0f;
-							if (fg < 0.0f)
-								fg = 0.0f;
-							else if (fg > 255.0f)
-								fg = 255.0f;
-							if (fb < 0.0f)
-								fb = 0.0f;
-							else if (fb > 255.0f)
-								fb = 255.0f;
-							r = (unsigned)fr;
-							g = (unsigned)fg;
-							b = (unsigned)fb;
-							if (bmode == 1)
-							{
-								a = (unsigned)(alpha * 255.0f);
-							}
-							else
-							{
-								a = 255u;
-							}
-							col[j] = PVR_PackARGB(a, r, g, b);
+							col[j] = surface_col;
 							vclip[j] = (byte)clip;
 							andbits &= (uint64_t)vclip[j];
 						}
