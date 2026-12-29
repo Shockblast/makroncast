@@ -265,6 +265,9 @@ Cada hallazgo tiene un ID para cerrarlo uno a uno.
 
 Revisión de código previa a compilar (correcciones hechas durante la revisión):
 - #1: `FS_LoadPAK` rechaza `IO_FTell() < 0`; `FS_NumberedPakIndex` exige dígito inicial.
+  Errata posterior (`b1df143b`): el pak0 stock de `gamedata/quake2` tiene 4340
+  entradas (>4096); se subió `MAX_FILES_IN_PACK` a 65536 en `files.h` y
+  `filesystem/header/local.h` para no rechazar paks reales.
 - #7: `MEM_GetMetricsPoolStats` procesa el heap gestionado una sola vez (`managed_seen`).
 - #8: `MUS_Update` balancea `active_buffers` al encolar buffers de música.
 - #10/#11: validaciones de hijos de nodo usan aritmética `long` para evitar overflow con `INT_MIN`;
