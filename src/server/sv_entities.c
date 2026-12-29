@@ -56,6 +56,9 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 	int oldindex, newindex;
 	int from_num_entities;
 	int oldnum, newnum, bits, idx;
+	int maxc;
+
+	maxc = (int)maxclients->value;
 
 	MSG_WriteByte(msg, svc_packetentities);
 
@@ -116,7 +119,7 @@ SV_EmitPacketEntities(client_frame_t *from, client_frame_t *to, sizebuf_t *msg)
 		if (newnum == oldnum)
 		{
 			MSG_WriteDeltaEntity(oldent, newent, msg,
-					false, newent->number <= maxclients->value);
+					false, newent->number <= maxc);
 			oldindex++;
 			newindex++;
 			continue;
@@ -479,7 +482,7 @@ SV_BuildClientFrame(client_t *client)
 
 	for (i = 0; i < 3; i++)
 	{
-		org[i] = clent->client->ps.pmove.origin[i] * 0.125 +
+		org[i] = clent->client->ps.pmove.origin[i] * 0.125f +
 				 clent->client->ps.viewoffset[i];
 	}
 
@@ -559,7 +562,7 @@ SV_BuildClientFrame(client_t *client)
 
 					VectorSubtract(org, ent->s.origin, delta);
 
-					if (VectorLengthSquared(delta) > 400.0f * 400.0f)
+					if (DotProduct(delta, delta) > 400.0f * 400.0f)
 						continue;
 				}
 			}
