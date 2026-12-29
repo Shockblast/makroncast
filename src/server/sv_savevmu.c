@@ -42,6 +42,9 @@ static vmu_stash_t vmu_stash;
 static uint8_t *vmu_pending = NULL;	/* payload curmap pendiente */
 static size_t vmu_pending_len = 0;
 static int vmu_pending_world = 1;	/* 0 = full, 1 = world-only */
+/* AUTO refresh deferred until the player exists (PostSpawn runs before
+   the client reconnects and ClientBegin spawns the player edict). */
+static qboolean vmu_auto_pending = false;
 
 /* Payload build scratch. Unit serialization is built into a transient
    hunk-high block sized to the exact unit (see VMU_BuildUnitAlloc), so
@@ -1271,19 +1274,24 @@ SV_VMU_OnGameMap(const char *map)
 	}
 	else if (sv.state == ss_game)
 	{
-		if (VMU_StashCurrent())
-		{
-			G_VMU_SetAutosaved(true);
-		}
+		VMU_StashCurrent();
 	}
 
-	(void)map;
+	/* A gamemap transition keeps the session (inventory/pers), even
+	   across units: only a fresh `map` starts over (sv.state ss_dead,
+	   then SV_InitGame resets the game struct). */
+	if ((sv.state != ss_dead) &&
+		!Cvar_VariableValue("deathmatch") && (maxclients->value == 1))
+	{
+		G_VMU_SetAutosaved(true);
+	}
 }
 
 void
 SV_VMU_OnFreshMap(void)
 {
 	SV_VMU_StashWipe();
+	vmu_auto_pending = false;
 	G_VMU_OnFreshMap();
 }
 
@@ -1300,6 +1308,8 @@ SV_VMU_PostSpawn(void)
 	uint8_t *unit;
 	int id;
 	qboolean handled = false;
+
+	vmu_auto_pending = false;
 
 	if (Cvar_VariableValue("deathmatch") || (maxclients->value != 1))
 	{
@@ -1397,6 +1407,10 @@ SV_VMU_PostSpawn(void)
 
 	if (!G_VMU_CanBuild())
 	{
+		/* Fresh map spawn: SpawnEntities cleared the player edict;
+		   ClientBegin recreates it after the reconnect. Refresh AUTO
+		   on the first frame with a live player. */
+		vmu_auto_pending = true;
 		return handled;
 	}
 
@@ -1411,6 +1425,34 @@ SV_VMU_PostSpawn(void)
 	return handled;
 }
 
+/* Deferred AUTO refresh: runs once the reconnect spawned the player. */
+void
+SV_VMU_Frame(void)
+{
+	size_t ulen, mark;
+	uint8_t *unit;
+
+	if (!vmu_auto_pending)
+	{
+		return;
+	}
+
+	if ((sv.state != ss_game) || Cvar_VariableValue("deathmatch") ||
+		(maxclients->value != 1) || !G_VMU_CanBuild())
+	{
+		return;
+	}
+
+	vmu_auto_pending = false;
+	unit = VMU_BuildUnitAlloc(&ulen, &mark, NULL);
+
+	if (unit)
+	{
+		VMU_WriteFileAsync(VMU_AUTO_SLOT, unit, ulen, VMU_TAG_AUTO);
+		Hunk_HighRelease(mark);
+	}
+}
+
 /* Classic `load`: drops the live VMU session (stash + pending)
    so a stale backtrack never applies over the freshly copied
    classic state in current/. */
@@ -1421,4 +1463,5 @@ SV_VMU_ResetLive(void)
 
 	vmu_pending = NULL;
 	vmu_pending_len = 0;
+	vmu_auto_pending = false;
 }

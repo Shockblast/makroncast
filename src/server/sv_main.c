@@ -426,6 +426,9 @@ SV_Frame(int usec)
 	 * vmu worker thread). */
 	SV_VMU_PollWrites();
 
+	/* Refresh the AUTO checkpoint once the post-reconnect player exists. */
+	SV_VMU_Frame();
+
 #ifndef DEDICATED_ONLY
 	time_before_game = time_after_game = 0;
 #endif

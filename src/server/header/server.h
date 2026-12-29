@@ -259,6 +259,7 @@ void SV_VMU_StashWipe(void);
 void SV_VMU_OnGameMap(const char *map);
 void SV_VMU_OnFreshMap(void);
 qboolean SV_VMU_PostSpawn(void);
+void SV_VMU_Frame(void);
 void SV_VMU_PollWrites(void);
 void SV_VMU_ResetLive(void);
 void SV_ClearWorld(void);
