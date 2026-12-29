@@ -1194,7 +1194,7 @@ typedef enum
  */
 
 #define ANGLE2SHORT(x) ((int)((x) * 65536 / 360) & 65535)
-#define SHORT2ANGLE(x) ((x) * (360.0 / 65536))
+#define SHORT2ANGLE(x) ((x) * (360.0f / 65536.0f))
 
 /* config strings are a general means of communication from
  * the server to all connected clients. Each config string

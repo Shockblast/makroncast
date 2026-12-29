@@ -297,6 +297,8 @@ void Mem_Regions_f(void);
 /*
  * Sizebuf Logic (Game Side)
  */
+YQ2_ATTR_NORETURN_FUNCPTR void Com_Error(int code, const char *fmt, ...) PRINTF_ATTR(2, 3);
+
 typedef struct sizebuf_s {
 	qboolean	allowoverflow;
 	qboolean	overflowed;
@@ -323,7 +325,11 @@ static inline void *SZ_GetSpace(sizebuf_t *buf, int length) {
 
 	if (buf->cursize + length > buf->maxsize) {
 		if (!buf->allowoverflow) {
-			return NULL; 
+			Com_Error(ERR_FATAL, "SZ_GetSpace: overflow without allowoverflow set");
+		}
+		if (length > buf->maxsize) {
+			Com_Error(ERR_FATAL, "SZ_GetSpace: %i is > full buffer size %i",
+				length, buf->maxsize);
 		}
 		SZ_Clear(buf);
 		buf->overflowed = true;

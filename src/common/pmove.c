@@ -339,7 +339,7 @@ PM_Friction(void)
 /* Used for speedoomter display. */
 void GetPlayerSpeed(float *speed, float *speedxy)
 {
-	*speedxy = sqrt(pml.velocity[0] * pml.velocity[0] + pml.velocity[1] * pml.velocity[1]);
+	*speedxy = sqrtf(pml.velocity[0] * pml.velocity[0] + pml.velocity[1] * pml.velocity[1]);
 	*speed = VectorLength(pml.velocity);
 }
 
@@ -409,7 +409,7 @@ static void
 PM_AddCurrents(vec3_t wishvel)
 {
 	/* account for ladders */
-	if (pml.ladder && (fabs(pml.velocity[2]) <= 200))
+	if (pml.ladder && (fabsf(pml.velocity[2]) <= 200))
 	{
 		if ((pm->viewangles[PITCH] <= -15) && (pm->cmd.forwardmove > 0))
 		{

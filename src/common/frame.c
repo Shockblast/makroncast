@@ -657,8 +657,8 @@ Qcommon_Frame(int usec)
 			   - etc, the higher the rfps, the closer the pfps-range will be to 60
 			     (and you probably get the very best results by running at a
 			      render framerate that's a multiple of 60) */
-			float div = round(rfps/60);
-			pfps = rfps/div;
+			float div = (float)(int)(rfps / 60.0f + 0.5f);
+			pfps = rfps / div;
 		}
 	}
 

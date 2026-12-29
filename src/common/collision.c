@@ -172,6 +172,7 @@ static mapsurface_t nullsurface;
 static qboolean *portalopen;
 static qboolean trace_ispoint; /* optimized case */
 static trace_t trace_trace;
+static int trace_leafs[1024];
 static unsigned short *map_leafbrushes;
 static vec3_t trace_start, trace_end;
 static vec3_t trace_mins, trace_maxs;
@@ -768,8 +769,10 @@ CM_ClipBoxToBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 		vec3_t p2, trace_t *trace, cbrush_t *brush)
 {
 	int i, j;
+	int ax;
 	cplane_t *plane, *clipplane;
 	float dist;
+	float n, ofs_ax;
 	float enterfrac, leavefrac;
 	vec3_t ofs;
 	float d1, d2;
@@ -806,36 +809,57 @@ CM_ClipBoxToBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 		side = &map_brushsides[brush->firstbrushside + i];
 		plane = side->plane;
 
-		if (!trace_ispoint)
+		if (plane->type < 3)
 		{
-			/* general box case
-			   push the plane out
-			   apropriately for mins/maxs */
-			for (j = 0; j < 3; j++)
-			{
-				if (plane->normal[j] < 0)
-				{
-					ofs[j] = maxs[j];
-				}
+			ax = plane->type;
+			n = plane->normal[ax];
 
-				else
-				{
-					ofs[j] = mins[j];
-				}
+			if (!trace_ispoint)
+			{
+				ofs_ax = (n < 0) ? maxs[ax] : mins[ax];
+				dist = plane->dist - n * ofs_ax;
+			}
+			else
+			{
+				dist = plane->dist;
 			}
 
-			dist = DotProduct(ofs, plane->normal);
-			dist = plane->dist - dist;
+			d1 = p1[ax] * n - dist;
+			d2 = p2[ax] * n - dist;
 		}
-
 		else
 		{
-			/* special point case */
-			dist = plane->dist;
-		}
+			if (!trace_ispoint)
+			{
+				/* general box case
+				   push the plane out
+				   apropriately for mins/maxs */
+				for (j = 0; j < 3; j++)
+				{
+					if (plane->normal[j] < 0)
+					{
+						ofs[j] = maxs[j];
+					}
 
-		d1 = DotProduct(p1, plane->normal) - dist;
-		d2 = DotProduct(p2, plane->normal) - dist;
+					else
+					{
+						ofs[j] = mins[j];
+					}
+				}
+
+				dist = DotProduct(ofs, plane->normal);
+				dist = plane->dist - dist;
+			}
+
+			else
+			{
+				/* special point case */
+				dist = plane->dist;
+			}
+
+			d1 = DotProduct(p1, plane->normal) - dist;
+			d2 = DotProduct(p2, plane->normal) - dist;
+		}
 
 		if (d2 > 0)
 		{
@@ -924,9 +948,12 @@ CM_TestBoxInBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 		trace_t *trace, const cbrush_t *brush)
 {
 	int i, j;
+	int ax;
 	cplane_t *plane;
 	vec3_t ofs;
 	cbrushside_t *side;
+	float d1, dist;
+	float n, ofs_ax;
 
 	if (!brush->numsides)
 	{
@@ -935,31 +962,40 @@ CM_TestBoxInBrush(vec3_t mins, vec3_t maxs, vec3_t p1,
 
 	for (i = 0; i < brush->numsides; i++)
 	{
-		float d1, dist;
-
 		side = &map_brushsides[brush->firstbrushside + i];
 		plane = side->plane;
 
-		/* general box case
-		   push the plane out
-		   apropriately for mins/maxs */
-		for (j = 0; j < 3; j++)
+		if (plane->type < 3)
 		{
-			if (plane->normal[j] < 0)
-			{
-				ofs[j] = maxs[j];
-			}
-
-			else
-			{
-				ofs[j] = mins[j];
-			}
+			ax = plane->type;
+			n = plane->normal[ax];
+			ofs_ax = (n < 0) ? maxs[ax] : mins[ax];
+			dist = plane->dist - n * ofs_ax;
+			d1 = p1[ax] * n - dist;
 		}
+		else
+		{
+			/* general box case
+			   push the plane out
+			   apropriately for mins/maxs */
+			for (j = 0; j < 3; j++)
+			{
+				if (plane->normal[j] < 0)
+				{
+					ofs[j] = maxs[j];
+				}
 
-		dist = DotProduct(ofs, plane->normal);
-		dist = plane->dist - dist;
+				else
+				{
+					ofs[j] = mins[j];
+				}
+			}
 
-		d1 = DotProduct(p1, plane->normal) - dist;
+			dist = DotProduct(ofs, plane->normal);
+			dist = plane->dist - dist;
+
+			d1 = DotProduct(p1, plane->normal) - dist;
+		}
 
 		/* if completely in front of face, no intersection */
 		if (d1 > 0)
@@ -1262,7 +1298,6 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 	/* check for position test special case */
 	if ((start[0] == end[0]) && (start[1] == end[1]) && (start[2] == end[2]))
 	{
-		int leafs[1024];
 		int i, numleafs;
 		vec3_t c1, c2;
 		int topnode;
@@ -1276,12 +1311,12 @@ CM_BoxTrace(const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_
 			c2[i] += 1;
 		}
 
-		numleafs = CM_BoxLeafnums_headnode(c1, c2, leafs, 1024,
+		numleafs = CM_BoxLeafnums_headnode(c1, c2, trace_leafs, 1024,
 				headnode, &topnode);
 
 		for (i = 0; i < numleafs; i++)
 		{
-			CM_TestInLeaf(leafs[i]);
+			CM_TestInLeaf(trace_leafs[i]);
 
 			if (trace_trace.allsolid)
 			{
@@ -2681,7 +2716,7 @@ CM_TryLoadMCBSP(const char *name)
 
 	nl = strlen(name);
 
-	if ((nl < 5) || (nl >= MAX_QPATH) ||
+	if ((nl < 5) || (nl + 3 > MAX_QPATH) ||
 		(strcmp(name + nl - 4, ".bsp") != 0))
 	{
 		return false;
