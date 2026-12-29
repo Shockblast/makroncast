@@ -143,6 +143,8 @@ Verificación del lote:
   hay un `$` fuera de comillas; el caso común no reserva 2 KB de stack.
 - **O5 — Hecho.** `Cbuf_Execute` usa `cbuf_line`/`cbuf_requeue` estáticos
   (ahorra ~2 KB de stack) y `Cbuf_AddText` ya reutiliza `strlen`.
+  Además `Cbuf_InsertText` inserta in-place con `memmove`/`memcpy`, sin la
+  asignación temporal de hasta 8 KB que hacía en cada `exec`/alias/`vstr`.
 - **O6 — Hecho.** `Qcommon_Frame` (normal y dedicado) salta el escalado
   `double` cuando `timescale == 1.0f`, que es el caso normal; solo la ruta
   escalada conserva el acumulador fraccionario `double`.
