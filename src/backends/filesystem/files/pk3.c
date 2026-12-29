@@ -32,15 +32,15 @@ FS_LoadPK3(const char *packPath)
 		return NULL;
 	}
 
-	numFiles = global.number_entry;
-
-	if (numFiles <= 0)
+	if ((global.number_entry == 0) ||
+		(global.number_entry > MAX_FILES_IN_PACK))
 	{
 		unzClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' has %i files",
-				__func__, packPath, numFiles);
+		Com_Error(ERR_FATAL, "%s: '%s' has an invalid file count",
+				__func__, packPath);
 		return NULL;
 	}
+	numFiles = (int)global.number_entry;
 
 	status = unzGoToFirstFile(handle);
 	while (status == UNZ_OK)
@@ -74,12 +74,19 @@ FS_LoadPK3(const char *packPath)
 	{
 		char fileName[MAX_QPATH] = {0};
 
-		unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
-				NULL, 0, NULL, 0);
+		if (unzGetCurrentFileInfo(handle, &info, fileName, sizeof(fileName),
+				NULL, 0, NULL, 0) != UNZ_OK)
+		{
+			break;
+		}
 		name_len = 0;
 		while ((name_len < sizeof(fileName)) && (fileName[name_len] != '\0'))
 		{
 			name_len++;
+		}
+		if (name_len == 0)
+		{
+			break;
 		}
 		files[i].name_ofs = name_ofs;
 		memcpy(names + name_ofs, fileName, name_len);
@@ -90,6 +97,15 @@ FS_LoadPK3(const char *packPath)
 		i++;
 		status = unzGoToNextFile(handle);
 	}
+	if (i == 0)
+	{
+		unzClose(handle);
+		Z_Free(files);
+		Com_Error(ERR_FATAL, "%s: '%s' has no readable entries",
+				__func__, packPath);
+		return NULL;
+	}
+	numFiles = i;
 
 	pack = Z_TagMalloc(sizeof(fsPack_t), TAG_FILESYSTEM);
 	if (!pack) {

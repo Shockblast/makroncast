@@ -247,15 +247,15 @@ FS_HandleForFile(const char *path, fileHandle_t *f)
 fsHandle_t *
 FS_GetFileByHandle(fileHandle_t f)
 {
+	if (f == 0)
+	{
+		return NULL;
+	}
+
 	if ((f < 0) || (f > MAX_HANDLES))
 	{
 		Com_Error(ERR_DROP, "%s: out of range", __func__);
 		return NULL;
-	}
-
-	if (f == 0)
-	{
-		f++;
 	}
 
 	return &fs_handles[f - 1];
@@ -270,6 +270,10 @@ FS_FCloseFile(fileHandle_t f)
 	fsHandle_t *handle;
 
 	handle = FS_GetFileByHandle(f);
+	if (!handle)
+	{
+		return;
+	}
 
 	if (handle->file)
 	{
@@ -375,6 +379,10 @@ FS_FOpenFile(const char *rawname, fileHandle_t *f, qboolean gamedir_only)
 	if (namelen > sizeof(name) - 1)
 	{
 		Com_Printf("%s: used unexpectly long name: %s\n", __func__, rawname);
+		if (f)
+		{
+			*f = 0;
+		}
 		return -1;
 	}
 
@@ -602,15 +610,26 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 	// Loop for partial reads handling
 	while (remaining > 0)
 	{
+		int want = remaining;
+
 		if (handle->file)
 		{
 			if (handle->pack_shared)
 			{
+				int left = handle->file_size - handle->file_pos;
+				if (left <= 0)
+				{
+					break;
+				}
+				if (want > left)
+				{
+					want = left;
+				}
 				IO_FSeek(handle->file,
 					(long)handle->base_offset + (long)handle->file_pos,
 					SEEK_SET);
 			}
-			r = IO_FRead(buf, 1, remaining, handle->file);
+			r = IO_FRead(buf, 1, want, handle->file);
 		}
 #ifdef PLATFORM_PC
 		else if (handle->zip)
@@ -640,10 +659,12 @@ FS_Read(void *buffer, int size, fileHandle_t f)
 			{
 				break;
 			}
+#ifdef PLATFORM_PC
 			if (handle->file && feof(handle->file))
 			{
 				break; 
 			}
+#endif
 			
 #ifdef PLATFORM_PC
 			if (handle->zip && r == 0)
@@ -695,6 +716,10 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 	fsHandle_t *handle;  /* File handle. */
 
 	handle = FS_GetFileByHandle(f);
+	if (!handle)
+	{
+		return 0;
+	}
 
 	/* Read. */
 	loops = count;
@@ -707,15 +732,26 @@ FS_FRead(void *buffer, int size, int count, fileHandle_t f)
 
 		while (remaining)
 		{
+			int want = remaining;
+
 			if (handle->file)
 			{
 				if (handle->pack_shared)
 				{
+					int left = handle->file_size - handle->file_pos;
+					if (left <= 0)
+					{
+						return size - remaining;
+					}
+					if (want > left)
+					{
+						want = left;
+					}
 					IO_FSeek(handle->file,
 						(long)handle->base_offset + (long)handle->file_pos,
 						SEEK_SET);
 				}
-				r = IO_FRead(buf, 1, remaining, handle->file);
+				r = IO_FRead(buf, 1, want, handle->file);
 			}
 #ifdef PLATFORM_PC
 			else if (handle->zip)
@@ -783,6 +819,10 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 #endif
 
 	handle = FS_GetFileByHandle(f);
+	if (!handle)
+	{
+		return -1;
+	}
 
 	if (handle->file)
 	{
@@ -808,7 +848,7 @@ FS_FSeek(fileHandle_t f, long offset, fsOrigin_t origin)
 				return -1;
 			}
 
-			if (target < 0 || target > 0x7fffffffL)
+			if (target < 0 || target > handle->file_size)
 			{
 				return -1;
 			}
@@ -929,10 +969,16 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 
 	buf = NULL;
 	load_path = path;
+	f = 0;
 	size = FS_FOpenFile(path, &f, false);
 
 	if (size <= 0)
 	{
+		if (size == 0 && f)
+		{
+			FS_FCloseFile(f);
+			f = 0;
+		}
 		#ifdef PLATFORM_PC
 		static const struct {
 			const char *from;
@@ -983,12 +1029,20 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 #endif
 
 			char alt_path[MAX_OSPATH];
-			CPU_Memcpy32(alt_path, path, len - flen);
-			CPU_Memcpy32(alt_path + len - flen, fallbacks[i].to, strlen(fallbacks[i].to) + 1);
+			size_t tolen = strlen(fallbacks[i].to);
+			if ((size_t)(len - flen) + tolen + 1 > sizeof(alt_path))
+				continue;
+			memcpy(alt_path, path, (size_t)(len - flen));
+			memcpy(alt_path + len - flen, fallbacks[i].to, tolen + 1);
+			f = 0;
 			int new_size = FS_FOpenFile(alt_path, &f, false);
 
 			if (new_size <= 0)
+			{
+				if (new_size == 0 && f)
+					FS_FCloseFile(f);
 				continue;
+			}
 
 			size = new_size;
 
@@ -1008,12 +1062,6 @@ FS_LoadFileInternal(const char *path, void **buffer, qboolean use_hunk, int pad)
 			FS_FCloseFile(f);
 			size = -1;
 			break;
-		}
-
-		if (size == 0)
-		{
-			/* empty file, close before exit*/
-			FS_FCloseFile(f);
 		}
 
 		if (buffer)
@@ -1102,6 +1150,8 @@ load_file:
 			 * fallback), both clearer than a magic mismatch. */
 			Com_Printf("FS_LoadFile: short read %d/%d persisted for '%s'\n",
 				got, size, load_path);
+			if (!use_hunk && buf != fs_load_scratch)
+				Z_Free(buf);
 			if (buffer)
 				*buffer = NULL;
 
@@ -1926,8 +1976,12 @@ FS_AddPAKFromGamedir(const char *pak)
 	// Depending on filetype we must load it as .pak or .pk3.
 	for (int i = 0; i < ARRLEN(fs_packtypes); i++)
 	{
+		size_t paklen = strlen(pak);
+		size_t suflen = strlen(fs_packtypes[i].suffix);
+
 		// Not the current filetype, next one please.
-		if (strncmp(pak + strlen(pak) - strlen(fs_packtypes[i].suffix), fs_packtypes[i].suffix, strlen(fs_packtypes[i].suffix)))
+		if (paklen < suflen ||
+			strcmp(pak + paklen - suflen, fs_packtypes[i].suffix) != 0)
 		{
 			continue;
 		}
@@ -1992,12 +2046,35 @@ FS_GetNextRawPath(const char* lastRawPath)
 	return NULL;
 }
 
+static int
+FS_NumberedPakIndex(const char *path, const char *suffix)
+{
+	const char *base = strrchr(path, '/');
+	const char *p;
+	char *end;
+	long num;
+
+	base = base ? base + 1 : path;
+	if (strncmp(base, "pak", 3) != 0)
+		return -1;
+	p = base + 3;
+	if (*p < '0' || *p > '9')
+		return -1;
+	num = strtol(p, &end, 10);
+	if (end == p || *end != '.' || strcmp(end + 1, suffix) != 0 ||
+		num < 0 || num >= MAX_PAKS)
+		return -1;
+	return (int)num;
+}
+
 static void
 FS_AddDirToSearchPath(char *dir, qboolean create) {
-	char **list;
+	char **existing[ARRLEN(fs_packtypes)] = {0};
+	int nexisting[ARRLEN(fs_packtypes)] = {0};
+	int pak_num[MAX_PAKS];
+	int pak_idx[MAX_PAKS];
 	char path[MAX_OSPATH];
-	int i, j, k;
-	int nfiles;
+	int i, j, k, n;
 	fsPack_t *pack = NULL;
 	fsSearchPath_t *search;
 	size_t len = strlen(dir);
@@ -2035,121 +2112,64 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 	// This avoids up to MAX_PAKS * num_packtypes blind fopen() probes, which
 	// is critical on Dreamcast where each failed probe over dcload/netfs costs
 	// a full network timeout. On PC it also reduces startup syscall overhead.
-	{
-		char **existing[ARRLEN(fs_packtypes)] = {0};
-		int    nexisting[ARRLEN(fs_packtypes)] = {0};
-
-		// Phase 1: scan directory once per pak extension.
-		for (i = 0; i < ARRLEN(fs_packtypes); i++)
-		{
-			Com_sprintf(path, sizeof(path), "%s/*.%s", dir, fs_packtypes[i].suffix);
-			existing[i]  = FS_ListFiles(path, &nexisting[i], 0, 0);
-		}
-
-		// Phase 2: sort found files by pak number, then process only
-		// existing ones. Order must be preserved: pak1 overrides pak0, etc.
-		for (i = 0; i < ARRLEN(fs_packtypes); i++)
-		{
-			if (!existing[i])
-			{
-				continue;
-			}
-
-			for (k = 0; k < nexisting[i] - 1; k++)
-			{
-				const char *file_part = strrchr(existing[i][k], '/');
-				file_part = file_part ? file_part + 1 : existing[i][k];
-
-				Com_sprintf(path, sizeof(path), "%s/%s", dir, file_part);
-
-				switch (fs_packtypes[i].format)
-				{
-					case PAK:
-						pack = FS_LoadPAK(path);
-
-						if (pack)
-						{
-							pack->isProtectedPak = true;
-						}
-
-						break;
-#ifdef PLATFORM_PC
-					case PK3:
-						pack = FS_LoadPK3(path);
-
-						if (pack)
-						{
-							pack->isProtectedPak = false;
-						}
-
-						break;
-#endif
-				}
-
-				if (pack == NULL)
-				{
-					continue;
-				}
-
-				FS_SortPack(pack);
-
-				search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
-				search->pack = pack;
-				search->next = fs_searchPaths;
-				fs_searchPaths = search;
-			}
-		}
-
-		// Phase 3: release the scan lists.
-		for (i = 0; i < ARRLEN(fs_packtypes); i++)
-		{
-			if (existing[i])
-			{
-				FS_FreeList(existing[i], nexisting[i]);
-			}
-		}
-	}
-
-	// All other pak files are added after the numbered paks.
-	// They aren't sorted in any way, but added in the same
-	// sequence as they're returned by FS_ListFiles. This is
-	// fragile and file system dependend. We cannot change
-	// this, since it might break existing installations.
+	// Phase 1: scan directory once per pak extension.
 	for (i = 0; i < ARRLEN(fs_packtypes); i++)
 	{
 		Com_sprintf(path, sizeof(path), "%s/*.%s", dir, fs_packtypes[i].suffix);
+		existing[i] = FS_ListFiles(path, &nexisting[i], 0, 0);
+	}
 
-		// Nothing here, next pak type please.
-		if ((list = FS_ListFiles(path, &nfiles, 0, 0)) == NULL)
+	// Phase 2: numbered paks (official data), loaded in ascending pak
+	// number order so a later pak is pushed to the head and overrides
+	// earlier ones. Only numbered paks are loaded/marked protected here;
+	// unnumbered paks are handled once in phase 3.
+	for (i = 0; i < ARRLEN(fs_packtypes); i++)
+	{
+		if (!existing[i])
 		{
 			continue;
 		}
 
-		for (j = 0; j < nfiles - 1; j++)
+		n = 0;
+		for (k = 0; k < nexisting[i] - 1 && n < MAX_PAKS; k++)
 		{
-			// Skip numbered paks (already handled above).
-			char *file_part = strrchr(list[j], '/');
-			file_part = file_part ? file_part + 1 : list[j];
-
-			if (strncmp(file_part, "pak", 3) == 0)
+			int num = FS_NumberedPakIndex(existing[i][k], fs_packtypes[i].suffix);
+			if (num < 0)
 			{
-				const char *num_start = file_part + 3;
-				char *end;
-				long num = strtol(num_start, &end, 10);
-				if (end > num_start && *end == '.' && num >= 0 && num < MAX_PAKS)
-				{
-					continue;
-				}
+				continue;
 			}
+			j = n;
+			while (j > 0 && pak_num[j - 1] > num)
+			{
+				pak_num[j] = pak_num[j - 1];
+				pak_idx[j] = pak_idx[j - 1];
+				j--;
+			}
+			pak_num[j] = num;
+			pak_idx[j] = k;
+			n++;
+		}
+
+		for (j = 0; j < n; j++)
+		{
+			const char *pakpath = existing[i][pak_idx[j]];
 
 			switch (fs_packtypes[i].format)
 			{
 				case PAK:
-					pack = FS_LoadPAK(list[j]);
+					pack = FS_LoadPAK(pakpath);
+					if (pack)
+					{
+						pack->isProtectedPak = true;
+					}
 					break;
 #ifdef PLATFORM_PC
 				case PK3:
-					pack = FS_LoadPK3(list[j]);
+					pack = FS_LoadPK3(pakpath);
+					if (pack)
+					{
+						pack->isProtectedPak = false;
+					}
 					break;
 #endif
 			}
@@ -2161,6 +2181,47 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 
 			FS_SortPack(pack);
 
+			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
+			search->pack = pack;
+			search->next = fs_searchPaths;
+			fs_searchPaths = search;
+		}
+	}
+
+	// Phase 3: all other (unnumbered) pak files, in the same
+	// filesystem order FS_ListFiles returned them.
+	for (i = 0; i < ARRLEN(fs_packtypes); i++)
+	{
+		if (!existing[i])
+		{
+			continue;
+		}
+
+		for (j = 0; j < nexisting[i] - 1; j++)
+		{
+			if (FS_NumberedPakIndex(existing[i][j], fs_packtypes[i].suffix) >= 0)
+			{
+				continue;
+			}
+
+			switch (fs_packtypes[i].format)
+			{
+				case PAK:
+					pack = FS_LoadPAK(existing[i][j]);
+					break;
+#ifdef PLATFORM_PC
+				case PK3:
+					pack = FS_LoadPK3(existing[i][j]);
+					break;
+#endif
+			}
+
+			if (pack == NULL)
+			{
+				continue;
+			}
+
+			FS_SortPack(pack);
 			pack->isProtectedPak = false;
 
 			search = Z_TagMalloc(sizeof(fsSearchPath_t), TAG_FILESYSTEM);
@@ -2168,8 +2229,14 @@ FS_AddDirToSearchPath(char *dir, qboolean create) {
 			search->next = fs_searchPaths;
 			fs_searchPaths = search;
 		}
+	}
 
-		FS_FreeList(list, nfiles);
+	for (i = 0; i < ARRLEN(fs_packtypes); i++)
+	{
+		if (existing[i])
+		{
+			FS_FreeList(existing[i], nexisting[i]);
+		}
 	}
 }
 

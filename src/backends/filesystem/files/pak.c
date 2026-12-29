@@ -15,6 +15,7 @@ FS_LoadPAK(const char *packPath)
 	fsPack_t *pack;
 	dpackheader_t header;
 	dpackfile_t *info = NULL;
+	long fsize;
 
 	handle = IO_FOpen(packPath, "rb");
 
@@ -23,7 +24,13 @@ FS_LoadPAK(const char *packPath)
 		return NULL;
 	}
 
-	IO_FRead(&header, 1, sizeof(dpackheader_t), handle);
+	if (IO_FRead(&header, 1, sizeof(dpackheader_t), handle) !=
+		sizeof(dpackheader_t))
+	{
+		IO_FClose(handle);
+		Com_Error(ERR_FATAL, "%s: '%s' is too short.", __func__, packPath);
+		return NULL;
+	}
 
 	if (LittleLong(header.ident) != IDPAKHEADER)
 	{
@@ -35,27 +42,44 @@ FS_LoadPAK(const char *packPath)
 	header.dirofs = LittleLong(header.dirofs);
 	header.dirlen = LittleLong(header.dirlen);
 
-	numFiles = header.dirlen / sizeof(dpackfile_t);
-
-	if ((numFiles == 0) || (header.dirlen < 0) || (header.dirofs < 0))
+	if (IO_FSeek(handle, 0, SEEK_END) != 0)
 	{
 		IO_FClose(handle);
-		Com_Error(ERR_FATAL, "%s: '%s' is too short.",
-			__func__, packPath);
+		return NULL;
+	}
+	fsize = IO_FTell(handle);
+	if (fsize < 0)
+	{
+		IO_FClose(handle);
 		return NULL;
 	}
 
-	if (numFiles > MAX_FILES_IN_PACK)
+	numFiles = header.dirlen / sizeof(dpackfile_t);
+
+	if ((numFiles <= 0) || (header.dirlen < 0) || (header.dirofs < 0) ||
+		(header.dirlen % (int)sizeof(dpackfile_t) != 0) ||
+		(long)header.dirofs > fsize ||
+		(long)header.dirlen > fsize - (long)header.dirofs ||
+		numFiles > MAX_FILES_IN_PACK)
 	{
-		Com_Printf("%s: '%s' has %i > %i files\n",
-			__func__, packPath, numFiles, MAX_FILES_IN_PACK);
+		IO_FClose(handle);
+		Com_Error(ERR_FATAL, "%s: '%s' has an invalid directory.",
+			__func__, packPath);
+		return NULL;
 	}
 
 	info = malloc(header.dirlen);
 	YQ2_COM_CHECK_OOM(info, "malloc()", header.dirlen)
 
-	IO_FSeek(handle, header.dirofs, SEEK_SET);
-	IO_FRead(info, 1, header.dirlen, handle);
+	if (IO_FSeek(handle, header.dirofs, SEEK_SET) != 0 ||
+		IO_FRead(info, 1, header.dirlen, handle) != (size_t)header.dirlen)
+	{
+		free(info);
+		IO_FClose(handle);
+		Com_Error(ERR_FATAL, "%s: '%s' has a truncated directory.",
+			__func__, packPath);
+		return NULL;
+	}
 
 	names_len = 0;
 	for (i = 0; i < numFiles; i++)
@@ -95,6 +119,17 @@ FS_LoadPAK(const char *packPath)
 		name_ofs += (uint32_t)(name_len + 1);
 		files[i].offset = LittleLong(info[i].filepos);
 		files[i].size = LittleLong(info[i].filelen);
+		if (name_len == 0 || files[i].size < 0 ||
+			files[i].offset < 0 || files[i].offset > fsize ||
+			files[i].size > fsize - files[i].offset)
+		{
+			free(info);
+			IO_FClose(handle);
+			Z_Free(files);
+			Com_Error(ERR_FATAL, "%s: '%s' has an invalid entry.",
+				__func__, packPath);
+			return NULL;
+		}
 	}
 	free(info);
 

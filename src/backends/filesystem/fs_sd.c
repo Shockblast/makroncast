@@ -173,12 +173,26 @@ FS_SD_OpenSlot(const char *name, fs_sd_file_t *f)
 	/* Slot probe via stat(): no fs_open per candidate, and an open
 	   failure under memory pressure can never be mistaken for a free
 	   slot (which would truncate an existing report). */
+	if (strlen(name) + sizeof(FS_SD_DIAG_DIR "/%02d.txt") >
+		sizeof(f->path))
+	{
+		f->status = FS_SD_ERR_INVALID;
+		return 0;
+	}
 	for (slot = 0; slot <= 99; slot++)
 	{
 		snprintf(f->path, sizeof(f->path),
 			FS_SD_DIAG_DIR "/%s%02d.txt", name, slot);
 		if (stat(f->path, &st) != 0)
+		{
+			if (errno != ENOENT)
+			{
+				f->status = FS_SD_ERR_OPEN;
+				f->err = errno;
+				return 0;
+			}
 			break;
+		}
 	}
 	if (slot > 99)
 	{

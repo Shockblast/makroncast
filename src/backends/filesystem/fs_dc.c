@@ -28,14 +28,10 @@ static void fsdc_invalidate_all(void);
  */
 FILE *IO_FOpen(const char *path, const char *mode)
 {
-	char safe_path[1024];
-	
-	if (!path || !mode)
+	if (!path || !mode || strlen(path) >= 1024)
 	{
 		return NULL;
 	}
-
-	snprintf(safe_path, sizeof(safe_path), "%s", path);
 
 	int kos_mode = O_RDONLY;
 	int has_plus = (strchr(mode, '+') != NULL);
@@ -73,7 +69,7 @@ FILE *IO_FOpen(const char *path, const char *mode)
 		fsdc_invalidate_all();
 		fsdc_bypass++;
 	}
-	fd = fs_open(safe_path, kos_mode);
+	fd = fs_open(path, kos_mode);
 	if (write_mode)
 	{
 		fsdc_bypass--;
@@ -994,7 +990,9 @@ __wrap_fat_find_dentry(void *fsv, const char *fn, mk_fat_dentry_t *rv,
 		uint32_t prcl = 0, proff = 0, prlcl = 0, prloff = 0;
 		uint32_t dcl;
 		uint16_t cnt = 0, filled = 0;
+		uint16_t free_entries;
 		int si = -1;
+		int direct = 0;
 		uint16_t off;
 
 		if (!fsdc_pool)
@@ -1028,12 +1026,10 @@ __wrap_fat_find_dentry(void *fsv, const char *fn, mk_fat_dentry_t *rv,
 			return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
 		}
 
-		if (!fsdc_scan_dir(fs, dcl, NULL, FSDC_MAX_ENTRIES, &cnt) ||
-			cnt == 0 || !fsdc_ensure(cnt))
-		{
-			return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
-		}
-
+		/* Single-pass fast path: if there is a free slot, scan the
+		 * directory once straight into the pool's free tail. Only when
+		 * the tail cannot fit the directory (or the scan fails) do we
+		 * pay the old count + ensure + rescan path. */
 		for (i = 0; i < FSDC_SLOTS; i++)
 		{
 			if (!fsdc_slots[i].valid)
@@ -1044,17 +1040,66 @@ __wrap_fat_find_dentry(void *fsv, const char *fn, mk_fat_dentry_t *rv,
 		}
 		if (si < 0)
 		{
-			return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
+			int best = -1;
+			uint32_t oldest = 0;
+			for (i = 0; i < FSDC_SLOTS; i++)
+			{
+				if (best < 0 || fsdc_slots[i].lru < oldest)
+				{
+					best = i;
+					oldest = fsdc_slots[i].lru;
+				}
+			}
+			if (best >= 0)
+			{
+				fsdc_slots[best].valid = 0;
+				si = best;
+			}
+			fsdc_compact();
+		}
+		off = fsdc_used;
+		free_entries = (uint16_t)(FSDC_MAX_ENTRIES - off);
+		if (si >= 0 && free_entries > 0 &&
+			fsdc_scan_dir(fs, dcl,
+				(fsdc_entry_t *)(fsdc_pool +
+					(size_t)off * FSDC_ENTRY_SIZE),
+				free_entries, &cnt) && cnt > 0)
+		{
+			fsdc_used = (uint16_t)(off + cnt);
+			direct = 1;
 		}
 
-		off = fsdc_used;
-		fsdc_used = (uint16_t)(off + cnt);
-		if (!fsdc_scan_dir(fs, dcl,
-				(fsdc_entry_t *)(fsdc_pool + (size_t)off * FSDC_ENTRY_SIZE),
-				cnt, &filled) || filled != cnt)
+		if (!direct)
 		{
-			fsdc_used = off;
-			return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
+			if (!fsdc_scan_dir(fs, dcl, NULL, FSDC_MAX_ENTRIES, &cnt) ||
+				cnt == 0 || !fsdc_ensure(cnt))
+			{
+				return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
+			}
+
+			si = -1;
+			for (i = 0; i < FSDC_SLOTS; i++)
+			{
+				if (!fsdc_slots[i].valid)
+				{
+					si = i;
+					break;
+				}
+			}
+			if (si < 0)
+			{
+				return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
+			}
+
+			off = fsdc_used;
+			fsdc_used = (uint16_t)(off + cnt);
+			if (!fsdc_scan_dir(fs, dcl,
+					(fsdc_entry_t *)(fsdc_pool + (size_t)off * FSDC_ENTRY_SIZE),
+					cnt, &filled) || filled != cnt)
+			{
+				fsdc_used = off;
+				return __real_fat_find_dentry(fsv, fn, rv, rcl, roff, rlcl, rloff);
+			}
 		}
 
 		Mem_Zero(&fsdc_slots[si], sizeof(fsdc_slots[si]));
