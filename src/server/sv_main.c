@@ -163,7 +163,7 @@ SV_CalcPings(void)
 		}
 		else if (count == LATENCY_COUNTS)
 		{
-			cl->ping = total / LATENCY_COUNTS; /* shift, steady state */
+			cl->ping = total / LATENCY_COUNTS; /* constant divisor */
 		}
 		else
 		{

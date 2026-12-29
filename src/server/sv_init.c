@@ -717,18 +717,18 @@ SV_Map(qboolean attractloop, char *levelstring, qboolean loadgame, qboolean isau
 	char spawnpoint[MAX_QPATH];
 	const char *ext;
 
+	if (!levelstring || (strlen(levelstring) >= sizeof(level)))
+	{
+		Com_Printf("%s: map name too long\n", __func__);
+		return;
+	}
+
 	sv.loadgame = loadgame;
 	sv.attractloop = attractloop;
 
 	if ((sv.state == ss_dead) && !sv.loadgame)
 	{
 		SV_InitGame(); /* the game is just starting */
-	}
-
-	if (!levelstring || (strlen(levelstring) >= sizeof(level)))
-	{
-		Com_Printf("%s: map name too long\n", __func__);
-		return;
 	}
 
 	Q_strlcpy(level, levelstring, sizeof(level));

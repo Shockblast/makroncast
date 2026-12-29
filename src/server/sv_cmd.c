@@ -358,6 +358,12 @@ SV_Map_f(void)
 	/* if not a pcx, demo, or cinematic, check to make sure the level exists */
 	map = Cmd_Argv(1);
 
+	if (strlen(map) >= MAX_QPATH)
+	{
+		Com_Printf("Map name too long.\n");
+		return;
+	}
+
 	if (!strstr(map, ".") && !strstr(map, "$") && (*map != '*'))
 	{
 		Com_sprintf(expanded, sizeof(expanded), "maps/%s.bsp", map);
