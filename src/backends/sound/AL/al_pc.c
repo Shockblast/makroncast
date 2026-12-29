@@ -158,6 +158,8 @@ AL_StreamUpdate(void)
 		alDeleteBuffers(1, &buffer);
 		AL_RemoveBuffer(buffer);
 		active_buffers--;
+		if (al_music_queued > 0)
+			al_music_queued--;
 	}
 
 	/* Start the al_music_source playing if necessary */
@@ -776,7 +778,7 @@ AL_AddLoopSounds(void)
 	Mem_Zero(&sounds, sizeof(int) * MAX_EDICTS);
 	S_BuildSoundList(sounds);
 
-	for (i = 0; i < cl.frame.num_entities; i++)
+	for (i = 0; i < cl.frame.num_entities && i < MAX_EDICTS; i++)
 	{
 		channel_t *ch;
 		sfx_t *sfx;

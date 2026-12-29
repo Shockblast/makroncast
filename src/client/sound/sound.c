@@ -1876,7 +1876,7 @@ S_BuildSoundList(int *sounds)
 	const float ambient = s_ambient->value;
 	const int plnum = cl.playernum + 1;
 
-	for (i = 0; i < cl.frame.num_entities && i <= MAX_CL_ENTNUM; i++)
+	for (i = 0; i < cl.frame.num_entities && i < MAX_EDICTS; i++)
 	{
 		int num;
 		entity_state_t *ent;

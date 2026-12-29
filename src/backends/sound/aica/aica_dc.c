@@ -69,6 +69,7 @@ static int s_framecount;
  * the game data; the ADPCM path is mono-only). */
 static int aica_fixed[MAX_CHANNELS];
 static int aica_voice_chn[MAX_CHANNELS];
+static uint8_t aica_voice_stereo[MAX_CHANNELS];
 static int aica_last_vol[MAX_CHANNELS];
 static int aica_last_pan[MAX_CHANNELS];
 
@@ -278,7 +279,8 @@ AICA_UploadDirect(sfx_t *s, wavinfo_t *s_info, const byte *data,
 		return NULL;
 	}
 
-	sc->length = (int)(((uint64_t)s_info->samples * 1000) / (uint64_t)s_info->rate);
+	sc->length = (int)(((uint64_t)(s_info->samples / s_info->channels) * 1000) /
+		(uint64_t)s_info->rate);
 	sc->loopstart = s_info->loopstart;
 	sc->width = 2;
 	sc->size = (int)spu_size;
@@ -347,15 +349,15 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		if (s_info->width != 1 && s_info->width != 2)
 			return NULL;
 
-		spu_size = (size_t)s_info->samples *
-			   (size_t)s_info->width *
-			   (size_t)s_info->channels;
+		spu_size = (size_t)s_info->samples * (size_t)s_info->width;
 
 		if (!spu_size)
 			return NULL;
 
 		if (s_info->channels == 2) {
-			planar = AICA_MakePlanar(data, s_info->samples, s_info->width);
+			/* s_info->samples counts interleaved values (frames*ch). */
+			planar = AICA_MakePlanar(data, s_info->samples / 2,
+				s_info->width);
 
 			if (!planar)
 				return NULL;
@@ -426,7 +428,8 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		snd_sfx_unload(hnd);
 		return NULL;
 	}
-	sc->length = (int)(((uint64_t)s_info->samples * 1000) / (uint64_t)s_info->rate);
+	sc->length = (int)(((uint64_t)(s_info->samples / s_info->channels) * 1000) /
+		(uint64_t)s_info->rate);
 	sc->loopstart = s_info->loopstart;
 	sc->width = (s_info->format == ADPCM_FORMAT) ? 2 : s_info->width;
 	sc->size = (int)spu_size;
@@ -483,7 +486,6 @@ static void AICA_ComputeVolPan(channel_t *ch, float base, int *vol_out, int *pan
 	vec_t dist;
 	vec_t atten;
 	vec_t side;
-	vec_t len;
 	int pan = 128;
 
 	if ((ch->entnum == -1) || (ch->entnum == cl.playernum + 1) || !ch->dist_mult) {
@@ -521,10 +523,8 @@ static void AICA_ComputeVolPan(channel_t *ch, float base, int *vol_out, int *pan
 	if (volf < 0.0f)
 		volf = 0.0f;
 
-	len = VectorLength(dir);
-
-	if (len > 0.001f) {
-		side = DotProduct(dir, listener_right) / len;
+	if (dist > 0.001f) {
+		side = DotProduct(dir, listener_right) / dist;
 		if (side > 1.0f)
 			side = 1.0f;
 		if (side < -1.0f)
@@ -660,6 +660,7 @@ void AL_StopChannel(channel_t *ch)
 	}
 
 	aica_voice_chn[ch_idx] = -1;
+	aica_voice_stereo[ch_idx] = 0;
 	aica_last_vol[ch_idx] = -1;
 	aica_last_pan[ch_idx] = -1;
 	Mem_Zero(ch, sizeof(*ch));
@@ -735,6 +736,7 @@ void AL_PlayChannel(channel_t *ch)
 
 	ch->srcnum = aica_chn;
 	aica_voice_chn[ch_idx] = aica_chn;
+	aica_voice_stereo[ch_idx] = sc->stereo ? 1 : 0;
 	aica_last_vol[ch_idx] = vol255;
 	aica_last_pan[ch_idx] = pan;
 }
@@ -783,7 +785,7 @@ AICA_AddLoopSounds(void)
 	Mem_Zero(&sounds, sizeof(int) * MAX_EDICTS);
 	S_BuildSoundList(sounds);
 
-	for (i = 0; i < cl.frame.num_entities; i++) {
+	for (i = 0; i < cl.frame.num_entities && i < MAX_EDICTS; i++) {
 		if (!sounds[i])
 			continue;
 
@@ -984,7 +986,10 @@ void AL_StopAllChannels(void)
 	for (i = 0; i < MAX_CHANNELS; i++) {
 		if (aica_voice_chn[i] >= 0) {
 			snd_sfx_stop(aica_voice_chn[i]);
+			if (aica_voice_stereo[i])
+				snd_sfx_stop(aica_voice_chn[i] + 1);
 			aica_voice_chn[i] = -1;
+			aica_voice_stereo[i] = 0;
 			aica_last_vol[i] = -1;
 			aica_last_pan[i] = -1;
 		}
@@ -1030,6 +1035,7 @@ qboolean SND_Init(snd_info_t *info)
 	for (i = 0; i < MAX_CHANNELS; i++) {
 		aica_fixed[i] = -1;
 		aica_voice_chn[i] = -1;
+		aica_voice_stereo[i] = 0;
 		aica_last_vol[i] = -1;
 		aica_last_pan[i] = -1;
 	}
@@ -1082,7 +1088,10 @@ void SND_Shutdown(void)
 	for (i = 0; i < MAX_CHANNELS; i++) {
 		if (aica_voice_chn[i] >= 0) {
 			snd_sfx_stop(aica_voice_chn[i]);
+			if (aica_voice_stereo[i])
+				snd_sfx_stop(aica_voice_chn[i] + 1);
 			aica_voice_chn[i] = -1;
+			aica_voice_stereo[i] = 0;
 		}
 	}
 

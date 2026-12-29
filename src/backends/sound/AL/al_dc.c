@@ -354,7 +354,7 @@ AL_AddLoopSounds(void)
 	Mem_Zero(&sounds, sizeof(int) * MAX_EDICTS);
 	S_BuildSoundList(sounds);
 
-	for (i = 0; i < cl.frame.num_entities; i++)
+	for (i = 0; i < cl.frame.num_entities && i < MAX_EDICTS; i++)
 	{
 		channel_t *ch;
 		sfx_t *sfx;

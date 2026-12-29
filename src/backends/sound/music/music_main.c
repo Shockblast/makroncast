@@ -422,16 +422,22 @@ static void Music_Info(void)
 	switch (ogg_status)
 	{
 		case PLAY:
-			Com_Printf("State: Playing file %d (%s)\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+			Com_Printf("State: Playing file %d (%s)\n", ogg_curfile,
+				(ogg_curfile >= 2 && ogg_curfile <= ogg_maxfileindex &&
+				 ogg_tracks[ogg_curfile]) ? ogg_tracks[ogg_curfile] : "<none>");
 			break;
 		case PAUSE:
-			Com_Printf("State: Paused file %d (%s)\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+			Com_Printf("State: Paused file %d (%s)\n", ogg_curfile,
+				(ogg_curfile >= 2 && ogg_curfile <= ogg_maxfileindex &&
+				 ogg_tracks[ogg_curfile]) ? ogg_tracks[ogg_curfile] : "<none>");
 			break;
 		case STOP:
 			if (ogg_curfile == -1)
 				Com_Printf("State: Stopped.\n");
 			else
-				Com_Printf("State: Stopped file %d (%s).\n", ogg_curfile, ogg_tracks[ogg_curfile]);
+				Com_Printf("State: Stopped file %d (%s).\n", ogg_curfile,
+					(ogg_curfile >= 2 && ogg_curfile <= ogg_maxfileindex &&
+					 ogg_tracks[ogg_curfile]) ? ogg_tracks[ogg_curfile] : "<none>");
 			break;
 	}
 }
@@ -479,10 +485,24 @@ static void Music_Cmd(void)
 	}
 	else if (!Q_stricmp(cmd, "skip"))
 	{
-		char curtrack[4];
-		snprintf(curtrack, sizeof(curtrack), "%i", ogg_curfile);
+		char nexttrack[16];
+		int next = ogg_curfile;
+		int tries;
+
+		for (tries = 0; tries < MAX_NUM_OGGTRACKS; tries++)
+		{
+			next++;
+			if (next > ogg_maxfileindex)
+				next = 2;
+			if (next >= 2 && next <= ogg_maxfileindex &&
+				ogg_tracks[next])
+				break;
+		}
+		if (next < 2 || next > ogg_maxfileindex || !ogg_tracks[next])
+			return;
+		snprintf(nexttrack, sizeof(nexttrack), "%i", next);
 		Music_Stop();
-		Music_PlayTrack(curtrack, false, false);
+		Music_PlayTrack(nexttrack, false, false);
 	}
 	else if (!Q_stricmp(cmd, "stop"))
 	{
@@ -566,12 +586,17 @@ static void flush_buffers(void)
 	   which ALdc does not implement. */
 	alSourceStop(al_music_source);
 	while (al_music_queued > 0) {
-		ALuint buffer;
+		ALuint buffer = 0;
+		alGetError();
 		alSourceUnqueueBuffers(al_music_source, 1, &buffer);
+		if (alGetError() != AL_NO_ERROR)
+			break;
 		alDeleteBuffers(1, &buffer);
 		AL_RemoveBuffer(buffer);
+		active_buffers--;
 		al_music_queued--;
 	}
+	al_music_queued = 0;
 	alSource3f(al_music_source, AL_POSITION, 0.0f, 0.0f, 0.0f);
 }
 
@@ -696,6 +721,7 @@ void MUS_Update(void)
 				     pcm, samples * sizeof(short), adpcm_rate);
 			AL_TrackBuffer(buffer, samples * sizeof(short));
 			alSourceQueueBuffers(al_music_source, 1, &buffer);
+			active_buffers++;
 			al_music_queued++;
 		}
 	}

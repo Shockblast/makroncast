@@ -87,6 +87,10 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		al_track_add(name, size);
 #else
 		short *decoded = Z_TagMalloc(s_info->samples * sizeof(short), TAG_SOUND);
+		if (!decoded)
+		{
+			return NULL;
+		}
 		ADPCM_Decode(data, decoded, s_info->samples);
 		size = s_info->samples * sizeof(short);
 		format = AL_FORMAT_MONO16;
@@ -123,8 +127,17 @@ AL_UploadSfx(sfx_t *s, wavinfo_t *s_info, byte *data, short volume,
 		return NULL;
 	}
 
-	sc = s->cache = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
-	sc->length = ((uint64_t)s_info->samples * 1000) / s_info->rate;
+	sc = Z_TagMalloc(sizeof(*sc), TAG_SOUND);
+	if (!sc)
+	{
+		alDeleteBuffers(1, &name);
+		al_track_remove(name);
+		active_buffers--;
+		return NULL;
+	}
+	s->cache = sc;
+	sc->length = ((uint64_t)(s_info->samples / s_info->channels) * 1000) /
+		s_info->rate;
 	sc->loopstart = s_info->loopstart;
 	sc->width = (s_info->format == ADPCM_FORMAT) ? 2 : s_info->width;
 	sc->size = size;

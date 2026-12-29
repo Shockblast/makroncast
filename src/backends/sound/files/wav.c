@@ -35,7 +35,7 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 	int data_ofs;
 	int data_len;
 	int format;
-	int list_samples;
+	uint32_t list_samples;
 	int samples;
 
 	Mem_Zero(&info, sizeof(info));
@@ -91,7 +91,8 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 			if (len >= 36)
 			{
 				/* Payload +24: loop start sample (original offset). */
-				info.loopstart = ReadLE32(p + 24);
+				uint32_t ls = (uint32_t)ReadLE32(p + 24);
+				info.loopstart = (ls <= 0x7FFFFFFFu) ? (int)ls : -1;
 			}
 		}
 		else if (!memcmp(chunk, "LIST", 4))
@@ -100,7 +101,7 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 			if (info.loopstart != -1 && len >= 24 &&
 				!memcmp(p + 20, "mark", 4))
 			{
-				list_samples = ReadLE32(p + 16);
+				list_samples = (uint32_t)ReadLE32(p + 16);
 			}
 		}
 		else if (!memcmp(chunk, "data", 4))
@@ -173,7 +174,14 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 	samples = data_len / info.width;
 	if (info.loopstart != -1 && list_samples != 0)
 	{
-		info.samples = info.loopstart + list_samples;
+		uint64_t total = (uint64_t)(uint32_t)info.loopstart + list_samples;
+		if (total > 0x7FFFFFFFu)
+		{
+			Com_Printf("Invalid loop length\n");
+			info.samples = 0;
+			return info;
+		}
+		info.samples = (int)total;
 	}
 
 	if (info.samples)
