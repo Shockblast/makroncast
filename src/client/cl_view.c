@@ -479,13 +479,8 @@ CalcFov(float fov_x, float width, float height)
 		return 0.0f;
 	}
 
-#ifdef PLATFORM_DC
-	x = width / shz_tanf(fov_x / 360.0f * pi);
-	a = shz_atanf(height / x);
-#else
 	x = width / tanf(fov_x / 360.0f * pi);
 	a = atanf(height / x);
-#endif
 
 	return a * 360.0f / pi;
 }

@@ -35,7 +35,9 @@
 /* SH4ZAM Math Bridge */
 #define DotProduct(x, y)        shz_vec3_dot(shz_vec3_deref(x), shz_vec3_deref(y))
 
-/* Shadow libc math with SH4 hardware-accelerated versions */
+/* Shadow libc float math with SH4ZAM's drop-in hardware routines.
+ * Engine code calls the standard float names; the architecture header
+ * decides the implementation, so shared sources need no platform #ifdefs. */
 #ifndef sqrtf
 #define sqrtf(x)                shz_sqrtf(x)
 #endif
@@ -43,6 +45,50 @@
 #ifndef fabsf
 #define fabsf(x)                shz_fabsf(x)
 #endif
+
+#ifndef sinf
+#define sinf(x)                 shz_sinf(x)
+#endif
+
+#ifndef cosf
+#define cosf(x)                 shz_cosf(x)
+#endif
+
+#ifndef tanf
+#define tanf(x)                 shz_tanf(x)
+#endif
+
+#ifndef asinf
+#define asinf(x)                shz_asinf(x)
+#endif
+
+#ifndef acosf
+#define acosf(x)                shz_acosf(x)
+#endif
+
+#ifndef atanf
+#define atanf(x)                shz_atanf(x)
+#endif
+
+#ifndef atan2f
+#define atan2f(y, x)            shz_atan2f(y, x)
+#endif
+
+#ifndef ceilf
+#define ceilf(x)                shz_ceilf(x)
+#endif
+
+#ifndef floorf
+#define floorf(x)               shz_floorf(x)
+#endif
+
+#ifndef fmodf
+#define fmodf(x, y)             shz_fmodf(x, y)
+#endif
+
+/* Single-call sin/cos pair (SH4: one FSCA instruction). */
+typedef shz_sincos_t mk_sincos_t;
+#define MK_Sincosf(radians)     shz_sincosf(radians)
 
 #define VectorSubtract(a, b, c)	(*(shz_vec3_t*)(c) = shz_vec3_sub(shz_vec3_deref(a), shz_vec3_deref(b)))
 #define VectorAdd(a, b, c)      (*(shz_vec3_t*)(c) = shz_vec3_add(shz_vec3_deref(a), shz_vec3_deref(b)))

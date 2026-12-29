@@ -91,13 +91,8 @@ R_RenderDlight(dlight_t *light, const float *trig)
 		else
 		{
 			a = (float)i / (float)R_DLIGHT_FAN_SEGS * 6.2831853f;
-#ifdef PLATFORM_DC
-			ca = shz_cosf(a);
-			sa = shz_sinf(a);
-#else
 			ca = cosf(a);
 			sa = sinf(a);
-#endif
 		}
 
 		vout[0] = ox + rx * ca + ux * sa;

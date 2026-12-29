@@ -595,45 +595,30 @@ CL_ParseNuke(void)
 
 /* Float-only trig/rounding helpers (no double math in per-frame client
  * state: FPSCR.PR=1 + FTRV/FIPR hangs real HW, and double libm switches
- * PR). On DC use sh4zam hardware/FSCA routines; PC uses the float libm. */
+ * PR). arch_sh4.h maps the standard float calls to sh4zam on DC, so this
+ * code is identical on both platforms. */
 static float
 CL_AcosDeg(float x)
 {
-#ifdef PLATFORM_DC
-	return SHZ_RAD_TO_DEG(shz_acosf(x));
-#else
 	return acosf(x) * (180.0f / (float)M_PI);
-#endif
 }
 
 static float
 CL_Atan2Deg(float y, float x)
 {
-#ifdef PLATFORM_DC
-	return SHZ_RAD_TO_DEG(shz_atan2f(y, x));
-#else
 	return atan2f(y, x) * (180.0f / (float)M_PI);
-#endif
 }
 
 static float
 CL_Ceilf(float x)
 {
-#ifdef PLATFORM_DC
-	return shz_ceilf(x);
-#else
 	return ceilf(x);
-#endif
 }
 
 static float
 CL_Floorf(float x)
 {
-#ifdef PLATFORM_DC
-	return shz_floorf(x);
-#else
 	return floorf(x);
-#endif
 }
 
 static byte splash_color[] = {0x00, 0xe0, 0xb0, 0x50, 0xd0, 0xe0, 0xe8};
@@ -1265,11 +1250,7 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 			y += 360;
 		}
 
-#ifdef PLATFORM_DC
-		forward = shz_sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
-#else
 		forward = sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
-#endif
 		p = -CL_Atan2Deg(dir[2], forward);
 
 		if (p < 0)

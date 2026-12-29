@@ -75,13 +75,8 @@ R_DlightFanTrig(void)
 	for (j = 0; j <= R_DLIGHT_FAN_SEGS; j++)
 	{
 		float a = (float)j / (float)R_DLIGHT_FAN_SEGS * 6.2831853f;
-#ifdef PLATFORM_DC
-		t[j * 2 + 0] = shz_cosf(a);
-		t[j * 2 + 1] = shz_sinf(a);
-#else
 		t[j * 2 + 0] = cosf(a);
 		t[j * 2 + 1] = sinf(a);
-#endif
 	}
 	r_dlight_trig = t;
 	return t;

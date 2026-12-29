@@ -21,6 +21,24 @@
 
 #include "../hal_cpu.h"
 
+/* Counterpart of arch_sh4.h's float-math bridge: keep shared code free
+ * of platform #ifdefs by providing the same sin/cos pair helper here. */
+typedef struct
+{
+	float sin;
+	float cos;
+} mk_sincos_t;
+
+static inline mk_sincos_t
+MK_Sincosf(float radians)
+{
+	mk_sincos_t sc;
+
+	sc.sin = sinf(radians);
+	sc.cos = cosf(radians);
+	return sc;
+}
+
 #define Q2_DLL_EXPORTED 
 #define PRINTF_ATTR(FMT, VARGS) __attribute__((format(printf, FMT , VARGS )))
 

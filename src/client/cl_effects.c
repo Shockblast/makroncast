@@ -971,11 +971,7 @@ CL_BigTeleportParticles(vec3_t org)
 
 	time = (float)cl.time;
 	float dist;
-#ifdef PLATFORM_DC
-	shz_sincos_t sc;
-#else
-	float angle;
-#endif
+	mk_sincos_t sc;
 
 	static int colortable[4] = {2 * 8, 13 * 8, 21 * 8, 18 * 8};
 
@@ -993,10 +989,9 @@ CL_BigTeleportParticles(vec3_t org)
 
 		p->time = time;
 		p->color = colortable[randk() & 3];
-#ifdef PLATFORM_DC
-		/* One FSCA pair per particle instead of up to 6 double libm
+		/* One sin/cos pair per particle instead of up to 6 double libm
 		 * calls (GCC can't CSE libm with errno). Spawn-time burst. */
-		sc = shz_sincosf(SHZ_F_PI * 2.0f * (float)(randk() & 1023) / 1023.0f);
+		sc = MK_Sincosf((float)M_PI * 2.0f * (float)(randk() & 1023) / 1023.0f);
 		dist = (float)(randk() & 31);
 		p->org[0] = org[0] + sc.cos * dist;
 		p->vel[0] = sc.cos * (70 + (randk() & 63));
@@ -1005,17 +1000,6 @@ CL_BigTeleportParticles(vec3_t org)
 		p->org[1] = org[1] + sc.sin * dist;
 		p->vel[1] = sc.sin * (70 + (randk() & 63));
 		p->accel[1] = -sc.sin * 100;
-#else
-		angle = M_PI * 2 * (randk() & 1023) / 1023.0f;
-		dist = (float)(randk() & 31);
-		p->org[0] = org[0] + (float)cos(angle) * dist;
-		p->vel[0] = (float)cos(angle) * (70 + (randk() & 63));
-		p->accel[0] = -(float)cos(angle) * 100;
-
-		p->org[1] = org[1] + (float)sin(angle) * dist;
-		p->vel[1] = (float)sin(angle) * (70 + (randk() & 63));
-		p->accel[1] = -(float)sin(angle) * 100;
-#endif
 
 		p->org[2] = org[2] + 8 + (randk() % 90);
 		p->vel[2] = -100 + (randk() & 31);
@@ -1450,9 +1434,7 @@ CL_RailTrail(vec3_t start, vec3_t end)
 	vec3_t right, up;
 	int i;
 	float d, c, s;
-#ifdef PLATFORM_DC
-	shz_sincos_t sc;
-#endif
+	mk_sincos_t sc;
 	vec3_t dir;
 	byte clr = 0x74;
 	float time;
@@ -1492,16 +1474,11 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		 * index, so the budgeted (DC) and stock (PC) trails look
 		 * alike. */
 		d = (float)i * stride * 0.1f;
-#ifdef PLATFORM_DC
-		/* One FSCA pair per particle per rocket per frame instead of
+		/* One sin/cos pair per particle per rocket per frame instead of
 		 * 2 double libm calls (same pattern as the teleport splash). */
-		sc = shz_sincosf(d);
+		sc = MK_Sincosf(d);
 		c = sc.cos;
 		s = sc.sin;
-#else
-		c = (float)cos(d);
-		s = (float)sin(d);
-#endif
 
 		VectorScale(right, c, dir);
 		VectorMA(dir, s, up, dir);
@@ -1697,11 +1674,7 @@ CL_FlyParticles(vec3_t origin, int count)
 	int i;
 	cparticle_t *p;
 	float sp, sy, cp, cy;
-#ifdef PLATFORM_DC
-	shz_sincos_t sc;
-#else
-	float angle;
-#endif
+	mk_sincos_t sc;
 
 	vec3_t forward;
 	float dist = 64;
@@ -1729,23 +1702,14 @@ CL_FlyParticles(vec3_t origin, int count)
 
 	for (i = 0; i < count; i += 2)
 	{
-#ifdef PLATFORM_DC
-		/* Two FSCA pairs instead of 4 double libm calls, per
+		/* Two sin/cos pairs instead of 4 double libm calls, per
 		 * particle per frame while the effect lives. */
-		sc = shz_sincosf(ltime * avelocities[i][0]);
+		sc = MK_Sincosf(ltime * avelocities[i][0]);
 		sy = sc.sin;
 		cy = sc.cos;
-		sc = shz_sincosf(ltime * avelocities[i][1]);
+		sc = MK_Sincosf(ltime * avelocities[i][1]);
 		sp = sc.sin;
 		cp = sc.cos;
-#else
-		angle = ltime * avelocities[i][0];
-		sy = (float)sin(angle);
-		cy = (float)cos(angle);
-		angle = ltime * avelocities[i][1];
-		sp = (float)sin(angle);
-		cp = (float)cos(angle);
-#endif
 
 		forward[0] = cp * cy;
 		forward[1] = cp * sy;
@@ -1762,11 +1726,7 @@ CL_FlyParticles(vec3_t origin, int count)
 		active_particles = p;
 
 		p->time = time;
-#ifdef PLATFORM_DC
-		dist = shz_sinf(ltime + (float)i) * 64.0f;
-#else
-		dist = (float)sin(ltime + i) * 64;
-#endif
+		dist = sinf(ltime + (float)i) * 64.0f;
 		p->org[0] = origin[0] + bytedirs[i][0] * dist + forward[0] * 16;
 		p->org[1] = origin[1] + bytedirs[i][1] * dist + forward[1] * 16;
 		p->org[2] = origin[2] + bytedirs[i][2] * dist + forward[2] * 16;
@@ -1829,11 +1789,7 @@ CL_BfgParticles(entity_t *ent)
 	int i;
 	cparticle_t *p;
 	float sp, sy, cp, cy;
-#ifdef PLATFORM_DC
-	shz_sincos_t sc;
-#else
-	float angle;
-#endif
+	mk_sincos_t sc;
 
 	vec3_t forward;
 	float dist = 64;
@@ -1857,23 +1813,14 @@ CL_BfgParticles(entity_t *ent)
 
 	for (i = 0; i < NUMVERTEXNORMALS; i++)
 	{
-#ifdef PLATFORM_DC
-		/* Two FSCA pairs instead of 4 double libm calls, per
+		/* Two sin/cos pairs instead of 4 double libm calls, per
 		 * particle per frame while the effect lives. */
-		sc = shz_sincosf(ltime * avelocities[i][0]);
+		sc = MK_Sincosf(ltime * avelocities[i][0]);
 		sy = sc.sin;
 		cy = sc.cos;
-		sc = shz_sincosf(ltime * avelocities[i][1]);
+		sc = MK_Sincosf(ltime * avelocities[i][1]);
 		sp = sc.sin;
 		cp = sc.cos;
-#else
-		angle = ltime * avelocities[i][0];
-		sy = (float)sin(angle);
-		cy = (float)cos(angle);
-		angle = ltime * avelocities[i][1];
-		sp = (float)sin(angle);
-		cp = (float)cos(angle);
-#endif
 
 		forward[0] = cp * cy;
 		forward[1] = cp * sy;
@@ -1890,11 +1837,7 @@ CL_BfgParticles(entity_t *ent)
 		active_particles = p;
 
 		p->time = time;
-#ifdef PLATFORM_DC
-		dist = shz_sinf(ltime + (float)i) * 64.0f;
-#else
-		dist = (float)sin(ltime + i) * 64;
-#endif
+		dist = sinf(ltime + (float)i) * 64.0f;
 		p->org[0] = ent->origin[0] + bytedirs[i][0] * dist + forward[0] * 16;
 		p->org[1] = ent->origin[1] + bytedirs[i][1] * dist + forward[1] * 16;
 		p->org[2] = ent->origin[2] + bytedirs[i][2] * dist + forward[2] * 16;
@@ -2428,9 +2371,7 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 	vec3_t right, up;
 	float i;
 	float c, s;
-#ifdef PLATFORM_DC
-	shz_sincos_t sc;
-#endif
+	mk_sincos_t sc;
 	vec3_t dir;
 	float ltime;
 	float step = 32.0f, rstep;
@@ -2484,16 +2425,11 @@ CL_Heatbeam(vec3_t start, vec3_t forward)
 			p->time = time;
 			VectorClear(p->accel);
 			variance = 0.5f;
-#ifdef PLATFORM_DC
-		/* One FSCA pair per particle instead of 2 double libm calls.
-		 * Heat beam persists across frames while firing. */
-		sc = shz_sincosf(rot);
-		c = sc.cos * variance;
-		s = sc.sin * variance;
-#else
-			c = (float)cos(rot) * variance;
-			s = (float)sin(rot) * variance;
-#endif
+			/* One sin/cos pair per particle instead of 2 double libm
+			 * calls. Heat beam persists across frames while firing. */
+			sc = MK_Sincosf(rot);
+			c = sc.cos * variance;
+			s = sc.sin * variance;
 
 			/* trim it so it looks like it's starting at the origin */
 			if (i < 10)
@@ -2665,11 +2601,7 @@ CL_TrackerTrail(vec3_t start, vec3_t end, int particleColor)
 		p->alphavel = -2.0f;
 		p->color = particleColor;
 		dist = DotProduct(move, forward);
-#ifdef PLATFORM_DC
-		VectorMA(move, 8.0f * shz_cosf(dist), up, p->org);
-#else
 		VectorMA(move, 8.0f * cosf(dist), up, p->org);
-#endif
 
 		for (j = 0; j < 3; j++)
 		{

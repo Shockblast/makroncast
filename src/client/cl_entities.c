@@ -635,11 +635,7 @@ CL_AddPacketEntities(frame_t *frame)
 					float intensity, phase;
 
 					phase = (float)cl.time * 0.002f;
-#ifdef PLATFORM_DC
-					intensity = 50.0f + (500.0f * (shz_sinf(phase) + 1.0f));
-#else
 					intensity = 50.0f + (500.0f * (sinf(phase) + 1.0f));
-#endif
 					V_AddLight(ent.origin, intensity, -1.0f, -1.0f, -1.0f);
 				}
 				else
@@ -773,13 +769,8 @@ AdaptFov(float fov, float w, float h)
 	 * The code below is equivalent but precalculates a few values and
 	 * converts between degrees and radians when needed.
 	 */
-#ifdef PLATFORM_DC
-	return (shz_atanf(shz_tanf(fov / 360.0f * pi) * (w / h * 0.75f)) /
-		pi * 360.0f);
-#else
 	return (atanf(tanf(fov / 360.0f * pi) * (w / h * 0.75f)) /
 		pi * 360.0f);
-#endif
 }
 
 /*

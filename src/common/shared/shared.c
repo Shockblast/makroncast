@@ -75,14 +75,10 @@ AngleVectors2(const vec3_t value1, vec3_t angles)
 
 		if (value1[0])
 		{
-#ifdef PLATFORM_DC
-			/* Float-only (FPSCR.PR=1 hazard + FSCA speed): shz_atan2f
-			 * matches libm within 1.4e-5 rad; the -0/+pi edge case
-			 * folds to the same yaw via the yaw < 0 fixup below. */
-			yaw = SHZ_RAD_TO_DEG(shz_atan2f(value1[1], value1[0]));
-#else
+			/* Float-only (FPSCR.PR=1 hazard): arch_sh4.h maps atan2f to
+			 * sh4zam's FSCA/FPU version; the -0/+pi edge case folds to
+			 * the same yaw via the yaw < 0 fixup below. */
 			yaw = atan2f(value1[1], value1[0]) * 180.0f / (float)M_PI;
-#endif
 		}
 
 		else if (value1[1] > 0)
@@ -100,13 +96,8 @@ AngleVectors2(const vec3_t value1, vec3_t angles)
 			yaw += 360;
 		}
 
-#ifdef PLATFORM_DC
-		forward = shz_sqrtf(value1[0] * value1[0] + value1[1] * value1[1]);
-		pitch = SHZ_RAD_TO_DEG(shz_atan2f(value1[2], forward));
-#else
 		forward = sqrtf(value1[0] * value1[0] + value1[1] * value1[1]);
 		pitch = atan2f(value1[2], forward) * 180.0f / (float)M_PI;
-#endif
 
 		if (pitch < 0)
 		{

@@ -1175,6 +1175,7 @@ static void
 Weapon_HyperBlaster_Fire(edict_t *ent)
 {
 	float rotation;
+	mk_sincos_t sc;
 	vec3_t offset;
 	int effect;
 	int damage;
@@ -1205,19 +1206,13 @@ Weapon_HyperBlaster_Fire(edict_t *ent)
 		}
 		else
 		{
-#ifdef PLATFORM_DC
-			/* FSCA pair instead of 2 double libm calls: gun kick runs
-			 * per frame while firing, in the poison window for FTRV. */
-			rotation = (ent->client->ps.gunframe - 5) * 2.0f * SHZ_F_PI / 6.0f;
-			offset[0] = -4.0f * shz_sinf(rotation);
+			/* One sin/cos pair instead of 2 double libm calls: gun kick
+			 * runs per frame while firing, in the poison window for FTRV. */
+			rotation = (ent->client->ps.gunframe - 5) * 2.0f * (float)M_PI / 6.0f;
+			sc = MK_Sincosf(rotation);
+			offset[0] = -4.0f * sc.sin;
 			offset[1] = 0;
-			offset[2] = 4.0f * shz_cosf(rotation);
-#else
-			rotation = (ent->client->ps.gunframe - 5) * 2 * M_PI / 6;
-			offset[0] = -4 * sin(rotation);
-			offset[1] = 0;
-			offset[2] = 4 * cos(rotation);
-#endif
+			offset[2] = 4.0f * sc.cos;
 
 			if ((ent->client->ps.gunframe == 6) ||
 				(ent->client->ps.gunframe == 9))
