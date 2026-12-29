@@ -33,6 +33,7 @@ int gl_raw_texnum;
 static int draw_last_8_w = 0, draw_last_8_h = 0;
 static int draw_last_16_w = 0, draw_last_16_h = 0;
 static byte *vid_buffer_indexed = NULL;
+static size_t vid_buffer_indexed_size = 0;
 static byte *vid_buffer_rgb = NULL;
 #ifdef PLATFORM_DC
 static size_t vid_buffer_rgb_size = 0;
@@ -53,6 +54,7 @@ void R_DrawFreeCinematicBuffer(void)
 		Z_Free(vid_buffer_indexed);
 		vid_buffer_indexed = NULL;
 	}
+	vid_buffer_indexed_size = 0;
 
 	if (vid_buffer_rgb)
 	{
@@ -561,9 +563,12 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 
 	if (bits == 8)
 	{
-		if (!vid_buffer_indexed)
+		size_t need8 = (size_t)cols * (size_t)rows * 4;
+		if (!vid_buffer_indexed || vid_buffer_indexed_size < need8)
 		{
-			vid_buffer_indexed = (byte *)Z_TagMalloc(cols * rows * 4, TAG_CINEMATIC);
+			if (vid_buffer_indexed) Z_Free(vid_buffer_indexed);
+			vid_buffer_indexed = (byte *)Z_TagMalloc(need8, TAG_CINEMATIC);
+			vid_buffer_indexed_size = vid_buffer_indexed ? need8 : 0;
 			if (!vid_buffer_indexed) return;
 		}
 
@@ -591,9 +596,12 @@ R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows, const byte *dat
 	sh = NextPOT(rows);
 	if (gl_config.palettedtexture && bits == 8)
 	{
-		if (!vid_buffer_indexed)
+		size_t need8 = (size_t)sw * (size_t)sh;
+		if (!vid_buffer_indexed || vid_buffer_indexed_size < need8)
 		{
-			vid_buffer_indexed = (byte *)Z_TagMalloc(512 * 512, TAG_CINEMATIC);
+			if (vid_buffer_indexed) Z_Free(vid_buffer_indexed);
+			vid_buffer_indexed = (byte *)Z_TagMalloc(need8, TAG_CINEMATIC);
+			vid_buffer_indexed_size = vid_buffer_indexed ? need8 : 0;
 			if (!vid_buffer_indexed) return;
 		}
 

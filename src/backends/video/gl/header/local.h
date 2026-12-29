@@ -51,8 +51,8 @@ void qGL_DeleteTextures(GLsizei n, const GLuint *q2_ids);
 void qGL_ClearTextureMap(void);
 #ifdef DC_GLDC
 #define glBindTexture(target, name) (glBindTexture)(target, qGL_TextureID(name))
-#endif
 #define glDeleteTextures(n, names) qGL_DeleteTextures(n, names)
+#endif
 
 #ifdef DC_GLDC
 #ifndef GL_TEXTURE_TWIDDLE_KOS
@@ -152,6 +152,7 @@ typedef enum
 	buf_mtex,
 	buf_alpha,
 	buf_alias,
+	buf_flare,
 	buf_flash,
 	buf_shadow
 } buffered_draw_t;

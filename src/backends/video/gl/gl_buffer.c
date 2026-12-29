@@ -147,6 +147,11 @@ R_ApplyGLBuffer(void)
 		case buf_alias:
 			batch_flags |= bat_alias | bat_color;
 			break;
+		case buf_flare:
+			batch_flags |= bat_color;
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			break;
 		case buf_flash:
 			batch_flags |= bat_color;
 			/* fall through */
@@ -305,6 +310,10 @@ R_ApplyGLBuffer(void)
 		glDisable(GL_BLEND);
 		glEnable(GL_DEPTH_TEST);
 	}
+	else if (gl_buf.type == buf_flare)
+	{
+		glDisable(GL_BLEND);
+	}
 
 	if (batch_flags & bat_texenv)
 	{
@@ -439,6 +448,15 @@ void
 R_SetBufferIndices(GLenum primitive, GLuint vertices_num)
 {
 	int i;
+
+	if (vertices_num < 3)
+	{
+		return;
+	}
+	if (vertices_num > gl_buf.vtx_capacity)
+	{
+		return;
+	}
 
 	if ( vtx_ptr + vertices_num >= gl_buf.vtx_capacity ||
 		idx_ptr + ( (vertices_num - 2) * 3 ) >= gl_buf.idx_capacity )

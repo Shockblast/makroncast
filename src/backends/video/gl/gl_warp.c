@@ -355,6 +355,10 @@ R_AddSkySurface(msurface_t *fa)
 	/* calculate vertex values for sky box */
 	for (p = fa->polys; p; p = p->next)
 	{
+		if (p->numverts <= 0 || p->numverts > MAX_CLIP_VERTS)
+		{
+			continue;
+		}
 		for (i = 0; i < p->numverts; i++)
 		{
 			VectorSubtract(p->verts[i], r_origin, verts[i]);

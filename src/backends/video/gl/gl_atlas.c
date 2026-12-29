@@ -119,7 +119,7 @@ void R_InitAtlas(const char *def_path)
 			if (n_first == 1 && strcmp(first_word, "atlas") == 0)
 			{
 				/* New atlas section header */
-				int n = sscanf(line, "%*s %s %d %d",
+				int n = sscanf(line, "%*s %63s %d %d",
 					       atlas_pvr, &atlas_w, &atlas_h);
 				if (n != 3)
 				{
@@ -168,7 +168,7 @@ void R_InitAtlas(const char *def_path)
 			image_t *image;
 			int n;
 
-			n = sscanf(line, "%s %d %d %d %d", name, &x, &y, &w, &h);
+			n = sscanf(line, "%63s %d %d %d %d", name, &x, &y, &w, &h);
 			if (n != 5)
 			{
 				Com_DPrintf("R_InitAtlas: Invalid entry: %s\n", line);

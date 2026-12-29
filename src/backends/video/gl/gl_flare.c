@@ -104,7 +104,7 @@ static void R_DrawLensGhosts(const vec3_t origin, float dist, float size,
 		VectorScale(vup, gsize, up);
 
 		R_FlareBufferColor(color, intens, alpha, rgba);
-		R_UpdateGLBuffer(buf_alias, tex->texnum, 0, RF_TRANSLUCENT, 1.0f);
+		R_UpdateGLBuffer(buf_flare, tex->texnum, 0, 0, 1.0f);
 		R_Bind(tex->texnum);
 		sl = tex->sl; tl = tex->tl; sh = tex->sh; th = tex->th;
 
@@ -197,7 +197,7 @@ void R_RenderFlares(void)
 		intens = r_flare_intens ? r_flare_intens->value : 1.5f;
 		R_FlareBufferColor(fl->color, intens, fade, rgba);
 
-		R_UpdateGLBuffer(buf_alias, tex->texnum, 0, RF_TRANSLUCENT, 1.0f);
+		R_UpdateGLBuffer(buf_flare, tex->texnum, 0, 0, 1.0f);
 		R_Bind(tex->texnum);
 		sl = tex->sl; tl = tex->tl; sh = tex->sh; th = tex->th;
 

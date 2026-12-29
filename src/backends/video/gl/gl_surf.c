@@ -667,15 +667,23 @@ void R_DrawAlphaSurfaces(void)
 
 	alpha_bucket_t buckets[MAX_ALPHA_BUCKETS];
 	int num_buckets = 0;
+	msurface_t *overflow_head = NULL;
+	msurface_t *overflow_tail = NULL;
 	Mem_Zero(buckets, sizeof(buckets));
 
 	// Group transparent surfaces by texture in O(N) to minimize state changes
 	for (s = r_alpha_surfaces; s; s = next)
 	{
-		next = s->texturechain;
-		int texnum = s->texinfo->image->texnum;
+		int texnum;
 		int bucket_idx = -1;
 		int i;
+
+		next = s->texturechain;
+		if (!s->texinfo || !s->texinfo->image)
+		{
+			continue;
+		}
+		texnum = s->texinfo->image->texnum;
 
 		for (i = 0; i < num_buckets; i++)
 		{
@@ -692,9 +700,9 @@ void R_DrawAlphaSurfaces(void)
 			buckets[bucket_idx].texnum = texnum;
 		}
 
+		s->texturechain = NULL;
 		if (bucket_idx != -1)
 		{
-			s->texturechain = NULL;
 			if (!buckets[bucket_idx].head)
 			{
 				buckets[bucket_idx].head = s;
@@ -704,6 +712,16 @@ void R_DrawAlphaSurfaces(void)
 				buckets[bucket_idx].tail->texturechain = s;
 			}
 			buckets[bucket_idx].tail = s;
+		}
+		else
+		{
+			/* >16 distinct translucent textures: keep them in an
+			 * overflow chain instead of silently dropping them. */
+			if (!overflow_head)
+				overflow_head = s;
+			else
+				overflow_tail->texturechain = s;
+			overflow_tail = s;
 		}
 	}
 
@@ -753,6 +771,22 @@ void R_DrawAlphaSurfaces(void)
 			{
 				R_DrawGLPoly(s);
 			}
+		}
+	}
+	for (s = overflow_head; s; s = s->texturechain)
+	{
+		c_brush_polys++;
+		alpha = (s->texinfo->flags & SURF_TRANS33) ? 0.33f :
+			((s->texinfo->flags & SURF_TRANS66) ? 0.66f : 1.0f);
+		R_UpdateGLBuffer(buf_alpha, s->texinfo->image->texnum, 0,
+			(s->flags & SURF_DRAWTURB) ? SURF_DRAWTURB : 0, alpha);
+		if (s->flags & SURF_DRAWTURB)
+		{
+			R_EmitWaterPolys(s);
+		}
+		else
+		{
+			R_DrawGLPoly(s);
 		}
 	}
 	R_ApplyGLBuffer();
@@ -1172,7 +1206,7 @@ R_DrawInlineBModel(entity_t *currententity, const model_t *currentmodel)
 		{
 			if (k >= limit)
 				continue;
-			R_MarkLightsEntity(currententity, lt, 1 << k,
+			R_MarkLightsEntity(currententity, lt, 1u << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);
 		}
@@ -1458,7 +1492,7 @@ R_GetBrushesLighting(void)
 		{
 			if (k >= R_DlightWorldLimit())
 				continue;
-			R_MarkLightsEntity(currententity, lt, 1 << k,
+			R_MarkLightsEntity(currententity, lt, 1u << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);
 		}
@@ -1724,7 +1758,7 @@ R_RenderDlightsQ3(void)
 				{
 					continue;
 				}
-				if (!(surf->dlightbits & (1 << lnum)))
+				if (!(surf->dlightbits & (1u << lnum)))
 				{
 					continue;
 				}
