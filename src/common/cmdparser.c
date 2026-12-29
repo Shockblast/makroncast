@@ -128,31 +128,26 @@ Cbuf_AddText(const char *text)
 void
 Cbuf_InsertText(char *text)
 {
-	char *temp;
-	int templen;
+	size_t l;
 
-	/* copy off any commands still remaining in the exec buffer */
-	templen = cmd_text.cursize;
+	l = strlen(text);
 
-	if (templen)
+	if ((size_t)cmd_text.cursize + l >= (size_t)cmd_text.maxsize)
 	{
-		temp = Z_AllocRaw(templen);
-		memcpy(temp, cmd_text.data, templen);
-		SZ_Clear(&cmd_text);
-	}
-	else
-	{
-		temp = NULL;
+		Com_Printf("Cbuf_AddText: overflow\n");
+		return;
 	}
 
-	/* add the entire text of the file */
-	Cbuf_AddText(text);
-
-	/* add the copied off data */
-	if (templen)
+	if (l)
 	{
-		SZ_Write(&cmd_text, temp, templen);
-		Z_Free(temp);
+		if (cmd_text.cursize > 0)
+		{
+			memmove(cmd_text.data + l, cmd_text.data,
+				(size_t)cmd_text.cursize);
+		}
+
+		memcpy(cmd_text.data, text, l);
+		cmd_text.cursize += (int)l;
 	}
 }
 
