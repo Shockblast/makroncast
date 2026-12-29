@@ -12,10 +12,11 @@ Referencias usadas:
 - `/home/daniel/Documents/projects/reference/sh4zam` (trig/atan2/floor/etc. float).
 - Historial del repo (`1455a693`, `69542998`: FPSCR.PR=0 / trig float-only previos).
 
-Estado: **cerrado en código** — lotes 1–4 aplicados y compilados (PC/DC debug
+Estado: **cerrado en código** — lotes 1–5 aplicados y compilados (PC/DC debug
 y release) + `./mkdc lint`; pendiente validación en HW/Flycast de usuario.
 Ver *Estado de cierre*. Incluye O4 (cache del statusbar), O6 (scaneo de cheats
-por cambio) y O8 (endurecimiento del PCX compartido de `refresh`).
+por cambio), O8 (endurecimiento del PCX compartido de `refresh`) y la
+centralización del bridge matemático en `arch_sh4.h`/`arch_pc.h` (lote 5).
 
 Cada hallazgo tiene un ID (`B*` = bug/riesgo, `O*` = optimización) para ir
 cerrándolos uno a uno. Las líneas son las del árbol en el momento de la
@@ -168,6 +169,35 @@ revisión y pueden moverse al aplicar cambios.
   cacheado (`ok=1200 fail=0`), incluyendo statusbars single/dm, todos los
   comandos, `client`/`ctf`, `if` anidados, índices inválidos y cambios de
   layout entre frames.
+
+### Lote 5 — consolidación del bridge matemático (2026-12-29)
+
+- **Problema:** había muchos `#ifdef PLATFORM_DC` en código compartido para
+  elegir entre `shz_sinf`/`shz_sqrtf`/etc. y la libm float, aunque
+  `arch_sh4.h` ya existe justamente para mapear las funciones estándar.
+- **Bridge:**
+  - `arch_sh4.h` amplía el shadowing de libm float a `sinf`, `cosf`, `tanf`,
+    `asinf`, `acosf`, `atanf`, `atan2f`, `ceilf`, `floorf`, `fmodf`
+    (además de `sqrtf`/`fabsf` ya presentes) usando los drop-in de SH4ZAM.
+  - Se añade el par `mk_sincos_t` + `MK_Sincosf(x)`: en SH-4 es
+    `shz_sincos_t`/`shz_sincosf` (un solo FSCA); en PC es un struct con
+    `sinf`/`cosf` float.
+- **Limpieza:** eliminados los `#ifdef PLATFORM_DC` redundantes en
+  `common/shared/shared.c` (`AngleVectors2`), `cl_tempentities.c`,
+  `cl_view.c`, `cl_entities.c`, `cl_effects.c` (pares sin/cos y `sinf`),
+  `game/player/weapon.c`, `game/player/view.c`,
+  `backends/video/refresh/r_light.c` y `backends/video/gl/gl_light.c`.
+  El código compartido vuelve a usar llamadas float estándar.
+- **Se mantienen a propósito** los `#ifdef PLATFORM_DC` de algoritmos
+  específicos, no de alias matemáticos: `shz_inv_sqrtf`/`shz_mag_sqr3f`
+  en `VectorNormalize`/`VectorLength`/`VectorLengthSquared` (FSRRA/FIPR
+  con precisión/rendimiento propios), `shz_invf` en `r_light.c`
+  (recíproco aproximado) y el presupuesto de partículas de `CL_RailTrail`.
+- **Verificación:** `./mkdc lint`, `./mkdc pc`, `./mkdc dc`,
+  `./mkdc pc --release` y `./mkdc dc --release` → OK. En DC los macros
+  conservan las mismas rutinas sh4zam que antes; en PC el único cambio
+  funcional es que los pares trigonométricos de efectos pasan a `sinf`/
+  `cosf` float (ya sin `double` en rutas de partículas).
 
 ### Verificación del lote
 
