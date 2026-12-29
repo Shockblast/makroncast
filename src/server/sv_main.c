@@ -507,6 +507,7 @@ SV_Frame(int usec)
 	SV_RunGameFrame();
 
 	/* send messages back to the clients that had packets read this frame */
+	sv.events_cleared = false;
 	SV_SendClientMessages();
 
 	/* if not optimizing, send all messages here */
@@ -522,7 +523,10 @@ SV_Frame(int usec)
 	Master_Heartbeat();
 
 	/* clear teleport flags, etc for next frame */
-	SV_PrepWorldFrame();
+	if (!sv.events_cleared)
+	{
+		SV_PrepWorldFrame();
+	}
 
 	Metrics_End();
 }

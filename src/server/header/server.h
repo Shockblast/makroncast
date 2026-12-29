@@ -105,6 +105,7 @@ typedef struct
 	fileHandle_t demofile;
 	int demofile_left;
 	qboolean timedemo;
+	qboolean events_cleared; /* true if SV_BuildClientFrame cleared events */
 } server_t;
 
 typedef enum

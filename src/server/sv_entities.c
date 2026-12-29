@@ -467,8 +467,16 @@ SV_BuildClientFrame(client_t *client)
 	int leafnum;
 	byte *clientphs;
 	byte *bitvector;
+	qboolean clear_events;
 
 	clientphs = NULL;
+
+	/* With a single client and no server demo recording, events can be
+	   cleared while walking the edicts here, avoiding the extra full
+	   sweep in SV_PrepWorldFrame (edicts are ~600 B apart, so each sweep
+	   costs a D-cache line per edict). */
+	clear_events = ((int)maxclients->value == 1) && !svs.demofile &&
+		(sv.state == ss_game);
 
 	clent = CL_EDICT(client);
 
@@ -498,12 +506,23 @@ SV_BuildClientFrame(client_t *client)
 	frame->num_entities = 0;
 	frame->first_entity = svs.next_client_entities;
 
+	if (clear_events)
+	{
+		EDICT_NUM(0)->s.event = 0;
+	}
+
 	ent = EDICT_NUM(1);
 
 	for (e = 1; e < num_edicts; e++, ent = (edict_t *)((byte *)ent + edict_size))
 	{
 		if (ent->svflags & SVF_NOCLIENT)
+		{
+			if (clear_events)
+			{
+				ent->s.event = 0;
+			}
 			continue;
+		}
 
 		if (!ent->s.modelindex && !ent->s.effects &&
 			!ent->s.sound && !ent->s.event)
@@ -518,7 +537,13 @@ SV_BuildClientFrame(client_t *client)
 			{
 				if (!ent->areanum2 ||
 					!CM_AreasConnected(clientarea, ent->areanum2))
+				{
+					if (clear_events)
+					{
+						ent->s.event = 0;
+					}
 					continue;
+				}
 			}
 
 			if (ent->s.renderfx & RF_BEAM)
@@ -531,7 +556,13 @@ SV_BuildClientFrame(client_t *client)
 				l = ent->clusternums[0];
 
 				if (!(clientphs[l >> 3] & (1 << (l & 7))))
+				{
+					if (clear_events)
+					{
+						ent->s.event = 0;
+					}
 					continue;
+				}
 			}
 			else
 			{
@@ -540,7 +571,13 @@ SV_BuildClientFrame(client_t *client)
 				if (ent->num_clusters == -1)
 				{
 					if (!CM_HeadnodeVisible(ent->headnode, bitvector))
+					{
+						if (clear_events)
+						{
+							ent->s.event = 0;
+						}
 						continue;
+					}
 				}
 				else
 				{
@@ -553,7 +590,13 @@ SV_BuildClientFrame(client_t *client)
 					}
 
 					if (i == ent->num_clusters)
+					{
+						if (clear_events)
+						{
+							ent->s.event = 0;
+						}
 						continue;
+					}
 				}
 
 				if (!ent->s.modelindex)
@@ -563,7 +606,13 @@ SV_BuildClientFrame(client_t *client)
 					VectorSubtract(org, ent->s.origin, delta);
 
 					if (DotProduct(delta, delta) > 400.0f * 400.0f)
+					{
+						if (clear_events)
+						{
+							ent->s.event = 0;
+						}
 						continue;
+					}
 				}
 			}
 		}
@@ -581,12 +630,22 @@ SV_BuildClientFrame(client_t *client)
 		if (ent->owner == clent)
 			state->solid = 0;
 
+		if (clear_events)
+		{
+			ent->s.event = 0;
+		}
+
 		svs.next_client_entities++;
 		if (svs.next_client_entities >= svs.num_client_entities)
 		{
 			svs.next_client_entities = 0;
 		}
 		frame->num_entities++;
+	}
+
+	if (clear_events)
+	{
+		sv.events_cleared = true;
 	}
 }
 
