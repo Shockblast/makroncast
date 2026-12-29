@@ -4,7 +4,7 @@
 Objetivo: auditoría de corrección, seguridad y rendimiento en SH-4/Dreamcast,
 con foco en rutas calientes (`collision.c`, `pmove.c`, `shared.c`, `cmdparser.c`).
 
-Estado: **en ejecución — primer lote de alto impacto aplicado y compilado**
+Estado: **en ejecución — lotes 1 (alto impacto) y 2 (arreglos pequeños) aplicados y compilados**
 (ver *Estado de cierre*).
 Cada hallazgo tiene un ID (`B*` = bug/riesgo, `O*` = optimización) para ir
 cerrándolos uno a uno.
@@ -18,16 +18,16 @@ cerrándolos uno a uno.
 | B1 | Bug/perf DC | `collision.c`, `pmove.c`, `frame.c`, `shared.h` | Operaciones `double` en rutas calientes (FPSCR.PR / FTRV-FIPR + coste SH-4) | Alta | Hecho |
 | B2 | Bug memoria | `collision.c` | Overflow de `dcname[MAX_QPATH]` en `CM_TryLoadMCBSP` | Alta | Hecho |
 | B3 | Bug stack/perf | `collision.c` | `int leafs[1024]` (4 KB) en el stack de cada `CM_BoxTrace` | Alta | Hecho |
-| B4 | Bug memoria | `shared.c` | `Q_strdel` lee `n-1` bytes fuera del buffer | Media (latente) | Pendiente |
-| B5 | Bug lógico | `cmdparser.c` | `Cmd_MacroExpandString` sobreestima `len` tras expandir | Media | Pendiente |
+| B4 | Bug memoria | `shared.c` | `Q_strdel` lee `n-1` bytes fuera del buffer | Media (latente) | Hecho |
+| B5 | Bug lógico | `cmdparser.c` | `Cmd_MacroExpandString` sobreestima `len` tras expandir | Media | Hecho |
 | B6 | Bug crash | `memory.h`, `movemsg.c` | `SZ_GetSpace` devuelve NULL y `MSG_Write*` lo desreferencia | Alta | Hecho |
-| B7 | Bug lógico | `cmdparser.c` | `Cmd_AddCommand` elimina comando en colisión con cvar en vez de fallar | Media | Pendiente |
-| B8 | Bug validación | `vmusave.c` | `mkvl_parse` no aplica topes de counts; `mkvl_payload_len` no comprueba punteros | Media/Alta | Pendiente |
-| B9 | Bug memoria | `collision.c` | OOB read en `CM_DecompressVis`; `CM_ClusterPVS/PHS` sin guardas de vis | Media | Pendiente |
-| B10 | Bug límites | `collision.c` | Off-by-one en áreas/portales (`CM_SetAreaPortalState`, `CM_AreasConnected`, `CM_WriteAreaBits`) | Media | Pendiente |
+| B7 | Bug lógico | `cmdparser.c` | `Cmd_AddCommand` elimina comando en colisión con cvar en vez de fallar | Media | Hecho |
+| B8 | Bug validación | `vmusave.c` | `mkvl_parse` no aplica topes de counts; `mkvl_payload_len` no comprueba punteros | Media/Alta | Hecho |
+| B9 | Bug memoria | `collision.c` | OOB read en `CM_DecompressVis`; `CM_ClusterPVS/PHS` sin guardas de vis | Media | Hecho |
+| B10 | Bug límites | `collision.c` | Off-by-one en áreas/portales (`CM_SetAreaPortalState`, `CM_AreasConnected`, `CM_WriteAreaBits`) | Media | Hecho |
 | B11 | Revisar intención | `collision.c` | Cache de `CM_LoadMap` solo retorna en `clientload`; server recarga mismo mapa | Media | Pendiente |
-| B12 | Hardening | `collision.c` | `headnode` negativo / children MCB sin validar rango | Media | Pendiente |
-| B13 | Menores | varios | `Q_log2` (-1), `assert("...")`, strings vacíos, aliasing, `usec` overflow, dedicado | Baja | Pendiente |
+| B12 | Hardening | `collision.c` | `headnode` negativo / children MCB sin validar rango | Media | Hecho |
+| B13 | Menores | varios | `Q_log2` (-1), `assert("...")`, strings vacíos, aliasing, `usec` overflow, dedicado | Baja | Hecho |
 | O1 | Optimización | `collision.c` | Fast-path axial en `CM_ClipBoxToBrush` / `CM_TestBoxInBrush` | Alta | Hecho |
 | O2 | Optimización | `shared.c` | `Little*`/`Big*` por puntero a función → inline/macro endian | Media | Pendiente |
 | O3 | Optimización | `cmdparser.c` | `Cmd_TokenizeString`: evitar malloc/free por token | Media | Pendiente |
@@ -35,7 +35,7 @@ cerrándolos uno a uno.
 | O5 | Optimización | `cmdparser.c` | `Cbuf_Execute` con buffers de stack (2 KB) y `strlen` doble | Media | Pendiente |
 | O6 | Optimización | `frame.c` | Evitar doble en escalado temporal y `round` por frame | Media | Pendiente |
 | O7 | Optimización | `memory.h`, `argproc.c` | `Z_AllocRaw` para `CopyString`/calloc innecesario | Baja/Media | Pendiente |
-| O8 | Robustez | `memory.c` | `Mem_GetMCBScratch` no recuerda capacidad | Baja | Pendiente |
+| O8 | Robustez | `memory.c` | `Mem_GetMCBScratch` no recuerda capacidad | Baja | Hecho |
 
 ---
 
@@ -70,6 +70,46 @@ Verificación del lote:
 - `./mkdc dc` → OK (`makroncast_dc_pvr_aica_debug.bin` / release).
 - Pendiente validación HW/Flycast de movimiento/colisión (rampas,
   escaleras, agua, `base1`/`base2`) y métricas A/B.
+
+### Lote 2 — arreglos pequeños (2026-12-29)
+
+- **B4 — Hecho.** `Q_strdel` mueve `len - i - n + 1` bytes.
+- **B5 — Hecho.** `Cmd_MacroExpandString` recalcula `len = i + j + strlen(start)`
+  tras cada expansión; deja de escanear bytes rancios de `expanded`.
+- **B7 — Hecho.** `Cmd_AddCommand` imprime error y retorna si el nombre ya es
+  un cvar (en vez de eliminar el comando).
+- **B8 — Hecho.** `vmusave.c`: topes `MKVL_MAX_K2/K5/K6/K7/K8/K9/K10` en
+  `mkvl_parse` (se añadió `MKVL_MAX_K7=8` y se usó en `savegame_vmubuild.c`),
+  validación de punteros de `mons/k2/k5/k6/k7/k8` y `spawnpoint` con `memchr`
+  en `mkvl_payload_len`; `mkvl_build` calcula `mkvl_payload_len` una vez.
+- **B9 — Hecho.** `CM_DecompressVis` comprueba `in + 1 >= end` antes de leer
+  el par; `CM_ClusterPVS/PHS` hacen cero la fila si no hay vis o el cluster
+  está fuera de rango.
+- **B10 — Hecho.** Límites `>=`/`< 0` y comprobación de punteros en
+  `CM_SetAreaPortalState`, `CM_AreasConnected` y `CM_WriteAreaBits`.
+- **B12 — Hecho.** Validación de `headnode` negativo en `CM_PointLeafnum_r`/
+  `CM_BoxLeafnums_headnode`; `CM_TransformedPointContents` guarda `!numnodes`;
+  children de nodos validados en `CMod_LoadNodes` y `MCB_LoadNodes`;
+  `MCB_FindSections` sin overflow de `ofs + len`; visibilidad con alloc mínimo
+  de 4 bytes en ambos loaders.
+- **B13 — Hecho.** `Q_log2` con `val <= 0`; `Swap_Init` usa `Sys_Error`;
+  `COM_FileBase`/`COM_FilePath`/`COM_DefaultExtension` con entrada vacía;
+  `IS_NAN` sin puntero, `Q_fabs` con unión; `MSG_ReadLong` sin shift con signo;
+  `Com_EndRedirect` nulo-safe y `Com_Printf` redirect acota `msg` al buffer;
+  `Qcommon_Mainloop` clampa `delta` a `[0, 1 s]`; `Qcommon_Frame` dedicado
+  informa `Metrics_EndFrame` y usa `pfps = 60` si `cl_maxfps <= 0`;
+  `Metrics_EndFrame` también en las salidas por `setjmp`.
+- **O8 — Hecho.** `Mem_GetMCBScratch` recuerda la capacidad y devuelve NULL si
+  se pide un tamaño mayor (y rechaza `bytes <= 0`).
+- **O5 (parcial) — Hecho.** `Cbuf_AddText` reutiliza el `strlen` ya calculado;
+  el resto de O5 (buffers estáticos de `Cbuf_Execute`) queda pendiente.
+
+Verificación del lote:
+- `./mkdc lint` → OK.
+- `./mkdc pc` → OK.
+- `./mkdc dc` → OK.
+- Pendiente prueba en juego/HW del lote 2 (mapas, guardado/carga VMU,
+  consola/menú, y casos de error).
 
 ---
 
