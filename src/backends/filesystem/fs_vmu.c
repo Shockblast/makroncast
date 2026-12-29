@@ -345,20 +345,34 @@ FS_VMU_DCName(char *out, size_t outlen, const char *slot)
 	}
 }
 
-/* Blocks already held by this file on the card (0 = missing/unreadable).
-   Overwriting reuses them, so the free-space check must count them. */
-static int
-FS_VMU_ExistingBlocks(maple_device_t *dev, const char *name)
+/* One directory pass for both pieces of metadata a write needs: the blocks
+   already held by this file (overwriting reuses them, so the free-space
+   check must count them) and whether the legacy filename still exists
+   (skip the extra vmufs_delete setup/write when there is nothing to remove). */
+static void
+FS_VMU_CardScan(maple_device_t *dev, const char *name, const char *legacy,
+	int *existing_blocks, qboolean *legacy_found)
 {
 	vmu_dir_t *dirs = NULL;
 	int ndirs = 0;
 	int i;
 	int blocks = 0;
+	qboolean found_legacy = false;
+	qboolean check_legacy;
 	char fn[VMU_FILENAME_SIZE + 1];
+
+	if (existing_blocks)
+		*existing_blocks = 0;
+	if (legacy_found)
+		*legacy_found = false;
+	if (!dev || !name)
+		return;
+
+	check_legacy = (legacy && strcmp(legacy, name) != 0);
 
 	if (vmufs_readdir(dev, &dirs, &ndirs) < 0)
 	{
-		return 0;
+		return;
 	}
 
 	for (i = 0; i < ndirs; i++)
@@ -371,15 +385,21 @@ FS_VMU_ExistingBlocks(maple_device_t *dev, const char *name)
 		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
 		fn[VMU_FILENAME_SIZE] = '\0';
 
-		if (!strcmp(fn, name))
+		if (blocks == 0 && strcmp(fn, name) == 0)
 		{
 			blocks = (int)dirs[i].filesize;
-			break;
+		}
+		if (check_legacy && strcmp(fn, legacy) == 0)
+		{
+			found_legacy = true;
 		}
 	}
 
 	free(dirs);
-	return blocks;
+	if (existing_blocks)
+		*existing_blocks = blocks;
+	if (legacy_found)
+		*legacy_found = found_legacy;
 }
 
 /* BCD byte -> decimal (0..99), -1 when not valid BCD. */
@@ -422,12 +442,14 @@ FS_VMU_StripVMS(uint8_t *file, int fsize, size_t *paylen)
 
 	dlen = (uint32_t)file[72] | ((uint32_t)file[73] << 8) |
 		((uint32_t)file[74] << 16) | ((uint32_t)file[75] << 24);
-	total = hdr + dlen;
 
-	if ((total > (size_t)fsize) || (file[68] != 0))
+	if ((file[68] != 0) || (file[69] != 0) ||
+		(hdr > (size_t)fsize) ||
+		(dlen > (uint32_t)((size_t)fsize - hdr)))
 	{
 		return -1;
 	}
+	total = hdr + (size_t)dlen;
 
 	want = (uint16_t)file[70] | ((uint16_t)file[71] << 8);
 	save = want;
@@ -599,6 +621,7 @@ static int fs_vmu_lcd_gameplay_h = 0;
 static int fs_vmu_lcd_gameplay_stride = 0;
 static int fs_vmu_lcd_gameplay_frames = 0;
 static int fs_vmu_lcd_gameplay_frame = -1;
+static int fs_vmu_lcd_gameplay_next_ms = 0;
 static qboolean fs_vmu_lcd_gameplay_tried = false;
 
 /* What is physically on the VMU LCD right now (so we know when it must be
@@ -663,6 +686,7 @@ FS_VMU_LCDGameplayStop(void)
 	fs_vmu_lcd_gameplay_stride = 0;
 	fs_vmu_lcd_gameplay_frames = 0;
 	fs_vmu_lcd_gameplay_frame = -1;
+	fs_vmu_lcd_gameplay_next_ms = 0;
 	fs_vmu_lcd_gameplay_tried = false;
 }
 
@@ -750,6 +774,7 @@ FS_VMU_LCDGameplayLoad(void)
 	fs_vmu_lcd_gameplay_stride = stride;
 	fs_vmu_lcd_gameplay_frames = frames;
 	fs_vmu_lcd_gameplay_frame = -1;
+	fs_vmu_lcd_gameplay_next_ms = 0;
 	return 0;
 }
 
@@ -801,20 +826,27 @@ FS_VMU_LCDUpdate(qboolean gameplay_session, qboolean gameplay_show,
 
 	if (gameplay_session && gameplay_show && fs_vmu_lcd_gameplay_bits)
 	{
-		/* Gameplay/demos: animated m_cursor frames. */
-		frame = (now_ms / FS_VMU_LCD_GAMEPLAY_MS) %
-			fs_vmu_lcd_gameplay_frames;
-		if (frame < 0)
-		{
-			frame += fs_vmu_lcd_gameplay_frames;
-		}
+		/* Gameplay/demos: animated m_cursor frames. Only divide/modulo
+		 * when a frame boundary is actually reached (SH-4 has no
+		 * hardware divide; this runs every frame). */
 		if ((fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_GAMEPLAY) ||
-			(frame != fs_vmu_lcd_gameplay_frame))
+			((now_ms - fs_vmu_lcd_gameplay_next_ms) >= 0))
 		{
-			FS_VMU_LCDComposeGameplay(frame, out);
-			FS_VMU_LCDDrawAll(bmp);
-			fs_vmu_lcd_gameplay_frame = frame;
-			fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_GAMEPLAY;
+			frame = (now_ms / FS_VMU_LCD_GAMEPLAY_MS) %
+				fs_vmu_lcd_gameplay_frames;
+			if (frame < 0)
+			{
+				frame += fs_vmu_lcd_gameplay_frames;
+			}
+			if ((fs_vmu_lcd_shown_kind != FS_VMU_LCD_KIND_GAMEPLAY) ||
+				(frame != fs_vmu_lcd_gameplay_frame))
+			{
+				FS_VMU_LCDComposeGameplay(frame, out);
+				FS_VMU_LCDDrawAll(bmp);
+				fs_vmu_lcd_gameplay_frame = frame;
+				fs_vmu_lcd_shown_kind = FS_VMU_LCD_KIND_GAMEPLAY;
+			}
+			fs_vmu_lcd_gameplay_next_ms = now_ms + FS_VMU_LCD_GAMEPLAY_MS;
 		}
 		return;
 	}
@@ -1028,9 +1060,12 @@ FS_VMU_CardWrite(maple_device_t *dev, const char *name, const char *legacy,
 {
 	int wr;
 	int free_blocks;
+	int existing_blocks = 0;
+	qboolean legacy_found = false;
 
+	FS_VMU_CardScan(dev, name, legacy, &existing_blocks, &legacy_found);
 	free_blocks = vmufs_free_blocks(dev);
-	if (free_blocks + FS_VMU_ExistingBlocks(dev, name) < (int)padded)
+	if (free_blocks + existing_blocks < (int)padded)
 	{
 		if (res)
 		{
@@ -1058,7 +1093,7 @@ FS_VMU_CardWrite(maple_device_t *dev, const char *name, const char *legacy,
 		return FS_VMU_ERR_WRITE;
 	}
 
-	if (strcmp(legacy, name) != 0)
+	if (legacy_found)
 	{
 		vmufs_delete(dev, legacy);
 	}
@@ -1217,6 +1252,12 @@ FS_VMU_ListDev(maple_device_t *dev, fs_vmu_list_cb_t cb, void *user,
 
 		memcpy(fn, dirs[i].filename, VMU_FILENAME_SIZE);
 		fn[VMU_FILENAME_SIZE] = '\0';
+		/* Scan callback discards foreign saves; avoid reading their full
+		 * payload from the card over Maple just to throw it away. */
+		if ((cb == FS_VMU_ScanEntry) && !FS_VMU_ScanKeep(fn))
+		{
+			continue;
+		}
 		memset(&e, 0, sizeof(e));
 		e.name = fn;
 		e.blocks = (int)dirs[i].filesize;
@@ -2034,14 +2075,14 @@ FS_VMU_WriteFileAsync(const char *slot, const char *label,
 	fs_vmu_write_done_t *d;
 	int rc;
 
+	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
 	rc = FS_VMU_WriteFile(slot, label, data, len, &res);
 	if (rc != FS_VMU_OK)
 	{
 		return rc;
-	}
-	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
-	{
-		return FS_VMU_ERR_NO_MEM;
 	}
 	d = &fs_vmu_pc_done[fs_vmu_pc_done_tail];
 	memset(d, 0, sizeof(*d));
@@ -2080,6 +2121,10 @@ FS_VMU_DeleteFileAsync(const char *slot, int tag)
 	{
 		return FS_VMU_ERR_BAD_SLOT;
 	}
+	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
+	{
+		return FS_VMU_ERR_NO_MEM;
+	}
 	FS_VMU_SlotPath(path, sizeof(path), slot);
 	memset(&res, 0, sizeof(res));
 	Q_strlcpy(res.path, path, sizeof(res.path));
@@ -2091,10 +2136,6 @@ FS_VMU_DeleteFileAsync(const char *slot, int tag)
 	else
 	{
 		return FS_VMU_ERR_NOT_FOUND;
-	}
-	if (fs_vmu_pc_done_count >= FS_VMU_DONE_QUEUE)
-	{
-		return FS_VMU_ERR_NO_MEM;
 	}
 	d = &fs_vmu_pc_done[fs_vmu_pc_done_tail];
 	memset(d, 0, sizeof(*d));
