@@ -802,7 +802,11 @@ CL_ReadPackets(void)
 	while (NET_GetPacket(NS_CLIENT, &net_from, &net_message))
 	{
 		/* remote command packet */
-		if (*(int *)net_message.data == -1)
+		if (net_message.cursize >= 4 &&
+			net_message.data[0] == 0xff &&
+			net_message.data[1] == 0xff &&
+			net_message.data[2] == 0xff &&
+			net_message.data[3] == 0xff)
 		{
 			CL_ConnectionlessPacket();
 			continue;

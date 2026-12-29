@@ -46,6 +46,8 @@ CL_AddPacketEntities(frame_t *frame)
 	int autoanim;
 	clientinfo_t *ci;
 	unsigned int effects, renderfx;
+	qboolean rogue;
+	int ci_idx;
 	static int probe_frame = -1;
 	static int probe_total = 0;
 	static int probe_stale = 0;
@@ -57,6 +59,8 @@ CL_AddPacketEntities(frame_t *frame)
 	{
 		game = Cvar_Get("game",  "", CVAR_LATCH | CVAR_SERVERINFO);
 	}
+
+	rogue = (strcmp(game->string, "rogue") == 0);
 
 	/* bonus items rotate at a fixed rate */
 	autorotate = anglemod(cl.time * 0.1f);
@@ -82,6 +86,14 @@ CL_AddPacketEntities(frame_t *frame)
 		}
 
 		cent = &cl_entities[s1->number];
+
+		/* The local viewer takes a `continue` before the per-entity
+		 * resets at the end of the loop, so clear the fields that are
+		 * not assigned on every path at the start of each entity. */
+		ent.alpha = 0;
+		ent.skin = NULL;
+		ent.skinnum = 0;
+		ent.flags = 0;
 
 		effects = s1->effects;
 		renderfx = s1->renderfx;
@@ -206,7 +218,12 @@ CL_AddPacketEntities(frame_t *frame)
 			{
 				/* use custom player skin */
 				ent.skinnum = 0;
-				ci = &cl.clientinfo[s1->skinnum & 0xff];
+				ci_idx = s1->skinnum & 0xff;
+				if (ci_idx >= MAX_CLIENTS)
+				{
+					ci_idx = 0;
+				}
+				ci = &cl.clientinfo[ci_idx];
 				ent.skin = ci->skin;
 				ent.model = ci->model;
 
@@ -384,7 +401,7 @@ CL_AddPacketEntities(frame_t *frame)
 			   something special */
 			if (renderfx & RF_SHELL_HALF_DAM)
 			{
-				if (strcmp(game->string, "rogue") == 0)
+				if (rogue)
 				{
 					/* ditch the half damage shell if any of red, blue, or double are on */
 					if (renderfx & (RF_SHELL_RED | RF_SHELL_BLUE | RF_SHELL_DOUBLE))
@@ -396,7 +413,7 @@ CL_AddPacketEntities(frame_t *frame)
 
 			if (renderfx & RF_SHELL_DOUBLE)
 			{
-				if (strcmp(game->string, "rogue") == 0)
+				if (rogue)
 				{
 					/* lose the yellow shell if we have a red, blue, or green shell */
 					if (renderfx & (RF_SHELL_RED | RF_SHELL_BLUE | RF_SHELL_GREEN))
@@ -445,7 +462,12 @@ CL_AddPacketEntities(frame_t *frame)
 			if (s1->modelindex2 == 255)
 			{
 				/* custom weapon */
-				ci = &cl.clientinfo[s1->skinnum & 0xff];
+				ci_idx = s1->skinnum & 0xff;
+				if (ci_idx >= MAX_CLIENTS)
+				{
+					ci_idx = 0;
+				}
+				ci = &cl.clientinfo[ci_idx];
 				i = (s1->skinnum >> 8); /* 0 is default weapon model */
 
 				if (!cl_vwep->value || (i > MAX_CLIENTWEAPONMODELS - 1))
@@ -578,7 +600,8 @@ CL_AddPacketEntities(frame_t *frame)
 				}
 				else
 				{
-					i = bfg_lightramp[s1->frame];
+					i = bfg_lightramp[((unsigned)s1->frame < 6) ?
+						s1->frame : 0];
 				}
 
 				V_AddLight(ent.origin, i, 0, 1, 0);
@@ -609,10 +632,15 @@ CL_AddPacketEntities(frame_t *frame)
 			{
 				if (effects & EF_TRACKER)
 				{
-					float intensity;
+					float intensity, phase;
 
-					intensity = 50 + (500 * ((float)sin(cl.time / 500.0f) + 1.0f));
-					V_AddLight(ent.origin, intensity, -1.0, -1.0, -1.0);
+					phase = (float)cl.time * 0.002f;
+#ifdef PLATFORM_DC
+					intensity = 50.0f + (500.0f * (shz_sinf(phase) + 1.0f));
+#else
+					intensity = 50.0f + (500.0f * (sinf(phase) + 1.0f));
+#endif
+					V_AddLight(ent.origin, intensity, -1.0f, -1.0f, -1.0f);
 				}
 				else
 				{
@@ -732,7 +760,7 @@ CL_AddViewWeapon(player_state_t *ps, player_state_t *ops)
 static inline float
 AdaptFov(float fov, float w, float h)
 {
-	static const float pi = M_PI; /* float instead of double */
+	static const float pi = (float)M_PI;
 
 	if (w <= 0 || h <= 0)
 		return fov;
@@ -745,7 +773,13 @@ AdaptFov(float fov, float w, float h)
 	 * The code below is equivalent but precalculates a few values and
 	 * converts between degrees and radians when needed.
 	 */
-	return (atanf(tanf(fov / 360.0f * pi) * (w / h * 0.75f)) / pi * 360.0f);
+#ifdef PLATFORM_DC
+	return (shz_atanf(shz_tanf(fov / 360.0f * pi) * (w / h * 0.75f)) /
+		pi * 360.0f);
+#else
+	return (atanf(tanf(fov / 360.0f * pi) * (w / h * 0.75f)) /
+		pi * 360.0f);
+#endif
 }
 
 /*
@@ -798,7 +832,7 @@ CL_CalcViewValues(void)
 		for (i = 0; i < 3; i++)
 		{
 			cl.refdef.vieworg[i] = cl.predicted_origin[i] + ops->viewoffset[i]
-				+ cl.lerpfrac * (ps->viewoffset[i] - ops->viewoffset[i])
+				+ lerp * (ps->viewoffset[i] - ops->viewoffset[i])
 				- backlerp * cl.prediction_error[i];
 		}
 
@@ -807,7 +841,7 @@ CL_CalcViewValues(void)
 
 		if (delta < 100)
 		{
-			cl.refdef.vieworg[2] -= cl.predicted_step * (100 - delta) * 0.01;
+			cl.refdef.vieworg[2] -= cl.predicted_step * (100 - delta) * 0.01f;
 		}
 	}
 	else
@@ -815,9 +849,9 @@ CL_CalcViewValues(void)
 		/* just use interpolated values */
 		for (i = 0; i < 3; i++)
 		{
-			cl.refdef.vieworg[i] = ops->pmove.origin[i] * 0.125 +
-				ops->viewoffset[i] + lerp * (ps->pmove.origin[i] * 0.125 +
-						ps->viewoffset[i] - (ops->pmove.origin[i] * 0.125 +
+			cl.refdef.vieworg[i] = ops->pmove.origin[i] * 0.125f +
+				ops->viewoffset[i] + lerp * (ps->pmove.origin[i] * 0.125f +
+						ps->viewoffset[i] - (ops->pmove.origin[i] * 0.125f +
 							ops->viewoffset[i]));
 		}
 	}
@@ -892,7 +926,7 @@ CL_AddEntities(void)
 		}
 
 		cl.time = cl.frame.servertime;
-		cl.lerpfrac = 1.0;
+		cl.lerpfrac = 1.0f;
 	}
 	else if (cl.time < cl.frame.servertime - 100)
 	{
@@ -906,12 +940,12 @@ CL_AddEntities(void)
 	}
 	else
 	{
-		cl.lerpfrac = 1.0 - (cl.frame.servertime - cl.time) * 0.01f;
+		cl.lerpfrac = 1.0f - (cl.frame.servertime - cl.time) * 0.01f;
 	}
 
 	if (cl_timedemo->value)
 	{
-		cl.lerpfrac = 1.0;
+		cl.lerpfrac = 1.0f;
 	}
 
 	CL_CalcViewValues();

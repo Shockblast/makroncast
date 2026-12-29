@@ -34,6 +34,8 @@ int cl_numparticles;
 void
 CL_ClearParticles(void)
 {
+	int i;
+
 	if (!particles_buf) {
 		/* Managed heap (NOT the hunk): the hunk is Mem_ClearIsland'd every
 		   map change, but the particle lists are consumed by the renderer
@@ -54,8 +56,6 @@ CL_ClearParticles(void)
 
 	if (cl_numparticles == 0)
 		return;
-
-	int i;
 
 	free_particles = &particles[0];
 	active_particles = NULL;
@@ -99,9 +99,9 @@ CL_ParticleEffect(vec3_t org, vec3_t dir, int color, int count)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY + 0.2f;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
-		p->alphavel = -1.0 / (0.5 + frandk() * 0.3);
+		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
 }
 
@@ -140,7 +140,7 @@ CL_ParticleEffect2(vec3_t org, vec3_t dir, int color, int count)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -181,7 +181,7 @@ CL_ParticleEffect3(vec3_t org, vec3_t dir, int color, int count)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -206,7 +206,7 @@ CL_AddParticles(void)
 
 		if (p->alphavel != INSTANT_PARTICLE)
 		{
-			time = (cl.time - p->time) * 0.001;
+			time = (cl.time - p->time) * 0.001f;
 			alpha = p->alpha + time * p->alphavel;
 
 			if (alpha <= 0)
@@ -252,8 +252,8 @@ CL_AddParticles(void)
 
 		if (p->alphavel == INSTANT_PARTICLE)
 		{
-			p->alphavel = 0.0;
-			p->alpha = 0.0;
+			p->alphavel = 0.0f;
+			p->alpha = 0.0f;
 		}
 	}
 
@@ -305,7 +305,7 @@ CL_GenericParticleEffect(vec3_t org, vec3_t dir, int color,
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * alphavel);
 	}

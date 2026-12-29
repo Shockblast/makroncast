@@ -267,7 +267,7 @@ extern qboolean snd_is_underwater;
  */
 wavinfo_t GetWavinfo(char *name, byte *wav, int wavlength);
 void S_FreeAllSounds(void);
-void S_LoadADPCM(char *name, wavinfo_t *info, void **data);
+int S_LoadADPCM(char *name, wavinfo_t *info, void **data);
 
 /*
  * Loads one sample into

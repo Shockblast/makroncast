@@ -85,7 +85,8 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 	int *width, int *height, int *bitsPerPixel)
 {
 	const pcx_t *pcx;
-	int full_size;
+	size_t full_size;
+	size_t pcx_w, pcx_h;
 	int pcx_width, pcx_height, bytes_per_line;
 	qboolean image_issues = false;
 	byte *out, *pix;
@@ -127,12 +128,31 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		return;
 	}
 
-	full_size = (pcx_height + 1) * (pcx_width + 1);
+	pcx_w = (size_t)pcx_width + 1;
+	pcx_h = (size_t)pcx_height + 1;
+	if ((pcx_w > 8192) || (pcx_h > 8192) ||
+		(pcx_w > ((size_t)-1) / pcx_h))
+	{
+		Com_Printf("%s: Bad pcx file %s: dimensions %ux%u\n",
+			__func__, name, (unsigned)pcx_w, (unsigned)pcx_h);
+		return;
+	}
+
+	full_size = pcx_w * pcx_h;
 	if ((pcx->color_planes == 3 || pcx->color_planes == 4)
 		&& pcx->bits_per_pixel == 8)
 	{
+		if (full_size > ((size_t)-1) / 4)
+		{
+			return;
+		}
 		full_size *= 4;
 		*bitsPerPixel = 32;
+	}
+	if (full_size > (size_t)64 * 1024 * 1024)
+	{
+		Com_Printf("%s: Bad pcx file %s: image too large\n", __func__, name);
+		return;
 	}
 
 	out = malloc(full_size);
@@ -172,6 +192,14 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
 		line = malloc(linesize);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, linesize);
 
 		for (y = 0; y <= pcx_height; y++, pix += (pcx_width + 1) * 4)
 		{
@@ -196,6 +224,15 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		byte *line;
 		int y;
 
+		if ((size_t)bytes_per_line * 8 < pcx_w)
+		{
+			Com_Printf("%s: Bad pcx file %s: short scanline\n",
+				__func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
+
 		if (palette)
 		{
 			*palette = malloc(768);
@@ -204,13 +241,28 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = malloc(bytes_per_line * pcx->color_planes);
+		line = malloc((size_t)bytes_per_line * pcx->color_planes);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, (size_t)bytes_per_line * pcx->color_planes);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -249,9 +301,11 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			if (len > 768)
 			{
 				CPU_Memcpy32(*palette, (byte *)pcx + len - 768, 768);
@@ -275,6 +329,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1);
 		line = malloc(linesize);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, linesize);
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
 			data = PCX_RLE_Decode(line, line + linesize,
@@ -289,8 +356,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		(pcx->bits_per_pixel == 2 || pcx->bits_per_pixel == 4))
 	{
 		int y;
+		int div;
 
 		byte *line;
+
+		div = 8 / pcx->bits_per_pixel;
+		if ((size_t)bytes_per_line * div < pcx_w)
+		{
+			Com_Printf("%s: Bad pcx file %s: short scanline\n",
+				__func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
 
 		if (palette)
 		{
@@ -300,24 +378,38 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
 		line = malloc(bytes_per_line);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, bytes_per_line);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
-			int x, mask, div;
+			int x, mask;
 
 			data = PCX_RLE_Decode(line, line + bytes_per_line,
 				data, (byte *)pcx + len,
 				bytes_per_line, &image_issues);
 
 			mask = (1 << pcx->bits_per_pixel) - 1;
-			div = 8 / pcx->bits_per_pixel;
 
 			for (x = 0; x <= pcx_width; x++)
 			{
@@ -357,6 +449,11 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		Com_DPrintf("%s: %s file was malformed\n", __func__, name);
 		free(*pic);
 		*pic = NULL;
+		if (palette && *palette)
+		{
+			free(*palette);
+			*palette = NULL;
+		}
 	}
 
 	if (image_issues)
@@ -375,12 +472,20 @@ SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 
 	ext = COM_FileExtension(filename);
 	*pic = NULL;
+	if (palette)
+	{
+		*palette = NULL;
+	}
 
 	/* load the file */
 	len = FS_LoadFile(filename, (void **)&raw);
 
 	if (!raw || len <= 0)
 	{
+		if (raw)
+		{
+			FS_FreeFile(raw);
+		}
 		return;
 	}
 
@@ -390,7 +495,7 @@ SCR_LoadImageWithPalette(char *filename, byte **pic, byte **palette,
 		return;
 	}
 
-	ident = LittleShort(*((short*)raw));
+	ident = (int)(raw[0] | (raw[1] << 8));
 	if (!strcmp(ext, "pcx") && (ident == PCX_IDENT))
 	{
 		PCX_Decode(filename, raw, len, pic, palette, width, height, bitsPerPixel);

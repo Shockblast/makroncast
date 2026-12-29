@@ -179,7 +179,7 @@ CL_PMTrace(vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end)
 	/* check against world */
 	t = CM_BoxTrace(start, end, mins, maxs, 0, MASK_PLAYERSOLID);
 
-	if (t.fraction < 1.0)
+	if (t.fraction < 1.0f)
 	{
 		t.ent = (struct edict_s *)1;
 	}
@@ -283,7 +283,7 @@ CL_PredictMovement(void)
 	Mem_Zero(&pm, sizeof(pm));
 	pm.trace = CL_PMTrace;
 	pm.pointcontents = CL_PMpointcontents;
-	pm_airaccelerate = atof(cl.configstrings[CS_AIRACCEL]);
+	pm_airaccelerate = cl.air_accel;
 	pm.s = cl.frame.playerstate.pmove;
 
 	/* run frames */

@@ -989,6 +989,10 @@ UI_VMU_DeleteWait_f(void)
 		return;
 	}
 	idx = UI_VMU_SlotIndex(slot);
+	if (idx < 0)
+	{
+		return;
+	}
 	Q_strlcpy(ui_vmu_delete_slot, slot, sizeof(ui_vmu_delete_slot));
 	ui_vmu_delete_pending = idx;
 	ui_vmu_delete_gen = 0;
@@ -1666,6 +1670,8 @@ static int UI_ScanDir(const char *subdir, const char *pattern, char ***out) {
 	int cap = 0;
 	int i = 0;
 	int k = 0;
+	char **grown;
+	char *copy;
 	*out = NULL;
 	for (dir = FS_NextPath(NULL); dir; dir = FS_NextPath(dir)) {
 		Com_sprintf(find, sizeof(find), "%s/%s/%s", dir, subdir, pattern);
@@ -1679,12 +1685,16 @@ static int UI_ScanDir(const char *subdir, const char *pattern, char ***out) {
 				if (!strcmp(names[k], base)) break;
 			if (k < n) continue;
 			if (n >= cap) {
-				cap = cap ? cap * 2 : 8;
-				names = names ? Z_Realloc(names, cap * sizeof(*names)) :
-					Z_TagMalloc(cap * sizeof(*names), TAG_UI);
+				int newcap = cap ? cap * 2 : 8;
+				grown = names ? Z_Realloc(names, newcap * sizeof(*names)) :
+					Z_TagMalloc(newcap * sizeof(*names), TAG_UI);
+				if (!grown) break;
+				names = grown;
+				cap = newcap;
 			}
-			if (!names) break;
-			names[n++] = UI_CopyString(base);
+			copy = UI_CopyString(base);
+			if (!copy) break;
+			names[n++] = copy;
 		}
 		FS_FreeList(found, nfound);
 	}
@@ -3552,6 +3562,8 @@ void UI_Key_Event(int key) {
 	menuFrameWork_t *active = NULL;
 	menuCommon_t *item = NULL;
 	menuSound_t s = QMS_NOTHANDLED;
+	int i;
+	qboolean found;
 	if (menu_depth <= 0) return;
 	active = menu_stack[menu_depth - 1];
 
@@ -3651,21 +3663,31 @@ void UI_Key_Event(int key) {
 	} else {
 		// Up (Arrow, D-Pad Up)
 		if (key == K_UPARROW || key == K_DPAD_UP) {
-			do {
+			found = false;
+			for (i = 0; i < active->nitems; i++) {
 				active->cursor--;
 				if (active->cursor < 0) active->cursor = active->nitems - 1;
-			} while (active->cursor >= 0 && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
-			S_StartLocalSound("misc/menu2.wav");
+				if (UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor])) {
+					found = true;
+					break;
+				}
+			}
+			if (found) S_StartLocalSound("misc/menu2.wav");
 			return;
 		}
 
 		// Down (Arrow, D-Pad Down)
 		if (key == K_DOWNARROW || key == K_DPAD_DOWN) {
-			do {
+			found = false;
+			for (i = 0; i < active->nitems; i++) {
 				active->cursor++;
 				if (active->cursor >= active->nitems) active->cursor = 0;
-			} while (active->cursor < active->nitems && !UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor]));
-			S_StartLocalSound("misc/menu2.wav");
+				if (UI_IsItemSelectable((menuCommon_t *)active->items[active->cursor])) {
+					found = true;
+					break;
+				}
+			}
+			if (found) S_StartLocalSound("misc/menu2.wav");
 			return;
 		}
 	}

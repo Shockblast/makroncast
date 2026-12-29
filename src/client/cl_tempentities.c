@@ -1265,7 +1265,11 @@ CalculatePitchYaw(const vec3_t dir, float *pitch, float *yaw)
 			y += 360;
 		}
 
+#ifdef PLATFORM_DC
+		forward = shz_sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
+#else
 		forward = sqrtf(dir[0] * dir[0] + dir[1] * dir[1]);
+#endif
 		p = -CL_Atan2Deg(dir[2], forward);
 
 		if (p < 0)
@@ -1320,7 +1324,7 @@ CL_AddBeams(void)
 		model_length = 30.0f;
 
 		steps = CL_Ceilf(d / model_length);
-		len = (d - model_length) / (steps - 1);
+		len = (steps > 1.0f) ? (d - model_length) / (steps - 1.0f) : 0.0f;
 
 		Mem_Zero(&ent, sizeof(ent));
 
@@ -1483,7 +1487,7 @@ CL_AddHeatBeams(void)
 
 		model_length = 32.0f;
 		steps = CL_Ceilf(d / model_length);
-		len = (d - model_length) / (steps - 1);
+		len = (steps > 1.0f) ? (d - model_length) / (steps - 1.0f) : 0.0f;
 
 		Mem_Zero(&ent, sizeof(ent));
 
@@ -1521,8 +1525,6 @@ CL_AddExplosions(void)
 	explosion_t *ex;
 	float frac;
 	int f;
-
-	Mem_Zero(&ent, sizeof(ent));
 
 	for (i = 0, ex = cl_explosions; i < MAX_EXPLOSIONS; i++, ex++)
 	{

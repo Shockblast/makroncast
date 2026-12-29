@@ -605,6 +605,7 @@ Con_DrawNotify(void)
 	int time;
 	char *s;
 	int skip;
+	int maxchars;
 	float scale;
 
 	v = 0;
@@ -653,10 +654,14 @@ Con_DrawNotify(void)
 		}
 
 		s = chat_buffer;
-
-		if (chat_bufferlen > (viddef.width >> 3) - (skip + 1))
+		maxchars = (viddef.width >> 3) - (skip + 1);
+		if (maxchars < 0)
 		{
-			s += chat_bufferlen - ((viddef.width >> 3) - (skip + 1));
+			maxchars = 0;
+		}
+		if (chat_bufferlen > maxchars)
+		{
+			s += chat_bufferlen - maxchars;
 		}
 
 		x = 0;

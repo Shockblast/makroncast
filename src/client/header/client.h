@@ -144,6 +144,7 @@ typedef struct
 	int			servercount;
 	char		gamedir[MAX_QPATH];
 	int			playernum;
+	float		air_accel;
 	char		configstrings[MAX_CONFIGSTRINGS][MAX_QPATH];
 	struct model_s	*model_draw[MAX_MODELS];
 	struct cmodel_s	*model_clip[MAX_MODELS];

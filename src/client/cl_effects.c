@@ -148,7 +148,7 @@ CL_AddMuzzleFlash(void)
 		case MZ_CHAINGUN1:
 			dl->radius = 200.0f + (randk() & 31);
 			dl->color[0] = 1;
-			dl->color[1] = 0.25;
+			dl->color[1] = 0.25f;
 			dl->color[2] = 0;
 			Com_sprintf(soundname, sizeof(soundname), "weapons/machgf%db.wav",
 				(randk() % 5) + 1);
@@ -158,9 +158,9 @@ CL_AddMuzzleFlash(void)
 		case MZ_CHAINGUN2:
 			dl->radius = 225.0f + (randk() & 31);
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
+			dl->color[1] = 0.5f;
 			dl->color[2] = 0;
-			dl->die = cl.time + 0.1;  /* long delay */
+			dl->die = cl.time + 0.1f;  /* long delay */
 			Com_sprintf(soundname, sizeof(soundname), "weapons/machgf%db.wav",
 				(randk() % 5) + 1);
 			S_StartSound(NULL, i, CHAN_WEAPON, S_RegisterSound(
@@ -168,14 +168,14 @@ CL_AddMuzzleFlash(void)
 			Com_sprintf(soundname, sizeof(soundname), "weapons/machgf%db.wav",
 				(randk() % 5) + 1);
 			S_StartSound(NULL, i, CHAN_WEAPON, S_RegisterSound(
-						soundname), volume, ATTN_NORM, 0.05);
+						soundname), volume, ATTN_NORM, 0.05f);
 			break;
 		case MZ_CHAINGUN3:
 			dl->radius = 250.0f + (randk() & 31);
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			dl->die = cl.time + 0.1;  /* long delay */
+			dl->die = cl.time + 0.1f;  /* long delay */
 			Com_sprintf(soundname, sizeof(soundname), "weapons/machgf%db.wav",
 				(randk() % 5) + 1);
 			S_StartSound(NULL, i, CHAN_WEAPON, S_RegisterSound(
@@ -190,16 +190,16 @@ CL_AddMuzzleFlash(void)
 						soundname), volume, ATTN_NORM, 0.066f);
 			break;
 		case MZ_RAILGUN:
-			dl->color[0] = 0.5;
-			dl->color[1] = 0.5;
-			dl->color[2] = 1.0;
+			dl->color[0] = 0.5f;
+			dl->color[1] = 0.5f;
+			dl->color[2] = 1.0f;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/railgf1a.wav"), volume, ATTN_NORM, 0);
 			break;
 		case MZ_ROCKET:
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
-			dl->color[2] = 0.2;
+			dl->color[1] = 0.5f;
+			dl->color[2] = 0.2f;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/rocklf1a.wav"), volume, ATTN_NORM, 0);
 			S_StartSound(NULL, i, CHAN_AUTO,
@@ -207,7 +207,7 @@ CL_AddMuzzleFlash(void)
 			break;
 		case MZ_GRENADE:
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
+			dl->color[1] = 0.5f;
 			dl->color[2] = 0;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/grenlf1a.wav"), volume, ATTN_NORM, 0);
@@ -244,22 +244,22 @@ CL_AddMuzzleFlash(void)
 			dl->color[0] = 1;
 			dl->color[1] = 1;
 			dl->color[2] = 0;
-			dl->die = cl.time + 1.0;
+			dl->die = cl.time + 1.0f;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/grenlf1a.wav"), 1, ATTN_NORM, 0);
 			CL_LogoutEffect(pl->current.origin, weapon);
 			break;
 		case MZ_PHALANX:
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
-			dl->color[2] = 0.5;
+			dl->color[1] = 0.5f;
+			dl->color[2] = 0.5f;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/plasshot.wav"), volume, ATTN_NORM, 0);
 			break;
 		case MZ_IONRIPPER:
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
-			dl->color[2] = 0.5;
+			dl->color[1] = 0.5f;
+			dl->color[2] = 0.5f;
 			S_StartSound(NULL, i, CHAN_WEAPON,
 				S_RegisterSound("weapons/rippfire.wav"), volume, ATTN_NORM, 0);
 			break;
@@ -614,7 +614,7 @@ CL_AddMuzzleFlash2(void)
 		case MZ2_GUNNER_GRENADE_3:
 		case MZ2_GUNNER_GRENADE_4:
 			dl->color[0] = 1;
-			dl->color[1] = 0.5;
+			dl->color[1] = 0.5f;
 			dl->color[2] = 0;
 			S_StartSound(NULL, entnum, CHAN_WEAPON,
 				S_RegisterSound("gunner/gunatck3.wav"), 1, ATTN_NORM, 0);
@@ -623,15 +623,15 @@ CL_AddMuzzleFlash2(void)
 		case MZ2_GLADIATOR_RAILGUN_1:
 		case MZ2_CARRIER_RAILGUN:
 		case MZ2_WIDOW_RAIL:
-			dl->color[0] = 0.5;
-			dl->color[1] = 0.5;
-			dl->color[2] = 1.0;
+			dl->color[0] = 0.5f;
+			dl->color[1] = 0.5f;
+			dl->color[2] = 1.0f;
 			break;
 
 		case MZ2_MAKRON_BFG:
-			dl->color[0] = 0.5;
+			dl->color[0] = 0.5f;
 			dl->color[1] = 1;
-			dl->color[2] = 0.5;
+			dl->color[2] = 0.5f;
 			break;
 
 		case MZ2_MAKRON_BLASTER_1:
@@ -687,9 +687,9 @@ CL_AddMuzzleFlash2(void)
 			break;
 
 		case MZ2_JORG_BFG_1:
-			dl->color[0] = 0.5;
+			dl->color[0] = 0.5f;
 			dl->color[1] = 1;
-			dl->color[2] = 0.5;
+			dl->color[2] = 0.5f;
 			break;
 
 		case MZ2_BOSS2_MACHINEGUN_R1:
@@ -823,9 +823,9 @@ CL_TeleporterParticles(entity_state_t *ent)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
-		p->alphavel = -0.5;
+		p->alphavel = -0.5f;
 	}
 }
 
@@ -878,9 +878,9 @@ CL_LogoutEffect(vec3_t org, int type)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
-		p->alphavel = -1.0 / (1.0 + frandk() * 0.3);
+		p->alphavel = -1.0f / (1.0f + frandk() * 0.3f);
 	}
 }
 
@@ -917,8 +917,8 @@ CL_ItemRespawnParticles(vec3_t org)
 		}
 
 		p->accel[0] = p->accel[1] = 0;
-		p->accel[2] = -PARTICLE_GRAVITY * 0.2;
-		p->alpha = 1.0;
+		p->accel[2] = -PARTICLE_GRAVITY * 0.2f;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (1.0f + frandk() * 0.3f);
 	}
@@ -956,7 +956,7 @@ CL_ExplosionParticles(vec3_t org)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -0.8f / (0.5f + frandk() * 0.3f);
 	}
@@ -1020,7 +1020,7 @@ CL_BigTeleportParticles(vec3_t org)
 		p->org[2] = org[2] + 8 + (randk() % 90);
 		p->vel[2] = -100 + (randk() & 31);
 		p->accel[2] = PARTICLE_GRAVITY * 4;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -0.3f / (0.5f + frandk() * 0.3f);
 	}
@@ -1066,7 +1066,7 @@ CL_BlasterParticles(vec3_t org, vec3_t dir)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -1109,7 +1109,7 @@ CL_BlasterTrail(vec3_t start, vec3_t end)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.3f + frandk() * 0.2f);
 		p->color = 0xe0;
 
@@ -1161,7 +1161,7 @@ CL_QuadTrail(vec3_t start, vec3_t end)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.8f + frandk() * 0.2f);
 		p->color = 115;
 
@@ -1213,7 +1213,7 @@ CL_FlagTrail(vec3_t start, vec3_t end, int color)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.8f + frandk() * 0.2f);
 		p->color = color;
 
@@ -1247,7 +1247,7 @@ CL_DiminishingTrail(vec3_t start, vec3_t end, centity_t *old, int flags)
 	VectorSubtract(end, start, vec);
 	len = VectorNormalize(vec);
 
-	dec = 0.5;
+	dec = 0.5f;
 	VectorScale(vec, dec, vec);
 
 	if (old->trailcount > 900)
@@ -1288,7 +1288,7 @@ CL_DiminishingTrail(vec3_t start, vec3_t end, centity_t *old, int flags)
 
 			if (flags & EF_GIB)
 			{
-				p->alpha = 1.0;
+				p->alpha = 1.0f;
 				p->alphavel = -1.0f / (1 + frandk() * 0.4f);
 				p->color = 0xe8 + (randk() & 7);
 
@@ -1303,7 +1303,7 @@ CL_DiminishingTrail(vec3_t start, vec3_t end, centity_t *old, int flags)
 			}
 			else if (flags & EF_GREENGIB)
 			{
-				p->alpha = 1.0;
+				p->alpha = 1.0f;
 				p->alphavel = -1.0f / (1 + frandk() * 0.4f);
 				p->color = 0xdb + (randk() & 7);
 
@@ -1318,7 +1318,7 @@ CL_DiminishingTrail(vec3_t start, vec3_t end, centity_t *old, int flags)
 			}
 			else
 			{
-				p->alpha = 1.0;
+				p->alpha = 1.0f;
 				p->alphavel = -1.0f / (1 + frandk() * 0.2f);
 				p->color = 4 + (randk() & 7);
 
@@ -1403,7 +1403,7 @@ CL_RocketTrail(vec3_t start, vec3_t end, centity_t *old)
 			VectorClear(p->accel);
 			p->time = time;
 
-			p->alpha = 1.0;
+			p->alpha = 1.0f;
 			p->alphavel = -1.0f / (1 + frandk() * 0.2f);
 			p->color = 0xdc + (randk() & 3);
 
@@ -1506,7 +1506,7 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		VectorScale(right, c, dir);
 		VectorMA(dir, s, up, dir);
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (1 + frandk() * 0.2f);
 		p->color = clr + (randk() & 7);
 
@@ -1556,7 +1556,7 @@ CL_RailTrail(vec3_t start, vec3_t end)
 		p->time = time;
 		VectorClear(p->accel);
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.6f + frandk() * 0.2f);
 		p->color = 0x0 + (randk() & 15);
 
@@ -1612,7 +1612,7 @@ CL_IonripperTrail(vec3_t start, vec3_t ent)
 		VectorClear(p->accel);
 
 		p->time = time;
-		p->alpha = 0.5;
+		p->alpha = 0.5f;
 		p->alphavel = -1.0f / (0.3f + frandk() * 0.2f);
 		p->color = 0xe4 + (randk() & 3);
 
@@ -1675,7 +1675,7 @@ CL_BubbleTrail(vec3_t start, vec3_t end)
 		VectorClear(p->accel);
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (1 + frandk() * 0.2f);
 		p->color = 4 + (randk() & 7);
 
@@ -1802,7 +1802,7 @@ CL_FlyEffect(centity_t *ent, vec3_t origin)
 
 	if (n < 20000)
 	{
-		count = (int)n * 162 / 20000.0;
+		count = (int)n * 162 / 20000.0f;
 	}
 
 	else
@@ -1811,7 +1811,7 @@ CL_FlyEffect(centity_t *ent, vec3_t origin)
 
 		if (n < 20000)
 		{
-			count = (int)n * 162 / 20000.0;
+			count = (int)n * 162 / 20000.0f;
 		}
 
 		else
@@ -1954,7 +1954,7 @@ CL_TrapParticles(entity_t *ent)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.3f + frandk() * 0.2f);
 		p->color = 0xe0;
 
@@ -1998,7 +1998,7 @@ CL_TrapParticles(entity_t *ent)
 
 					p->time = time;
 					p->color = 0xe0 + (randk() & 3);
-					p->alpha = 1.0;
+					p->alpha = 1.0f;
 					p->alphavel = -1.0f / (0.3f + (randk() & 7) * 0.02f);
 
 					p->org[0] = org[0] + i + ((randk() & 23) * crandk());
@@ -2053,7 +2053,7 @@ CL_BFGExplosionParticles(vec3_t org)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -0.8f / (0.5f + frandk() * 0.3f);
 	}
@@ -2088,7 +2088,7 @@ CL_TeleportParticles(vec3_t org)
 
 				p->time = time;
 				p->color = 7 + (randk() & 7);
-				p->alpha = 1.0;
+				p->alpha = 1.0f;
 				p->alphavel = -1.0f / (0.3f + (randk() & 7) * 0.02f);
 
 				p->org[0] = org[0] + i + (randk() & 3);
@@ -2249,7 +2249,7 @@ CL_DebugTrail(vec3_t start, vec3_t end)
 		p->time = (float)cl.time;
 		VectorClear(p->accel);
 		VectorClear(p->vel);
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -0.1f;
 		p->color = 0x74 + (randk() & 7);
 		VectorCopy(move, p->org);
@@ -2292,7 +2292,7 @@ CL_SmokeTrail(vec3_t start, vec3_t end, int colorStart,
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (1 + frandk() * 0.5f);
 		p->color = colorStart + (float)(randk() % colorRun);
 
@@ -2335,7 +2335,7 @@ CL_ForceWall(vec3_t start, vec3_t end, int color8)
 			return;
 		}
 
-		if (frandk() > 0.3)
+		if (frandk() > 0.3f)
 		{
 			p = free_particles;
 			free_particles = p->next;
@@ -2345,8 +2345,8 @@ CL_ForceWall(vec3_t start, vec3_t end, int color8)
 
 			p->time = time;
 
-			p->alpha = 1.0;
-			p->alphavel = -1.0f / (3.0 + frandk() * 0.5f);
+			p->alpha = 1.0f;
+			p->alphavel = -1.0f / (3.0f + frandk() * 0.5f);
 			p->color = color8;
 
 			for (j = 0; j < 3; j++)
@@ -2401,7 +2401,7 @@ CL_BubbleTrail2(vec3_t start, vec3_t end, int dist)
 		VectorClear(p->accel);
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (1 + frandk() * 0.1f);
 		p->color = 4 + (randk() & 7);
 
@@ -2565,7 +2565,7 @@ CL_ParticleSteamEffect(vec3_t org, vec3_t dir, int color,
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY / 2;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -2600,7 +2600,7 @@ CL_ParticleSteamEffect2(cl_sustain_t *self)
 
 		for (j = 0; j < 3; j++)
 		{
-			p->org[j] = self->org[j] + self->magnitude * 0.1 * crandk();
+			p->org[j] = self->org[j] + self->magnitude * 0.1f * crandk();
 		}
 
 		VectorScale(dir, self->magnitude, p->vel);
@@ -2611,9 +2611,9 @@ CL_ParticleSteamEffect2(cl_sustain_t *self)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY / 2;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
-		p->alphavel = -1.0 / (0.5 + frandk() * 0.3);
+		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
 
 	self->nextthink += self->thinkinterval;
@@ -2661,11 +2661,15 @@ CL_TrackerTrail(vec3_t start, vec3_t end, int particleColor)
 
 		p->time = time;
 
-		p->alpha = 1.0;
-		p->alphavel = -2.0;
+		p->alpha = 1.0f;
+		p->alphavel = -2.0f;
 		p->color = particleColor;
 		dist = DotProduct(move, forward);
-		VectorMA(move, 8 * cos(dist), up, p->org);
+#ifdef PLATFORM_DC
+		VectorMA(move, 8.0f * shz_cosf(dist), up, p->org);
+#else
+		VectorMA(move, 8.0f * cosf(dist), up, p->org);
+#endif
 
 		for (j = 0; j < 3; j++)
 		{
@@ -2704,7 +2708,7 @@ CL_Tracker_Shell(vec3_t origin)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = INSTANT_PARTICLE;
 		p->color = 0;
 		dir[0] = crandk();
@@ -2741,7 +2745,7 @@ CL_MonsterPlasma_Shell(vec3_t origin)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = INSTANT_PARTICLE;
 		p->color = 0xe0;
 		dir[0] = crandk();
@@ -2781,7 +2785,7 @@ CL_Widowbeamout(cl_sustain_t *self)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = INSTANT_PARTICLE;
 		p->color = colortable[randk() & 3];
 		dir[0] = crandk();
@@ -2789,7 +2793,7 @@ CL_Widowbeamout(cl_sustain_t *self)
 		dir[2] = crandk();
 		VectorNormalize(dir);
 
-		VectorMA(self->org, (45.0 * ratio), dir, p->org);
+		VectorMA(self->org, (45.0f * ratio), dir, p->org);
 	}
 }
 
@@ -2821,7 +2825,7 @@ CL_Nukeblast(cl_sustain_t *self)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = INSTANT_PARTICLE;
 		p->color = colortable[randk() & 3];
 		dir[0] = crandk();
@@ -2829,7 +2833,7 @@ CL_Nukeblast(cl_sustain_t *self)
 		dir[2] = crandk();
 		VectorNormalize(dir);
 
-		VectorMA(self->org, (200.0 * ratio), dir, p->org);
+		VectorMA(self->org, (200.0f * ratio), dir, p->org);
 	}
 }
 
@@ -2862,11 +2866,11 @@ CL_WidowSplash(vec3_t org)
 		dir[1] = crandk();
 		dir[2] = crandk();
 		VectorNormalize(dir);
-		VectorMA(org, 45.0, dir, p->org);
-		VectorMA(vec3_origin, 40.0, dir, p->vel);
+		VectorMA(org, 45.0f, dir, p->org);
+		VectorMA(vec3_origin, 40.0f, dir, p->vel);
 
 		p->accel[0] = p->accel[1] = 0;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -0.8f / (0.5f + frandk() * 0.3f);
 	}
@@ -2897,8 +2901,8 @@ CL_Tracker_Explode(vec3_t origin)
 
 		p->time = time;
 
-		p->alpha = 1.0;
-		p->alphavel = -1.0;
+		p->alpha = 1.0f;
+		p->alphavel = -1.0f;
 		p->color = 0;
 		dir[0] = crandk();
 		dir[1] = crandk();
@@ -2948,7 +2952,7 @@ CL_TagTrail(vec3_t start, vec3_t end, int color)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (0.8f + frandk() * 0.2f);
 		p->color = color;
 
@@ -2996,7 +3000,7 @@ CL_ColorExplosionParticles(vec3_t org, int color, int run)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -0.4f / (0.6f + frandk() * 0.2f);
 	}
@@ -3046,7 +3050,7 @@ CL_ParticleSmokeEffect(vec3_t org, vec3_t dir, int color,
 		VectorMA(p->vel, d, u, p->vel);
 
 		p->accel[0] = p->accel[1] = p->accel[2] = 0;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -3092,7 +3096,7 @@ CL_BlasterParticles2(vec3_t org, vec3_t dir, unsigned int color)
 
 		p->accel[0] = p->accel[1] = 0;
 		p->accel[2] = -PARTICLE_GRAVITY;
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 
 		p->alphavel = -1.0f / (0.5f + frandk() * 0.3f);
 	}
@@ -3138,7 +3142,7 @@ CL_BlasterTrail2(vec3_t start, vec3_t end)
 
 		p->time = time;
 
-		p->alpha = 1.0;
+		p->alpha = 1.0f;
 		p->alphavel = -1.0f / (float)(0.3f + frandk() * 0.2f);
 
 		for (j = 0; j < 3; j++)

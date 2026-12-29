@@ -461,7 +461,7 @@ CL_ParsePacketEntities(frame_t *oldframe, frame_t *newframe)
 
 			oldindex++;
 
-			if (oldindex >= oldframe->num_entities)
+			if (!oldframe || oldindex >= oldframe->num_entities)
 			{
 				oldnum = 99999;
 			}
@@ -815,6 +815,12 @@ CL_ParseFrame(void)
 
 	/* read areabits */
 	len = MSG_ReadByte(&net_message);
+	if ((len < 0) || (len > (int)sizeof(cl.frame.areabits)) ||
+		(len > net_message.cursize - net_message.readcount))
+	{
+		Com_Error(ERR_DROP, "%s: bad areabits length %d", __func__, len);
+		return;
+	}
 	MSG_ReadData(&net_message, &cl.frame.areabits, len);
 
 	/* read playerinfo */
@@ -1193,7 +1199,11 @@ CL_ParseConfigString(void)
 		strcpy(cs, s);
 	}
 
-	if ((i >= CS_LIGHTS) && (i < CS_LIGHTS + MAX_LIGHTSTYLES))
+	if (i == CS_AIRACCEL)
+	{
+		cl.air_accel = (float)strtod(cl.configstrings[i], NULL);
+	}
+	else if ((i >= CS_LIGHTS) && (i < CS_LIGHTS + MAX_LIGHTSTYLES))
 	{
 		CL_SetLightstyle(i - CS_LIGHTS);
 	}
@@ -1225,7 +1235,7 @@ CL_ParseConfigString(void)
 			}
 		}
 	}
-	else if ((i >= CS_SOUNDS) && (i < CS_SOUNDS + MAX_MODELS))
+	else if ((i >= CS_SOUNDS) && (i < CS_SOUNDS + MAX_SOUNDS))
 	{
 		if (cl.refresh_prepped)
 		{

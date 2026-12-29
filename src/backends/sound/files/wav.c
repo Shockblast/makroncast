@@ -7,176 +7,174 @@
 #include "../../../client/header/client.h"
 #include "../../../client/sound/header/local.h"
 
-static byte *data_p;
-static byte *iff_end;
-static byte *last_chunk;
-static byte *iff_data;
-static int iff_chunk_len;
-
-static short
-GetLittleShort(void)
+static int
+ReadLE16(const byte *p)
 {
-	short val = 0;
-
-	val = *data_p;
-	val = val + (*(data_p + 1) << 8);
-	data_p += 2;
-	return val;
+	return (int)p[0] | ((int)p[1] << 8);
 }
 
 static int
-GetLittleLong(void)
+ReadLE32(const byte *p)
 {
-	int val = 0;
-
-	val = *data_p;
-	val = val + (*(data_p + 1) << 8);
-	val = val + (*(data_p + 2) << 16);
-	val = val + (*(data_p + 3) << 24);
-	data_p += 4;
-	return val;
-}
-
-static void
-FindNextChunk(char *name)
-{
-	while (1)
-	{
-		data_p = last_chunk;
-		data_p += 4;
-
-		if (data_p >= iff_end)
-		{
-			data_p = NULL;
-			return;
-		}
-
-		iff_chunk_len = GetLittleLong();
-
-		if (iff_chunk_len < 0)
-		{
-			data_p = NULL;
-			return;
-		}
-
-		data_p -= 8;
-		last_chunk = data_p + 8 + ((iff_chunk_len + 1) & ~1);
-
-		if (!strncmp((const char *)data_p, name, 4))
-		{
-			return;
-		}
-	}
-}
-
-static void
-FindChunk(char *name)
-{
-	last_chunk = iff_data;
-	FindNextChunk(name);
+	return (int)((uint32_t)p[0] |
+		((uint32_t)p[1] << 8) |
+		((uint32_t)p[2] << 16) |
+		((uint32_t)p[3] << 24));
 }
 
 wavinfo_t
 GetWavinfo(char *name, byte *wav, int wavlength)
 {
 	wavinfo_t info;
+	const byte *end;
+	const byte *p;
+	const byte *fmt_data;
+	int fmt_len;
+	int have_fmt;
+	int have_data;
+	int data_ofs;
+	int data_len;
 	int format;
+	int list_samples;
 	int samples;
 
 	Mem_Zero(&info, sizeof(info));
+	info.loopstart = -1;
 
-	if (!wav)
-	{
-		return info;
-	}
-
-	iff_data = wav;
-	iff_end = wav + wavlength;
-
-	/* find "RIFF" chunk */
-	FindChunk("RIFF");
-
-	if (!(data_p && !strncmp((const char *)data_p + 8, "WAVE", 4)))
+	if (!wav || wavlength < 12)
 	{
 		Com_Printf("Missing RIFF/WAVE chunks\n");
 		return info;
 	}
 
-	/* get "fmt " chunk */
-	iff_data = data_p + 12;
+	if (memcmp(wav, "RIFF", 4) != 0 || memcmp(wav + 8, "WAVE", 4) != 0)
+	{
+		Com_Printf("Missing RIFF/WAVE chunks\n");
+		return info;
+	}
 
-	FindChunk("fmt ");
+	end = wav + wavlength;
+	p = wav + 12;
+	fmt_data = NULL;
+	fmt_len = 0;
+	have_fmt = 0;
+	have_data = 0;
+	data_ofs = 0;
+	data_len = 0;
+	list_samples = 0;
 
-	if (!data_p)
+	while ((size_t)(end - p) >= 8)
+	{
+		const byte *chunk = p;
+		uint32_t len;
+
+		len = (uint32_t)ReadLE32(p + 4);
+		p += 8;
+
+		if (len > (uint32_t)(end - p))
+		{
+			/* Truncated/malformed chunk: stop scanning. */
+			break;
+		}
+
+		if (!memcmp(chunk, "fmt ", 4))
+		{
+			if (!have_fmt)
+			{
+				fmt_data = p;
+				fmt_len = (int)len;
+				have_fmt = 1;
+			}
+		}
+		else if (!memcmp(chunk, "cue ", 4))
+		{
+			if (len >= 36)
+			{
+				/* Payload +24: loop start sample (original offset). */
+				info.loopstart = ReadLE32(p + 24);
+			}
+		}
+		else if (!memcmp(chunk, "LIST", 4))
+		{
+			/* cooledit-style cue length marker (original quirk). */
+			if (info.loopstart != -1 && len >= 24 &&
+				!memcmp(p + 20, "mark", 4))
+			{
+				list_samples = ReadLE32(p + 16);
+			}
+		}
+		else if (!memcmp(chunk, "data", 4))
+		{
+			if (!have_data)
+			{
+				data_ofs = (int)(p - wav);
+				data_len = (int)len;
+				have_data = 1;
+			}
+		}
+
+		p += len;
+		if (len & 1)
+		{
+			if (p < end)
+			{
+				p++;
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+
+	if (!have_fmt || fmt_len < 16)
 	{
 		Com_Printf("Missing fmt chunk\n");
 		return info;
 	}
 
-	data_p += 8;
-	format = GetLittleShort();
-
+	format = ReadLE16(fmt_data);
 	if (format != 1)
 	{
 		Com_Printf("Microsoft PCM format only\n");
 		return info;
 	}
 
-	info.channels = GetLittleShort();
-	info.rate = GetLittleLong();
-	data_p += 4 + 2;
-	info.width = GetLittleShort() / 8;
+	info.channels = ReadLE16(fmt_data + 2);
+	info.rate = ReadLE32(fmt_data + 4);
+	info.width = ReadLE16(fmt_data + 14) / 8;
 
-	/* wBitPerSample assumes it's not an uncommon value such as < 8 bits */
-	if (info.width <= 0)
+	if (info.channels < 1 || info.channels > 2)
 	{
-		Com_Printf("Invalid bits per sample");
+		Com_Printf("Invalid number of channels\n");
+		info.channels = 0;
+		return info;
+	}
+	if (info.rate <= 0 || info.rate > 1000000)
+	{
+		Com_Printf("Invalid sample rate\n");
+		info.rate = 0;
+		return info;
+	}
+	/* WAV PCM helpers support 8/16-bit only. */
+	if (info.width != 1 && info.width != 2)
+	{
+		Com_Printf("Invalid bits per sample\n");
+		info.width = 0;
 		return info;
 	}
 
-	/* get cue chunk */
-	FindChunk("cue ");
-
-	if (data_p)
-	{
-		data_p += 32;
-		info.loopstart = GetLittleLong();
-
-		/* if the next chunk is a LIST chunk,
-		   look for a cue length marker */
-		FindNextChunk("LIST");
-
-		if (data_p)
-		{
-			if (((data_p - wav) + 32 <= wavlength) &&
-				!strncmp((const char *)data_p + 28, "mark", 4))
-			{
-				int i;
-
-				/* this is not a proper parse,
-				   but it works with cooledit... */
-				data_p += 24;
-				i = GetLittleLong(); /* samples in loop */
-				info.samples = info.loopstart + i;
-			}
-		}
-	}
-	else
-	{
-		info.loopstart = -1;
-	}
-
-	/* find data chunk */
-	FindChunk("data");
-
-	if (!data_p)
+	if (!have_data)
 	{
 		Com_Printf("Missing data chunk\n");
 		return info;
 	}
 
-	data_p += 4;
-	samples = GetLittleLong() / info.width;
+	samples = data_len / info.width;
+	if (info.loopstart != -1 && list_samples != 0)
+	{
+		info.samples = info.loopstart + list_samples;
+	}
 
 	if (info.samples)
 	{
@@ -191,7 +189,7 @@ GetWavinfo(char *name, byte *wav, int wavlength)
 		info.samples = samples;
 	}
 
-	info.dataofs = (int)(data_p - wav);
+	info.dataofs = data_ofs;
 
 	return info;
 }

@@ -11,7 +11,7 @@
 #define ADPCM_RATE 11025
 #define ADPCM_CHANNELS 1
 
-void S_LoadADPCM(char *name, wavinfo_t *info, void **data)
+int S_LoadADPCM(char *name, wavinfo_t *info, void **data)
 {
 	int size;
 
@@ -20,9 +20,21 @@ void S_LoadADPCM(char *name, wavinfo_t *info, void **data)
 
 	size = FS_LoadFile(name, data);
 
-	if (!*data)
+	if (!*data || size <= 0)
 	{
-		return;
+		if (*data)
+		{
+			FS_FreeFile(*data);
+			*data = NULL;
+		}
+		return 0;
+	}
+
+	if (size > INT_MAX / 2)
+	{
+		FS_FreeFile(*data);
+		*data = NULL;
+		return 0;
 	}
 
 	info->format = ADPCM_FORMAT;
@@ -32,4 +44,6 @@ void S_LoadADPCM(char *name, wavinfo_t *info, void **data)
 	info->samples = size * 2; /* 2 samples per byte */
 	info->dataofs = 0; /* raw data, no header */
 	info->loopstart = -1; 
+
+	return size;
 }

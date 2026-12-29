@@ -142,9 +142,10 @@ V_AddLightStyle(int style, float r, float g, float b)
 {
 	lightstyle_t *ls;
 
-	if ((style < 0) || (style > MAX_LIGHTSTYLES))
+	if ((style < 0) || (style >= MAX_LIGHTSTYLES))
 	{
 		Com_Error(ERR_DROP, "Bad light style %i", style);
+		return;
 	}
 
 	ls = &r_lightstyles[style];
@@ -320,6 +321,7 @@ CL_PrepRefresh(void)
 	char *name;
 	float rotate;
 	vec3_t axis;
+	size_t mapname_len;
 #if ENABLE_METRICS
 	int mload_t0;
 #endif
@@ -339,7 +341,13 @@ CL_PrepRefresh(void)
 
 	/* let the refresher load the map */
 	Q_strlcpy(mapname, cl.configstrings[CS_MODELS + 1] + 5, sizeof(mapname)); /* skip "maps/" */
-	mapname[strlen(mapname) - 4] = 0; /* cut off ".bsp" */
+	mapname_len = strlen(mapname);
+	if (mapname_len <= 4)
+	{
+		Com_Error(ERR_DROP, "%s: bad map name", __func__);
+		return;
+	}
+	mapname[mapname_len - 4] = 0; /* cut off ".bsp" */
 
 	/* register models, pics, and skins */
 	Com_Printf("Map: %s\r", mapname);
@@ -379,9 +387,22 @@ CL_PrepRefresh(void)
 		{
 			cl.model_draw[i] = R_RegisterModel(cl.configstrings[CS_MODELS + i]);
 
-			cl.model_clip[i] = (*name == '*') ?
-				CM_InlineModel(name) :
-				NULL;
+			if (*name == '*')
+			{
+				int model_num = (int)strtol(name + 1, NULL, 10);
+				if (model_num > 0 && model_num < CM_NumInlineModels())
+				{
+					cl.model_clip[i] = CM_InlineModel(name);
+				}
+				else
+				{
+					cl.model_clip[i] = NULL;
+				}
+			}
+			else
+			{
+				cl.model_clip[i] = NULL;
+			}
 		}
 	}
 
@@ -448,21 +469,25 @@ CL_PrepRefresh(void)
 float
 CalcFov(float fov_x, float width, float height)
 {
+	const float pi = (float)M_PI;
 	float a;
 	float x;
 
-	if ((fov_x < 1) || (fov_x > 179))
+	if ((fov_x < 1.0f) || (fov_x > 179.0f))
 	{
 		Com_Error(ERR_DROP, "Bad fov: %f", fov_x);
+		return 0.0f;
 	}
 
-	x = width / (float)tan(fov_x / 360 * M_PI);
+#ifdef PLATFORM_DC
+	x = width / shz_tanf(fov_x / 360.0f * pi);
+	a = shz_atanf(height / x);
+#else
+	x = width / tanf(fov_x / 360.0f * pi);
+	a = atanf(height / x);
+#endif
 
-	a = (float)atan(height / x);
-
-	a = a * 360 / M_PI;
-
-	return a;
+	return a * 360.0f / pi;
 }
 
 /* gun frame debugging functions */
@@ -557,6 +582,11 @@ V_Render3dCrosshair(void)
 void
 V_RenderView(float stereo_separation)
 {
+	static float cached_fov_x = 0.0f;
+	static float cached_fov_y = 0.0f;
+	static int cached_width = 0;
+	static int cached_height = 0;
+
 	if (cls.state != ca_active)
 	{
 		R_EndWorldRenderpass();
@@ -632,9 +662,9 @@ V_RenderView(float stereo_separation)
 		/* never let it sit exactly on a node line, because a water plane can
 		   dissapear when viewed with the eye exactly on it. the server protocol
 		   only specifies to 1/8 pixel, so add 1/16 in each axis */
-		cl.refdef.vieworg[0] += 1.0 / 16;
-		cl.refdef.vieworg[1] += 1.0 / 16;
-		cl.refdef.vieworg[2] += 1.0 / 16;
+		cl.refdef.vieworg[0] += 0.0625f;
+		cl.refdef.vieworg[1] += 0.0625f;
+		cl.refdef.vieworg[2] += 0.0625f;
 
 		cl.refdef.time = cl.time * 0.001f;
 
@@ -683,19 +713,28 @@ V_RenderView(float stereo_separation)
 		VectorScale( cl.v_right, stereo_separation, tmp );
 		VectorAdd( cl.refdef.vieworg, tmp, cl.refdef.vieworg );
 
-		cl.refdef.vieworg[0] += 1.0/16;
-		cl.refdef.vieworg[1] += 1.0/16;
-		cl.refdef.vieworg[2] += 1.0/16;
+		cl.refdef.vieworg[0] += 0.0625f;
+		cl.refdef.vieworg[1] += 0.0625f;
+		cl.refdef.vieworg[2] += 0.0625f;
 
-		cl.refdef.time = cl.time*0.001;
+		cl.refdef.time = cl.time * 0.001f;
 	}
 
 	cl.refdef.x = scr_vrect.x;
 	cl.refdef.y = scr_vrect.y;
 	cl.refdef.width = scr_vrect.width;
 	cl.refdef.height = scr_vrect.height;
-	cl.refdef.fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
+	if (cl.refdef.fov_x != cached_fov_x ||
+		cl.refdef.width != cached_width ||
+		cl.refdef.height != cached_height)
+	{
+		cached_fov_x = cl.refdef.fov_x;
+		cached_width = cl.refdef.width;
+		cached_height = cl.refdef.height;
+		cached_fov_y = CalcFov(cl.refdef.fov_x, (float)cl.refdef.width,
 				(float)cl.refdef.height);
+	}
+	cl.refdef.fov_y = cached_fov_y;
 
 	R_RenderFrame(&cl.refdef);
 

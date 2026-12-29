@@ -817,19 +817,28 @@ CL_DownloadFilter(const char *filename)
 		}
 	}
 
-	char *nodownload = strdup(cl_nodownload_list->string);
-	char *nodownload_token = strtok(nodownload, " ");
-	while (nodownload_token != NULL)
+	/* Most setups leave cl_nodownload_list empty: skip the per-file
+	 * allocation/strtok walk entirely in that common case. */
+	if (cl_nodownload_list && cl_nodownload_list->string &&
+		cl_nodownload_list->string[0])
 	{
-		if (Q_strcasestr(filename, nodownload_token))
+		char *nodownload = strdup(cl_nodownload_list->string);
+		if (nodownload)
 		{
-			Com_Printf("Filename is filtered by cl_nodownload_list: %s\n", filename);
+			char *nodownload_token = strtok(nodownload, " ");
+			while (nodownload_token != NULL)
+			{
+				if (Q_strcasestr(filename, nodownload_token))
+				{
+					Com_Printf("Filename is filtered by cl_nodownload_list: %s\n", filename);
+					free(nodownload);
+					return true;
+				}
+				nodownload_token = strtok(NULL, " ");
+			}
 			free(nodownload);
-			return true;
 		}
-		nodownload_token = strtok(NULL, " ");
 	}
-	free(nodownload);
 
 	if (FS_FileExists(norm))
 	{
@@ -1045,6 +1054,27 @@ CL_ParseDownload(void)
 	}
 
 	second_try = false;
+
+	if ((size < 0) || (size > net_message.cursize - net_message.readcount))
+	{
+		if (cls.download)
+		{
+			fclose(cls.download);
+			cls.download = NULL;
+		}
+		Com_Error(ERR_DROP, "%s: bad download size %d", __func__, size);
+		return;
+	}
+	if ((percent < 0) || (percent > 100))
+	{
+		if (cls.download)
+		{
+			fclose(cls.download);
+			cls.download = NULL;
+		}
+		Com_Error(ERR_DROP, "%s: bad download percent %d", __func__, percent);
+		return;
+	}
 
 	/* open the file if not opened yet */
 	if (!cls.download)

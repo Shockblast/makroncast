@@ -407,9 +407,9 @@ CompleteCommand(void)
 
 	*key_lines[edit_line] = '/';
 	Q_strlcpy(key_lines[edit_line] + 1, cmd, sizeof(key_lines[edit_line]) - 1);
-	key_linepos = strlen(cmd) + 1;
+	key_linepos = strlen(key_lines[edit_line]);
 
-	if (Cmd_IsComplete(cmd))
+	if (Cmd_IsComplete(cmd) && key_linepos < MAXCMDLINE - 1)
 	{
 		key_lines[edit_line][key_linepos] = ' ';
 		key_linepos++;
@@ -912,7 +912,12 @@ Key_KeynumToString(int keynum)
 
 	if (keynum >= K_JOY_FIRST_BTN) // gamepad button
 	{
-		return gamepadbtns[keynum - K_JOY_FIRST_BTN];
+		int idx = keynum - K_JOY_FIRST_BTN;
+		if (idx < (int)ARRLEN(gamepadbtns))
+		{
+			return gamepadbtns[idx];
+		}
+		return "<UNKNOWN KEYNUM>";
 	}
 
 	for (kn = keynames; kn->name; kn++)
@@ -934,6 +939,7 @@ Key_KeynumToString_Joy(int key)
 {
 	extern gamepad_labels_t joy_current_lbls;
 	const int lbl_style = (int)joy_current_lbls - 1;
+	int idx;
 
 	if (key < K_JOY_FIRST_BTN)
 	{
@@ -946,7 +952,12 @@ Key_KeynumToString_Joy(int key)
 		key -= K_JOY_FIRST_BTN_ALT - K_JOY_FIRST_BTN;
 	}
 
-	if (lbl_style < 0) // was SDL
+	if (key < K_JOY_FIRST_BTN || key >= K_JOY_FIRST_BTN_ALT)
+	{
+		return "<UNKNOWN KEYNUM>";
+	}
+
+	if (lbl_style < 0 || lbl_style > 2) // SDL labels, unknown or out of range
 	{
 		goto exit_sdl;
 	}
@@ -954,19 +965,41 @@ Key_KeynumToString_Joy(int key)
 	// Alter this logic if new gamepad buttons are added in SDL
 	if (key < K_DPAD_UP) // face & shoulder buttons
 	{
-		return gpbtns_face[lbl_style * (K_DPAD_UP - K_BTN_SOUTH) + key - K_BTN_SOUTH];
+		idx = lbl_style * (K_DPAD_UP - K_BTN_SOUTH) + key - K_BTN_SOUTH;
+		if (idx >= 0 && idx < (int)ARRLEN(gpbtns_face))
+		{
+			return gpbtns_face[idx];
+		}
+		return "<UNKNOWN KEYNUM>";
 	}
 	else if (key >= K_TRIG_LEFT) // triggers
 	{
-		return gpbtns_triggers[lbl_style * (K_JOY_FIRST_BTN_ALT - K_TRIG_LEFT) + key - K_TRIG_LEFT];
+		idx = lbl_style * (K_JOY_FIRST_BTN_ALT - K_TRIG_LEFT) +
+			key - K_TRIG_LEFT;
+		if (idx >= 0 && idx < (int)ARRLEN(gpbtns_triggers))
+		{
+			return gpbtns_triggers[idx];
+		}
+		return "<UNKNOWN KEYNUM>";
 	}
 	else if (key > K_DPAD_RIGHT && key < K_TOUCHPAD) // paddles & misc1
 	{
-		return gpbtns_paddles[lbl_style * (K_TOUCHPAD - K_BTN_MISC1) + key - K_BTN_MISC1];
+		idx = lbl_style * (K_TOUCHPAD - K_BTN_MISC1) +
+			key - K_BTN_MISC1;
+		if (idx >= 0 && idx < (int)ARRLEN(gpbtns_paddles))
+		{
+			return gpbtns_paddles[idx];
+		}
+		return "<UNKNOWN KEYNUM>";
 	}
 
 exit_sdl:
-	return gamepadbtns[key - K_JOY_FIRST_BTN];
+	idx = key - K_JOY_FIRST_BTN;
+	if (idx >= 0 && idx < (int)ARRLEN(gamepadbtns))
+	{
+		return gamepadbtns[idx];
+	}
+	return "<UNKNOWN KEYNUM>";
 }
 
 void
@@ -995,6 +1028,10 @@ Key_SetBinding(int keynum, const char *binding)
 	/* allocate memory for new binding */
 	l = strlen(binding);
 	new = Z_Malloc(l + 1);
+	if (!new)
+	{
+		return;
+	}
 	memcpy(new, binding, l + 1);
 	keybindings[keynum] = new;
 }
@@ -1055,7 +1092,7 @@ Key_Bind_f(void)
 
 	b = Key_StringToKeynum(Cmd_Argv(1));
 
-	if (b == -1)
+	if (b < 0 || b >= K_LAST)
 	{
 		Com_Printf("\"%s\" isn't a valid key\n", Cmd_Argv(1));
 		return;
@@ -1411,6 +1448,11 @@ void
 		{
 			key = K_CONSOLE;
 		}
+	}
+
+	if ((key < 0) || (key >= K_LAST))
+	{
+		return;
 	}
 
 	if (down && cls.key_dest == key_console)

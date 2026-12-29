@@ -126,19 +126,24 @@ static void
 SCR_DrawDebugGraph(void)
 {
 	int a, x, y, w, i, h, window;
+	int graph_height;
 	float v;
 	int color;
 
 	/* draw the graph */
 	w = scr_vrect.width;
+	graph_height = (int)scr_graphheight->value;
+	if (graph_height < 1)
+	{
+		return;
+	}
 
 	x = scr_vrect.x;
 	/* Raised above the bottom HUD row (was flush with the screen edge,
 	   overlapping the fps counter/HUD numbers): one tenth of the view
 	   height (~48 px at 480p), scaling with the video mode. */
 	y = scr_vrect.y + scr_vrect.height - scr_vrect.height / 10;
-	Draw_Fill(x, y - scr_graphheight->value,
-			w, scr_graphheight->value, 8);
+	Draw_Fill(x, y - graph_height, w, graph_height, 8);
 
 	/* Show only the newest 128 samples stretched across the width: the
 	   vanilla 1-sample-per-column window spans ~49 s at 13 fps, which
@@ -153,11 +158,10 @@ SCR_DrawDebugGraph(void)
 
 		if (v < 0)
 		{
-			v += scr_graphheight->value *
-				 (1 + (int)(-v / scr_graphheight->value));
+			v += graph_height * (1 + (int)(-v / graph_height));
 		}
 
-		h = (int)v % (int)scr_graphheight->value;
+		h = (int)v % graph_height;
 		Draw_Fill(x + w - 1 - a, y - h, 1, h, color);
 	}
 }
@@ -261,7 +265,7 @@ SCR_CenterPrint(char *str)
 
 	/* count visual lines (after word wrap) for centering */
 	scr_center_lines = 0;
-	s = str;
+	s = scr_centerstring;
 
 	while (*s)
 	{
@@ -294,7 +298,7 @@ SCR_CenterPrint(char *str)
 	/* echo it to the console */
 	Com_Printf("\n\n\35\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\36\37\n\n");
 
-	s = str;
+	s = scr_centerstring;
 
 	/* cap console centering pad so high-res widths don't flood the log */
 	padwidth = maxchars;
@@ -416,7 +420,7 @@ SCR_DrawCenterString(void)
 
 	if (visual_lines <= 4)
 	{
-		y = (viddef.height * 0.35) / scale;
+		y = (viddef.height * 0.35f) / scale;
 	}
 
 	else
@@ -1007,7 +1011,7 @@ DrawHUDStringScaled(const char *string, int x, int y, int centerwidth, int xor, 
 
 		width = 0;
 
-		while (*string && *string != '\n')
+		while (*string && *string != '\n' && width < (int)sizeof(line) - 1)
 		{
 			line[width++] = *string++;
 		}
@@ -1232,9 +1236,9 @@ SCR_ExecuteLayoutString(char *s)
 
 			value = cl.frame.playerstate.stats[index];
 
-			if (value >= MAX_IMAGES)
+			if ((value < 0) || (value >= MAX_IMAGES))
 			{
-				Com_DPrintf("%s: Pic %d >= MAX_IMAGES in pic\n",
+				Com_DPrintf("%s: Pic %d out of range in pic\n",
 					__func__, value);
 				continue;
 			}
@@ -1368,13 +1372,22 @@ SCR_ExecuteLayoutString(char *s)
 
 		if (!strcmp(token, "num"))
 		{
-			int value, width;
+			int value, width, index;
 
 			/* draw a number */
 			token = COM_Parse(&s);
 			width = (int)strtol(token, (char **)NULL, 10);
 			token = COM_Parse(&s);
-			value = cl.frame.playerstate.stats[(int)strtol(token, (char **)NULL, 10)];
+			index = (int)strtol(token, (char **)NULL, 10);
+
+			if ((index < 0) || (index >= MAX_STATS))
+			{
+				Com_DPrintf("%s: bad stats index %d (0x%x) in num\n",
+					__func__, index, index);
+				continue;
+			}
+
+			value = cl.frame.playerstate.stats[index];
 			SCR_DrawFieldScaled(x, y, 0, width, value, scale);
 			continue;
 		}

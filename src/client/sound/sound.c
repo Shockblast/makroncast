@@ -144,8 +144,18 @@ S_IsShortSilence(const wavinfo_t* info, const void* raw_data)
 		return false;
 	}
 
+	if (info->rate <= 0)
+	{
+		return false;
+	}
+
+	if (info->samples <= 0)
+	{
+		return true;
+	}
+
 	/* Treat it as silence if sample count too small. */
-	if (((info->samples * 1000) / info->rate) <= S_MIN_LEN_TO_TREAT_AS_SILENCE_MS)
+	if (info->samples <= ((S_MIN_LEN_TO_TREAT_AS_SILENCE_MS * info->rate) / 1000))
 	{
 		return true;
 	}
@@ -293,151 +303,173 @@ S_GetStatistics(const byte *data, int sound_length, int width, int channels,
 	float sound_volume, int *begin_length, int *end_length,
 	int *attack_length, int *fade_length)
 {
-	/* attack length */
-	short sound_max = 0;
-	/* calculate max value*/
+	int sound_max = 0;
+	int sound_threshold;
+	int i;
+	int sample;
+
+	*begin_length = 0;
+	*end_length = 0;
+	*attack_length = 0;
+	*fade_length = 0;
+
+	if (!data || sound_length <= 0 || channels <= 0 ||
+		(width != 1 && width != 2))
+	{
+		return;
+	}
+
+	/* calculate max value */
 	if (width == 2)
 	{
-		short *sound_data = (short *)data;
-		short *sound_end = sound_data + sound_length;
-		while (sound_data < sound_end)
+		const short *sound_data = (const short *)data;
+
+		for (i = 0; i < sound_length; i++)
 		{
-			short sound_sample = LittleShort(*sound_data);
-			if (sound_max < abs(sound_sample))
+			sample = LittleShort(sound_data[i]);
+			if (sound_max < abs(sample))
 			{
-				sound_max = abs(sound_sample);
+				sound_max = abs(sample);
 			}
-			sound_data ++;
 		}
 	}
-	else if (width == 1)
+	else
 	{
-		byte *sound_data = (byte *)data;
-		byte *sound_end = sound_data + sound_length;
-		while (sound_data < sound_end)
+		const byte *sound_data = data;
+
+		for (i = 0; i < sound_length; i++)
 		{
-			// normilize to 16bit sound;
-			short sound_sample = *sound_data << 8;
-			if (sound_max < abs(sound_sample))
+			/* normalize to 16-bit sound, preserving the wrap */
+			sample = (int)((short)(sound_data[i] << 8));
+			if (sound_max < abs(sample))
 			{
-				sound_max = abs(sound_sample);
+				sound_max = abs(sample);
 			}
-			sound_data ++;
 		}
 	}
 
-	// use something in middle
-	sound_max = (sound_max + sound_volume) / 2;
+	/* use something in middle */
+	sound_max = (sound_max + (int)sound_volume) / 2;
+	sound_threshold = sound_max / 2;
 
-	// calculate attack/fade length
+	/* calculate attack/fade length */
 	if (width == 2)
 	{
-		// calculate attack/fade length
-		short *sound_data = (short *)data;
-		short *delay_data = sound_data;
-		short *fade_data = sound_data;
-		short *sound_end = sound_data + sound_length;
-		short sound_sample = 0;
-		short sound_treshold = sound_max / 2;
+		const short *sound_data = (const short *)data;
+		const short *delay_data = sound_data;
+		const short *fade_data;
+		const short *sound_end = sound_data + sound_length;
+		const short *scan;
 
 		/* delay calculate */
-		do
+		while (sound_data < sound_end)
 		{
-			sound_sample = LittleShort(*sound_data);
-			sound_data ++;
+			sample = LittleShort(*sound_data++);
+			if (abs(sample) >= sound_threshold)
+			{
+				break;
+			}
 		}
-		while (sound_data < sound_end && abs(sound_sample) < sound_treshold);
-		/* delay_data == (short *)(data + info.dataofs) */
-		*begin_length = (sound_data - delay_data) / channels;
-		delay_data = sound_data;
-		fade_data = sound_data;
-
-		/* attack calculate */
-		do
-		{
-			sound_sample = LittleShort(*sound_data);
-			sound_data ++;
-		}
-		while (sound_data < sound_end && abs(sound_sample) < sound_max);
-		/* fade_data == delay_data */
-		*attack_length = (sound_data - delay_data) / channels;
-		fade_data = sound_data;
-
-		/* end calculate */
-		sound_data = sound_end;
-		do
-		{
-			sound_data --;
-			sound_sample = LittleShort(*sound_data);
-		}
-		while (sound_data > fade_data && abs(sound_sample) < sound_treshold);
-		*end_length = (sound_end -  sound_data) / channels;
-		sound_end = sound_data;
-
-		/* fade calculate */
-		do
-		{
-			sound_data --;
-			sound_sample = LittleShort(*sound_data);
-		}
-		while (sound_data > fade_data && abs(sound_sample) < sound_max);
-		*fade_length = (sound_end - sound_data) / channels;
-	}
-	else if (width == 1)
-	{
-		// calculate attack/fade length
-		byte *sound_data = (byte *)data;
-		byte *delay_data = sound_data;
-		byte *fade_data;
-		byte *sound_end = sound_data + sound_length;
-		short sound_sample = 0;
-		short sound_treshold = sound_max / 2;
-
-		/* delay calculate */
-		do
-		{
-			// normilize to 16bit sound;
-			sound_sample = *sound_data << 8;
-			sound_data ++;
-		}
-		while (sound_data < sound_end && abs(sound_sample) < sound_treshold);
-		/* delay_data == (short *)(data + info.dataofs) */
-		*begin_length = (sound_data - delay_data) / channels;
+		*begin_length = (int)(sound_data - delay_data) / channels;
 		delay_data = sound_data;
 
 		/* attack calculate */
-		do
+		while (sound_data < sound_end)
 		{
-			// normilize to 16bit sound;
-			sound_sample = *sound_data << 8;
-			sound_data ++;
+			sample = LittleShort(*sound_data++);
+			if (abs(sample) >= sound_max)
+			{
+				break;
+			}
 		}
-		while (sound_data < sound_end && abs(sound_sample) < sound_max);
-		/* fade_data == delay_data */
-		*attack_length = (sound_data - delay_data) / channels;
+		*attack_length = (int)(sound_data - delay_data) / channels;
 		fade_data = sound_data;
 
 		/* end calculate */
-		sound_data = sound_end;
-		do
+		scan = sound_end;
+		while (scan > fade_data)
 		{
-			sound_data --;
-			// normilize to 16bit sound;
-			sound_sample = *sound_data << 8;
+			scan--;
+			sample = LittleShort(*scan);
+			if (abs(sample) >= sound_threshold)
+			{
+				break;
+			}
 		}
-		while (sound_data > fade_data && abs(sound_sample) < sound_treshold);
-		*end_length = (sound_end -  sound_data) / channels;
-		sound_end = sound_data;
+		*end_length = (int)(sound_end - scan) / channels;
+		sound_end = scan;
 
 		/* fade calculate */
-		do
+		scan = sound_end;
+		while (scan > fade_data)
 		{
-			sound_data --;
-			// normilize to 16bit sound;
-			sound_sample = *sound_data << 8;
+			scan--;
+			sample = LittleShort(*scan);
+			if (abs(sample) >= sound_max)
+			{
+				break;
+			}
 		}
-		while (sound_data > fade_data && abs(sound_sample) < sound_max);
-		*fade_length = (sound_end - sound_data) / channels;
+		*fade_length = (int)(sound_end - scan) / channels;
+	}
+	else
+	{
+		const byte *sound_data = data;
+		const byte *delay_data = sound_data;
+		const byte *fade_data;
+		const byte *sound_end = sound_data + sound_length;
+		const byte *scan;
+
+		/* delay calculate */
+		while (sound_data < sound_end)
+		{
+			sample = (int)((short)((*sound_data++) << 8));
+			if (abs(sample) >= sound_threshold)
+			{
+				break;
+			}
+		}
+		*begin_length = (int)(sound_data - delay_data) / channels;
+		delay_data = sound_data;
+
+		/* attack calculate */
+		while (sound_data < sound_end)
+		{
+			sample = (int)((short)((*sound_data++) << 8));
+			if (abs(sample) >= sound_max)
+			{
+				break;
+			}
+		}
+		*attack_length = (int)(sound_data - delay_data) / channels;
+		fade_data = sound_data;
+
+		/* end calculate */
+		scan = sound_end;
+		while (scan > fade_data)
+		{
+			scan--;
+			sample = (int)((short)((*scan) << 8));
+			if (abs(sample) >= sound_threshold)
+			{
+				break;
+			}
+		}
+		*end_length = (int)(sound_end - scan) / channels;
+		sound_end = scan;
+
+		/* fade calculate */
+		scan = sound_end;
+		while (scan > fade_data)
+		{
+			scan--;
+			sample = (int)((short)((*scan) << 8));
+			if (abs(sample) >= sound_max)
+			{
+				break;
+			}
+		}
+		*fade_length = (int)(sound_end - scan) / channels;
 	}
 }
 
@@ -457,6 +489,7 @@ S_LoadSound(sfx_t *s)
 	int attack_length = 0;
 	int fade_length = 0;
 	int end_length = 0;
+	int data_size = 0;
 	char *name;
 #if ENABLE_METRICS
 	int mload_t0;
@@ -566,7 +599,7 @@ S_LoadSound(sfx_t *s)
 	{
 		COM_StripExtension(namebuffer, adpcm_name);
 		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
-		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+		data_size = S_LoadADPCM(adpcm_name, &info, (void **)&data);
 	}
 	
 	// can't load ogg or adpcm file
@@ -576,6 +609,7 @@ S_LoadSound(sfx_t *s)
 
 		if (data)
 		{
+			data_size = size;
 			info = GetWavinfo(s->name, data, size);
 		}
 	}
@@ -587,7 +621,7 @@ S_LoadSound(sfx_t *s)
 	{
 		COM_StripExtension(namebuffer, adpcm_name);
 		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
-		S_LoadADPCM(adpcm_name, &info, (void **)&data);
+		data_size = S_LoadADPCM(adpcm_name, &info, (void **)&data);
 	}
 #endif
 
@@ -607,9 +641,17 @@ S_LoadSound(sfx_t *s)
 		s->name, info.rate, info.width, info.channels, info.loopstart, info.samples, info.dataofs);
 	*/
 
-	if (info.channels < 1 || info.channels > 2)
+	if (info.channels < 1 || info.channels > 2 ||
+		info.rate <= 0 || info.width <= 0 || info.dataofs < 0 ||
+		info.dataofs > data_size || info.samples < 0 ||
+		info.loopstart < -1 ||
+		(info.loopstart >= 0 && info.loopstart > info.samples) ||
+		((info.format == ADPCM_FORMAT) ?
+			(info.samples > data_size * 2) :
+			(info.width > 2 ||
+			 info.samples > (data_size - info.dataofs) / info.width)))
 	{
-		Com_Printf("%s has an invalid number of channels\n", s->name);
+		Com_Printf("%s has invalid sound metadata\n", s->name);
 		s->load_failed = true;
 		FS_FreeFile(data);
 		return NULL;

@@ -507,6 +507,8 @@ static void Parse_Toggle(menuFrameWork_t *menu) {
 		}
 		if (*b) {
 			int bit = atoi(b);
+			if (bit < 0) bit = 0;
+			if (bit > 30) bit = 30;
 			s->mask = (1 << bit);
 			s->generic.type = MTYPE_BITFIELD;
 		}
@@ -1025,6 +1027,13 @@ static void UI_FreeItem(menuCommon_t *item) {
 				Z_Free(s->itemvalues);
 			}
 		}
+		break;
+	case MTYPE_TOGGLE:
+	case MTYPE_BITFIELD:
+		/* Parse_Toggle uses a static itemnames array; only the cvar
+		 * name is heap-owned. */
+		if (((menuSpinControl_t *)item)->cvarname)
+			Z_Free((void *)((menuSpinControl_t *)item)->cvarname);
 		break;
 	case MTYPE_ACTION:
 		if (((menuAction_t *)item)->cmd)
