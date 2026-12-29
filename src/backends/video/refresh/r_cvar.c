@@ -206,12 +206,7 @@ R_RegisterShared(void)
 #ifdef WITH_MCMD2
 	r_mcmd2 = Cvar_Get("r_mcmd2", "1", CVAR_ARCHIVE);
 #endif
-#ifdef PLATFORM_DC
-	/* Hunk/VRAM budget on DC pending validation; opt in with +set. */
-	r_model_pool = Cvar_Get("r_model_pool", "0", 0);
-#else
 	r_model_pool = Cvar_Get("r_model_pool", "1", 0);
-#endif
 
 	Cmd_AddCommand("imagelist", R_ImageList_f);
 	Cmd_AddCommand("screenshot", R_ScreenShot);
