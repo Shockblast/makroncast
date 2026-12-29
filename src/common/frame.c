@@ -186,6 +186,7 @@ Qcommon_Mainloop(void)
 {
 	long long newtime;
 	long long oldtime = Sys_Microseconds();
+	long long delta;
 #ifdef PLATFORM_DC
 	int stack_overflow_warned = 0;
 #endif
@@ -226,7 +227,10 @@ Qcommon_Mainloop(void)
 		// Save global time for network- und input code.
 		curtime = (int)(newtime / 1000ll);
 
-		Qcommon_Frame(newtime - oldtime);
+		delta = newtime - oldtime;
+		delta = Q_clamp(delta, 0, 1000000);
+
+		Qcommon_Frame((int)delta);
 		oldtime = newtime;
 
 #ifdef PLATFORM_DC
@@ -525,6 +529,7 @@ Qcommon_Frame(int usec)
 	   it alone. */
 	if (setjmp(abortframe))
 	{
+		Metrics_EndFrame();
 		return;
 	}
 
@@ -820,6 +825,7 @@ Qcommon_Frame(int usec)
 	   it alone. */
 	if (setjmp(abortframe))
 	{
+		Metrics_EndFrame();
 		return;
 	}
 
@@ -833,6 +839,11 @@ Qcommon_Frame(int usec)
 
 	// Target framerate.
 	pfps = (int)cl_maxfps->value;
+
+	if (pfps <= 0)
+	{
+		pfps = 60;
+	}
 
 
 	// Calculate timings.
@@ -872,6 +883,8 @@ Qcommon_Frame(int usec)
 		// Reset deltas if necessary.
 		packetdelta = 0;
 	}
+
+	Metrics_EndFrame();
 }
 #endif
 

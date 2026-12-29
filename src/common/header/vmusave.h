@@ -52,6 +52,7 @@
    ride along. */
 #define MKVL_MAX_K6 48
 #define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
+#define MKVL_MAX_K7 8
 #define MKVL_K8REC_SIZE 3	/* kind u8 + idx u16 */
 /* Cap 32: absolute static max is 3 revealed trigger-spawn items. */
 #define MKVL_MAX_K8 32

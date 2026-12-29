@@ -197,10 +197,15 @@ R_ConcatTransforms(const float in1[3][4], const float in2[3][4], float out[3][4]
 float
 Q_fabs(float f)
 {
-	int tmp = *(int *)&f;
+	union
+	{
+		float f;
+		uint32_t u;
+	} v;
 
-	tmp &= 0x7FFFFFFF;
-	return *(float *)&tmp;
+	v.f = f;
+	v.u &= 0x7FFFFFFFu;
+	return v.f;
 }
 
 float
@@ -678,6 +683,11 @@ Q_log2(int val)
 {
 	int answer = 0;
 
+	if (val <= 0)
+	{
+		return 0;
+	}
+
 	while (val >>= 1)
 	{
 		answer++;
@@ -737,6 +747,12 @@ COM_FileBase(const char *in, char *out)
 {
 	const char *s, *s2;
 
+	if (!*in)
+	{
+		out[0] = 0;
+		return;
+	}
+
 	s = in + strlen(in) - 1;
 
 	while (s != in && *s != '.')
@@ -768,6 +784,12 @@ COM_FilePath(const char *in, char *out)
 {
 	const char *s;
 
+	if (!*in)
+	{
+		out[0] = 0;
+		return;
+	}
+
 	s = in + strlen(in) - 1;
 
 	while (s != in && *s != '/')
@@ -788,6 +810,12 @@ COM_DefaultExtension(char *path, const char *extension)
 	/* if path doesn't have a .EXT, append extension */
 	/* (extension should include the .) */
 	/* */
+	if (!*path)
+	{
+		strcat(path, extension);
+		return;
+	}
+
 	src = path + strlen(path) - 1;
 
 	while (*src != '/' && src != path)
@@ -950,7 +978,9 @@ Swap_Init(void)
 	}
 
 	if (LittleShort(swapTestShort) != 1)
-		assert("Error in the endian conversion!");
+	{
+		Sys_Error("Error in the endian conversion!");
+	}
 }
 
 /*
@@ -1412,7 +1442,7 @@ Q_strdel(char *s, size_t i, size_t n)
 		return;
 	}
 
-	memmove(s + i, s + i + n, len - i);
+	memmove(s + i, s + i + n, len - i - n + 1);
 	s[len - n] = '\0';
 }
 

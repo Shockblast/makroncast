@@ -283,9 +283,9 @@ FloodAreaConnections(void)
 void
 CM_SetAreaPortalState(int portalnum, qboolean open)
 {
-	if (portalnum > numareaportals)
+	if ((portalnum < 0) || (portalnum >= numareaportals) || !portalopen)
 	{
-		Com_Printf("%s: areaportal > numareaportals %d > %d\n",
+		Com_Printf("%s: areaportal out of range %d (numareaportals %d)\n",
 			__func__, portalnum, numareaportals);
 		return;
 	}
@@ -302,9 +302,10 @@ CM_AreasConnected(int area1, int area2)
 		return true;
 	}
 
-	if ((area1 > numareas) || (area2 > numareas))
+	if ((area1 < 0) || (area2 < 0) ||
+		(area1 >= numareas) || (area2 >= numareas) || !map_areas)
 	{
-		Com_Error(ERR_DROP, "%s: area > numareas", __func__);
+		Com_Error(ERR_DROP, "%s: area out of range", __func__);
 	}
 
 	if (map_areas[area1].floodnum == map_areas[area2].floodnum)
@@ -337,6 +338,11 @@ CM_WriteAreaBits(byte *buffer, int area)
 	else
 	{
 		int floodnum, i;
+
+		if ((area < 0) || (area >= numareas) || !map_areas)
+		{
+			Com_Error(ERR_DROP, "%s: area out of range", __func__);
+		}
 
 		Mem_Zero(buffer, bytes);
 
@@ -565,10 +571,11 @@ CM_PointLeafnum_r(const vec3_t p, int num)
 	const mnode_t *node;
 	cplane_t *plane;
 
-	if (num >= numnodes + 6)
+	if ((num >= numnodes + 6) || (num < -1 - numleafs) ||
+		!map_nodes || !map_leafs)
 	{
-		Com_Printf("WARNING: CM_PointLeafnum_r: num=%d >= numnodes=%d. Stale collision ptr?\n",
-			num, numnodes);
+		Com_Printf("WARNING: CM_PointLeafnum_r: num=%d out of range (numnodes=%d, numleafs=%d). Stale collision ptr?\n",
+			num, numnodes, numleafs);
 		return 0;
 	}
 
@@ -690,7 +697,8 @@ CM_BoxLeafnums_headnode(vec3_t mins, vec3_t maxs, int *list,
 	ctx.maxs = maxs;
 	ctx.topnode = -1;
 
-	if (headnode >= numnodes + 6)
+	if ((headnode >= numnodes + 6) || (headnode < -1 - numleafs) ||
+		!map_nodes || !map_leafs)
 	{
 		if (topnode)
 		{
@@ -743,6 +751,11 @@ CM_TransformedPointContents(const vec3_t p, int headnode,
 	vec3_t temp;
 	vec3_t forward, right, up;
 	int l;
+
+	if (!numnodes) /* map not loaded */
+	{
+		return 0;
+	}
 
 	/* subtract origin offset */
 	VectorSubtract(p, origin, p_l);
@@ -1533,7 +1546,7 @@ static void
 CMod_LoadNodes(const char *name, lump_t *l)
 {
 	dnode_t *in;
-	int child;
+	int child, leaf;
 	mnode_t *out;
 	int i, j, count;
 
@@ -1572,11 +1585,22 @@ CMod_LoadNodes(const char *name, lump_t *l)
 			child = LittleLong(in->children[j]);
 			if (child >= 0)
 			{
+				if (child >= count)
+				{
+					Com_Error(ERR_DROP, "%s: Map %s has invalid node child",
+						__func__, name);
+				}
 				out->children[j] = map_nodes + child;
 			}
 			else
 			{
-				out->children[j] = (mnode_t *)(map_leafs + (-1 - child));
+				leaf = -1 - child;
+				if ((leaf < 0) || (leaf >= numleafs))
+				{
+					Com_Error(ERR_DROP, "%s: Map %s has invalid node leaf",
+						__func__, name);
+				}
+				out->children[j] = (mnode_t *)(map_leafs + leaf);
 			}
 		}
 	}
@@ -1881,6 +1905,8 @@ CMod_LoadAreaPortals(lump_t *l)
 static void
 CMod_LoadVisibility(lump_t *l)
 {
+	int alloc;
+
 	numvisibility = l->filelen;
 
 	if (l->filelen > MAX_MAP_VISIBILITY)
@@ -1888,8 +1914,13 @@ CMod_LoadVisibility(lump_t *l)
 		Com_Error(ERR_DROP, "Map has too large visibility lump");
 	}
 
-	map_visibility = Hunk_Alloc(l->filelen);
-	CPU_Memcpy32(map_visibility, cmod_base + l->fileofs, l->filelen);
+	alloc = (l->filelen < (int)sizeof(map_vis->numclusters)) ?
+		(int)sizeof(map_vis->numclusters) : l->filelen;
+	map_visibility = Hunk_Alloc(alloc);
+	if (l->filelen > 0)
+	{
+		CPU_Memcpy32(map_visibility, cmod_base + l->fileofs, l->filelen);
+	}
 
 	map_vis = (dvis_t *)map_visibility;
 	map_vis->numclusters = LittleLong(map_vis->numclusters);
@@ -2093,7 +2124,7 @@ MCB_FindSections(const byte *base, int length)
 			continue; /* not a collision section (render etc.) */
 		}
 
-		if ((int)(ofs + len) > length)
+		if ((ofs > (uint32_t)length) || (len > (uint32_t)length - ofs))
 		{
 			return false;
 		}
@@ -2486,6 +2517,7 @@ MCB_LoadNodes(int ofs, int len)
 	const mcb_node_t *in;
 	mnode_t *out;
 	int i, j, count, k, n;
+	int leaf;
 
 	if ((len <= 0) || (len % (int)sizeof(mcb_node_t)))
 	{
@@ -2529,12 +2561,20 @@ MCB_LoadNodes(int ofs, int len)
 
 				if (v >= 0)
 				{
+					if (v >= count)
+					{
+						return false;
+					}
 					out->children[j] = map_nodes + v;
 				}
 				else
 				{
-					out->children[j] =
-						(mnode_t *)(map_leafs + (-1 - v));
+					leaf = -1 - v;
+					if ((leaf < 0) || (leaf >= numleafs))
+					{
+						return false;
+					}
+					out->children[j] = (mnode_t *)(map_leafs + leaf);
 				}
 			}
 		}
@@ -2673,8 +2713,12 @@ MCB_LoadAreaPortals(int ofs, int len)
 static void
 MCB_LoadVisibility(int ofs, int len)
 {
+	int alloc;
+
 	numvisibility = len;
-	map_visibility = Hunk_Alloc(len ? len : 1);
+	alloc = (len < (int)sizeof(map_vis->numclusters)) ?
+		(int)sizeof(map_vis->numclusters) : len;
+	map_visibility = Hunk_Alloc(alloc);
 
 	if (!MCB_ReadDirect(ofs, map_visibility, len))
 	{
@@ -3603,15 +3647,26 @@ CM_DecompressVis(byte *in, byte *out)
 
 	do
 	{
-		if ((in < end) && *in)
+		if (in >= end)
+		{
+			/* not enough data, make the rest visible */
+			while (out_p - out < row)
+			{
+				*out_p++ = 0xff;
+			}
+
+			Com_DPrintf("%s: warning: Vis has not enough data to decompress\n", __func__);
+			return;
+		}
+
+		if (*in)
 		{
 			*out_p++ = *in++;
 			continue;
 		}
 
-		if (in >= end)
+		if (in + 1 >= end)
 		{
-			/* not enough data, make the rest visible */
 			while (out_p - out < row)
 			{
 				*out_p++ = 0xff;
@@ -3755,9 +3810,13 @@ CM_GetPlanes(int *count)
 byte *
 CM_ClusterPVS(int cluster)
 {
-	if (cluster == -1)
+	if ((cluster == -1) || !map_vis || (numvisibility <= 0) ||
+		(cluster < 0) || (cluster >= map_vis->numclusters))
 	{
-		Mem_Zero(pvsrow, (numclusters + 7) >> 3);
+		if (pvsrow)
+		{
+			Mem_Zero(pvsrow, (numclusters + 7) >> 3);
+		}
 	}
 	else
 	{
@@ -3771,11 +3830,14 @@ CM_ClusterPVS(int cluster)
 byte *
 CM_ClusterPHS(int cluster)
 {
-	if (cluster == -1)
+	if ((cluster == -1) || !map_vis || (numvisibility <= 0) ||
+		(cluster < 0) || (cluster >= map_vis->numclusters))
 	{
-		Mem_Zero(phsrow, (numclusters + 7) >> 3);
+		if (phsrow)
+		{
+			Mem_Zero(phsrow, (numclusters + 7) >> 3);
+		}
 	}
-
 	else
 	{
 		CM_DecompressVis(map_visibility +

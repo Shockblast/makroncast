@@ -1056,10 +1056,10 @@ MSG_ReadLong(sizebuf_t *msg_read)
 
 	else
 	{
-		c = msg_read->data[msg_read->readcount]
-			+ (msg_read->data[msg_read->readcount + 1] << 8)
-			+ (msg_read->data[msg_read->readcount + 2] << 16)
-			+ (msg_read->data[msg_read->readcount + 3] << 24);
+		c = (int)((uint32_t)msg_read->data[msg_read->readcount]
+			| ((uint32_t)msg_read->data[msg_read->readcount + 1] << 8)
+			| ((uint32_t)msg_read->data[msg_read->readcount + 2] << 16)
+			| ((uint32_t)msg_read->data[msg_read->readcount + 3] << 24));
 	}
 
 	msg_read->readcount += 4;

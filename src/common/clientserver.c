@@ -522,6 +522,11 @@ Com_BeginRedirect(int target, char *buffer, int buffersize, void (*flush)(int, c
 void
 Com_EndRedirect(void)
 {
+	if (!rd_flush || !rd_buffer)
+	{
+		return;
+	}
+
 	rd_flush(rd_target, rd_buffer);
 
 	rd_target = 0;
@@ -552,10 +557,16 @@ Com_Printf(const char *fmt, ...)
 
 	if (rd_target)
 	{
-		if ((msgLen + strlen(rd_buffer)) > (rd_buffersize - 1))
+		if ((msgLen + (int)strlen(rd_buffer)) > (rd_buffersize - 1))
 		{
 			rd_flush(rd_target, rd_buffer);
 			*rd_buffer = 0;
+		}
+
+		if (msgLen >= rd_buffersize)
+		{
+			msgLen = rd_buffersize - 1;
+			msg[msgLen] = '\0';
 		}
 
 		strcat(rd_buffer, msg);

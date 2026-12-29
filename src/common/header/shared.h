@@ -170,7 +170,7 @@ extern vec3_t vec3_origin;
 
 #define nanmask (255 << 23)
 
-#define IS_NAN(x) (((*(int *)&x) & nanmask) == nanmask)
+#define IS_NAN(x) ((x) != (x))
 
 // FIXME: use int instead of long, it's only used with int anyway?
 #define Q_ftol(f) (long)(f)

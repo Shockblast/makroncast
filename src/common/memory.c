@@ -155,9 +155,23 @@ void Hunk_HighReset_f(void) {
  */
 byte *Mem_GetMCBScratch(int bytes) {
 	static byte *mcb_scratch_cache;
+	static int mcb_scratch_size;
 
-	if (!mcb_scratch_cache)
+	if (bytes <= 0) {
+		return NULL;
+	}
+
+	if (!mcb_scratch_cache) {
 		mcb_scratch_cache = Z_TagMalloc((size_t)bytes, TAG_TEMP);
+		if (mcb_scratch_cache) {
+			mcb_scratch_size = bytes;
+		}
+	}
+
+	if (bytes > mcb_scratch_size) {
+		return NULL;
+	}
+
 	return mcb_scratch_cache;
 }
 

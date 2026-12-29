@@ -35,7 +35,7 @@ typedef struct
 	mkvl_k2_t k2[MKVL_MAX_K2];
 	mkvl_k5_t k5[MKVL_MAX_K5];
 	mkvl_k6_t k6[MKVL_MAX_K6];
-	mkvl_k7_t k7[8];
+	mkvl_k7_t k7[MKVL_MAX_K7];
 	mkvl_k8_t k8[MKVL_MAX_K8];
 	mkvl_k9_t k9[MKVL_MAX_K9];
 	mkvl_k10_t k10[MKVL_MAX_K10];
@@ -162,7 +162,7 @@ VMU_MoverK7(edict_t *ent, int sidx, int *nk7)
 		dest = is_plat ? 1 : 0;
 	}
 
-	if (*nk7 >= 8)
+	if (*nk7 >= MKVL_MAX_K7)
 	{
 		return false;
 	}

@@ -110,7 +110,7 @@ Cbuf_AddText(const char *text)
 		return;
 	}
 
-	SZ_Write(&cmd_text, text, strlen(text));
+	SZ_Write(&cmd_text, text, (int)l);
 }
 
 /*
@@ -661,7 +661,7 @@ Cmd_MacroExpandString(char *text)
 		token = (char *)Cvar_VariableString(token);
 
 		j = strlen(token);
-		len += j;
+		len = (size_t)i + j + strlen(start);
 
 		if (len >= MAX_STRING_CHARS)
 		{
@@ -793,7 +793,8 @@ Cmd_AddCommand(const char *cmd_name, xcommand_t function)
 	/* fail if the command is a variable name */
 	if (Cvar_VariableString(cmd_name)[0])
 	{
-		Cmd_RemoveCommand(cmd_name);
+		Com_Printf("Cmd_AddCommand: %s already defined as a var\n", cmd_name);
+		return;
 	}
 
 	/* fail if the command already exists */

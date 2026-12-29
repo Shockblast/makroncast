@@ -252,12 +252,42 @@ mkvl_payload_len(const mkvl_save_t *s)
 		return 0;
 	}
 
-	if (strlen(s->spawnpoint) >= MKVL_SPAWNPOINT_LEN)
+	if (!memchr(s->spawnpoint, 0, MKVL_SPAWNPOINT_LEN))
 	{
 		return 0;
 	}
 
 	maskbytes = ((size_t)s->entcount + 7) / 8;
+
+	if ((s->moncount > 0) && !s->mons)
+	{
+		return 0;
+	}
+
+	if ((s->k2count > MKVL_MAX_K2) || ((s->k2count > 0) && !s->k2))
+	{
+		return 0;
+	}
+
+	if ((s->k5count > MKVL_MAX_K5) || ((s->k5count > 0) && !s->k5))
+	{
+		return 0;
+	}
+
+	if ((s->k6count > MKVL_MAX_K6) || ((s->k6count > 0) && !s->k6))
+	{
+		return 0;
+	}
+
+	if ((s->k7count > MKVL_MAX_K7) || ((s->k7count > 0) && !s->k7))
+	{
+		return 0;
+	}
+
+	if ((s->k8count > MKVL_MAX_K8) || ((s->k8count > 0) && !s->k8))
+	{
+		return 0;
+	}
 
 	if (s->k9count > MKVL_MAX_K9)
 	{
@@ -321,10 +351,13 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 {
 	size_t pos = 0, crcpos;
 	size_t i, maskbytes;
+	size_t payload_len;
 	int ok = 1;
 	uint16_t crc;
 
-	if (!buf || mkvl_payload_len(s) == 0 || cap < mkvl_payload_len(s))
+	payload_len = mkvl_payload_len(s);
+
+	if (!buf || (payload_len == 0) || (cap < payload_len))
 	{
 		return 0;
 	}
@@ -615,7 +648,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k2count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k2count * MKVL_K2REC_SIZE > len)
+	if (!ok || (s->k2count > MKVL_MAX_K2) ||
+		pos + (size_t)s->k2count * MKVL_K2REC_SIZE > len)
 	{
 		return -11;
 	}
@@ -625,7 +659,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k5count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k5count * MKVL_K5REC_SIZE > len)
+	if (!ok || (s->k5count > MKVL_MAX_K5) ||
+		pos + (size_t)s->k5count * MKVL_K5REC_SIZE > len)
 	{
 		return -12;
 	}
@@ -716,7 +751,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k6count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k6count * MKVL_K6REC_SIZE > len)
+	if (!ok || (s->k6count > MKVL_MAX_K6) ||
+		pos + (size_t)s->k6count * MKVL_K6REC_SIZE > len)
 	{
 		return -19;
 	}
@@ -734,7 +770,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k7count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k7count * MKVL_K7REC_SIZE > len)
+	if (!ok || (s->k7count > MKVL_MAX_K7) ||
+		pos + (size_t)s->k7count * MKVL_K7REC_SIZE > len)
 	{
 		return -21;
 	}
@@ -778,7 +815,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k8count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k8count * MKVL_K8REC_SIZE > len)
+	if (!ok || (s->k8count > MKVL_MAX_K8) ||
+		pos + (size_t)s->k8count * MKVL_K8REC_SIZE > len)
 	{
 		return -24;
 	}
@@ -802,7 +840,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k9count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k9count * MKVL_K9REC_SIZE > len)
+	if (!ok || (s->k9count > MKVL_MAX_K9) ||
+		pos + (size_t)s->k9count * MKVL_K9REC_SIZE > len)
 	{
 		return -25;
 	}
@@ -826,7 +865,8 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 
 	s->k10count = mkvl_get_u16(buf, &pos, len, &ok);
 
-	if (!ok || pos + (size_t)s->k10count * MKVL_K10REC_SIZE > len)
+	if (!ok || (s->k10count > MKVL_MAX_K10) ||
+		pos + (size_t)s->k10count * MKVL_K10REC_SIZE > len)
 	{
 		return -26;
 	}
