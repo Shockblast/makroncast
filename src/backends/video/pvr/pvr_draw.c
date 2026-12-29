@@ -229,6 +229,7 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 {
 	pvr_vertex_t *vp;
 	uint32_t col;
+	uint32_t pv;
 	int tri, k;
 	uint32_t dr;
 	float xs[4], ys[4];
@@ -236,7 +237,11 @@ static void PVR_Draw2DFill(int x, int y, int w, int h, int c)
 	if (w <= 0 || h <= 0)
 		return;
 
-	col = pal_base[c & PVR_PAL_IDX_MASK] | PVR_OPAQUE_BLACK_ARGB;
+	pv = pal_base[c & PVR_PAL_IDX_MASK];
+	col = PVR_PackARGB(PVR_CHANNEL_MAX,
+		(pv >> PAL_SHIFT_R) & PVR_PAL_IDX_MASK,
+		(pv >> PAL_SHIFT_G) & PVR_PAL_IDX_MASK,
+		(pv >> PAL_SHIFT_B) & PVR_PAL_IDX_MASK);
 
 	PVR_ListBegin(PVR_LIST_PT_POLY);
 	PVR_SetBlend(PVR_GL_SRC_ALPHA, PVR_GL_ONE_MINUS_SRC_ALPHA);
@@ -374,7 +379,7 @@ void R_InitAtlas(const char *def_path)
 			if (n_first == 1 && strcmp(first_word, "atlas") == 0)
 			{
 				char load_path[MAX_QPATH];
-				int n = sscanf(line, "%*s %s %d %d",
+				int n = sscanf(line, "%*s %63s %d %d",
 					       atlas_pvr, &atlas_w, &atlas_h);
 				if (n != 3)
 					continue;
@@ -398,7 +403,7 @@ void R_InitAtlas(const char *def_path)
 			image_t *image;
 			int n;
 
-			n = sscanf(line, "%s %d %d %d %d", name, &x, &y, &w, &h);
+			n = sscanf(line, "%63s %d %d %d %d", name, &x, &y, &w, &h);
 			if (n != 5 || !atlas_img)
 				continue;
 
@@ -830,18 +835,8 @@ static void R_DrawDitherScreenAlpha(void)
 	 * match -- and bind dead VRAM. The generation bump short-circuits
 	 * before any dereference. */
 	if (!dither_img_a || dither_a_gen != R_GetImageGeneration() ||
-	    strcmp(dither_img_a->name, "***dither_a***") != 0 ||
-	    !dither_img_a->pvr_vram)
+	    strcmp(dither_img_a->name, "***dither_a***") != 0)
 	{
-		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
-		int i;
-
-		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
-		{
-			qboolean keep = (((i + i / PVR_DITHER_SIZE) % 2) == 0);
-			raw[i] = keep ? 0x0000 : 0xF000;   /* transparent : opaque black */
-		}
-
 		dither_img_a = R_FindFreeImage();
 		if (!dither_img_a)
 			goto coarse;
@@ -855,6 +850,18 @@ static void R_DrawDitherScreenAlpha(void)
 		dither_img_a->sh = dither_img_a->th = 1.0f;
 		dither_img_a->registration_sequence = registration_sequence;
 		dither_a_gen = R_GetImageGeneration();
+	}
+	if (!dither_img_a->pvr_vram)
+	{
+		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
+		int i;
+
+		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
+		{
+			qboolean keep = (((i + i / PVR_DITHER_SIZE) % 2) == 0);
+			raw[i] = keep ? 0x0000 : 0xF000;   /* transparent : opaque black */
+		}
+
 		PVR_UploadTextureRawStride(dither_img_a, raw, sizeof(raw),
 			PVR_TXRFMT_ARGB4444, PVR_DITHER_SIZE, PVR_DITHER_SIZE);
 
@@ -946,18 +953,8 @@ void R_DrawDitherScreen(void)
 	/* Generation-guarded (same vid_restart UAF as the alpha variant
 	 * above): never strcmp a slot from a freed image array. */
 	if (!dither_img || dither_gen != R_GetImageGeneration() ||
-	    strcmp(dither_img->name, "***dither***") != 0 ||
-	    !dither_img->pvr_vram)
+	    strcmp(dither_img->name, "***dither***") != 0)
 	{
-		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
-		int i;
-
-		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
-		{
-			byte v = (((i + i / PVR_DITHER_SIZE) % 2) == 0) ? PVR_CHANNEL_MAX : 0;
-			raw[i] = PVR_PackRGB565Pixel(v, v, v);
-		}
-
 		dither_img = R_FindFreeImage();
 		if (!dither_img)
 			goto coarse;
@@ -971,6 +968,18 @@ void R_DrawDitherScreen(void)
 		dither_img->sh = dither_img->th = 1.0f;
 		dither_img->registration_sequence = registration_sequence;
 		dither_gen = R_GetImageGeneration();
+	}
+	if (!dither_img->pvr_vram)
+	{
+		uint16_t raw[PVR_DITHER_SIZE * PVR_DITHER_SIZE];
+		int i;
+
+		for (i = 0; i < PVR_DITHER_SIZE * PVR_DITHER_SIZE; i++)
+		{
+			byte v = (((i + i / PVR_DITHER_SIZE) % 2) == 0) ? PVR_CHANNEL_MAX : 0;
+			raw[i] = PVR_PackRGB565Pixel(v, v, v);
+		}
+
 		/* Twiddled upload so the tiled UVs REPEAT (raw linear would
 		 * clamp). 0/255 are fixed points of the intensity/gamma tables,
 		 * but bypass them anyway: the stipple must stay pure. */
@@ -1074,6 +1083,16 @@ static uint16_t PVR_RGB565FromRGBA(uint32_t rgba)
 	uint16_t r = (rgba >> PVR_RED_SHIFT) & PVR_PAL_IDX_MASK;
 	uint16_t g = (rgba >> PVR_GREEN_SHIFT) & PVR_PAL_IDX_MASK;
 	uint16_t b = rgba & PVR_PAL_IDX_MASK;
+	return PVR_PackRGB565Pixel(r, g, b);
+}
+
+/* pal_current_rgba/pal_base use the shared ABGR numeric layout
+ * (R at PAL_SHIFT_R=0, B at PAL_SHIFT_B=16), not PVR's AARRGGBB. */
+static uint16_t PVR_RGB565FromPal(uint32_t rgba)
+{
+	uint16_t r = (rgba >> PAL_SHIFT_R) & PVR_PAL_IDX_MASK;
+	uint16_t g = (rgba >> PAL_SHIFT_G) & PVR_PAL_IDX_MASK;
+	uint16_t b = (rgba >> PAL_SHIFT_B) & PVR_PAL_IDX_MASK;
 	return PVR_PackRGB565Pixel(r, g, b);
 }
 
@@ -1199,7 +1218,7 @@ void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 			uint16_t *d = dst + (size_t)i * sw;
 			int j;
 			for (j = 0; j < cols; j++)
-				d[j] = PVR_RGB565FromRGBA(pal_current_rgba[src[j]]);
+				d[j] = PVR_RGB565FromPal(pal_current_rgba[src[j]]);
 		}
 	} else if (bits == 16) {
 		for (i = 0; i < rows; i++)
@@ -1219,7 +1238,9 @@ void R_DrawStretchRaw(int x, int y, int w, int h, int cols, int rows,
 	if (!PVR_EnsureRawVram(sw, sh))
 		return;
 
+	CPU_FlushCache(dst, (size_t)sw * sh * 2);
 	pvr_txr_load(dst, vid_raw_vram, (size_t)sw * sh * 2);
+	sq_wait();
 
 	PVR_DrawRawFrame(x, y, w, h, cols, rows, sw, sh, vid_raw_vram);
 

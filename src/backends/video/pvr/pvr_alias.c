@@ -446,10 +446,8 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 	float dist2;
 	float far_d2;
 	int i, far, maxn, count;
+	int target_slot = -1;
 	pvr_alias_glow_t *q;
-
-	if (s_glow_n >= PVR_ALIAS_GLOW_MAX)
-		return;
 
 	is_weapon = (ent->flags & RF_WEAPONMODEL) != 0;
 	dist2 = 0.0f;
@@ -498,8 +496,12 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 			q->lerp_snap = NULL;
 			q->nverts = 0;
 			q->active = false;
+			target_slot = far;
 		}
 	}
+
+	if (target_slot < 0 && s_glow_n >= PVR_ALIAS_GLOW_MAX)
+		return;
 
 	need = (size_t)nverts * 4 * sizeof(float);
 	need = (need + 15) & ~(size_t)15;
@@ -527,7 +529,17 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 		src = preclip ? (const void *)s_clip : (const void *)s_lerp;
 		CPU_Memcpy32(snap, src, nverts * 4 * sizeof(float));
 	}
-	q = &s_glow_queue[s_glow_n];
+	if (target_slot >= 0)
+	{
+		q = &s_glow_queue[target_slot];
+	}
+	else
+	{
+		q = &s_glow_queue[s_glow_n];
+		s_glow_n++;
+		if (s_glow_n > s_glow_peak)
+			s_glow_peak = s_glow_n;
+	}
 	q->ent = *ent;
 	q->ent.frame = frame;
 	q->ent.oldframe = oldframe;
@@ -547,9 +559,6 @@ static void PVR_RecordAliasGlow(const entity_t *ent, const model_t *model,
 		? (PVR_WEAPON_DEPTH_BIAS + PVR_WEAPON_GLOW_DEPTH_BIAS)
 		: PVR_EntityGlowDepthBias();
 	q->dist2 = dist2;
-	s_glow_n++;
-	if (s_glow_n > s_glow_peak)
-		s_glow_peak = s_glow_n;
 }
 
 int PVR_AliasGlowPeak(void)
@@ -1710,6 +1719,7 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
 	uint16_t x;
 	int ev, v;
 	int anyvis, allvis;
+	int bad;
 	qboolean flushed = false;
 
 	if (!soup || ntris <= 0)
@@ -1766,11 +1776,25 @@ PVR_WalkAliasGlowMasked(dmdl_t *paliashdr, const byte *soup, int ntris,
 	p = soup;
 	for (t = 0; t < ntris; t++)
 	{
+		bad = 0;
 		for (k = 0; k < 3; k++)
 		{
 			memcpy(&x, p + k * 12 + 8, sizeof(x));
 			memcpy(&tex[k * 2], p + k * 12, sizeof(float) * 2);
-			idx[k] = x;
+			if (x >= (uint16_t)paliashdr->num_xyz)
+			{
+				bad = 1;
+				idx[k] = 0;
+			}
+			else
+			{
+				idx[k] = x;
+			}
+		}
+		if (bad)
+		{
+			p += GLOWMASK_TRI_SIZE;
+			continue;
 		}
 
 		anyvis = 0;

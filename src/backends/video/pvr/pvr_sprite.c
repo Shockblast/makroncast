@@ -118,26 +118,36 @@ PVR_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 	if (i == 4)
 		return;
 
-	if (alpha < PVR_ALPHA_OPAQUE || skin->transparent)
+	if (alpha < PVR_ALPHA_OPAQUE)
 	{
-		/* Translucent entity, or opaque entity with an alpha-carrying
-		 * skin (e.g. BFG projectile/blast sprites, which have no
-		 * RF_TRANSLUCENT): texel alpha drives the blend. The OP list
-		 * ignores texel alpha, which shows the transparent texels as
-		 * a black quad (GL parity: R_DrawSpriteModel alpha-test). */
+		/* Entity fade (RF_TRANSLUCENT): vertex alpha drives the blend,
+		 * so the texenv must modulate alpha and the vertex colour must
+		 * carry the fade (0xff000000 | a<<24 is always opaque black). */
 		PVR_ListBegin(PVR_LIST_TR_POLY);
 		PVR_SetBlend(PVR_SPRITE_ALPHA_SRC, PVR_SPRITE_ALPHA_DST);
+		PVR_SetTexEnv(PVR_TEXENV_MODULATEALPHA);
+		argb = PVR_PackARGB(PVR_Alpha8(alpha), PVR_CHANNEL_MAX,
+			PVR_CHANNEL_MAX, PVR_CHANNEL_MAX);
+	}
+	else if (skin->transparent)
+	{
+		/* Opaque entity with an alpha-carrying skin: texel alpha drives
+		 * the blend. The OP list ignores texel alpha, which shows the
+		 * transparent texels as a black quad (GL parity: alpha-test). */
+		PVR_ListBegin(PVR_LIST_TR_POLY);
+		PVR_SetBlend(PVR_SPRITE_ALPHA_SRC, PVR_SPRITE_ALPHA_DST);
+		PVR_SetTexEnv(PVR_GL_REPLACE);
+		argb = PVR_WHITE_ARGB;
 	}
 	else
 	{
 		PVR_ListBegin(PVR_LIST_OP_POLY);
 		PVR_SetBlend(PVR_GL_ONE, PVR_GL_ZERO);
+		PVR_SetTexEnv(PVR_GL_REPLACE);
+		argb = PVR_WHITE_ARGB;
 	}
-	PVR_SetTexEnv(PVR_GL_REPLACE);            /* skin straight */
 	PVR_SetWrap(PVR_WRAP_CLAMP);                   /* billboard 0..1 */
 	PVR_BindTexture(skin);
-
-	argb = PVR_OPAQUE_BLACK_ARGB | (PVR_Alpha8(alpha) << PVR_ALPHA_SHIFT);
 
 	/* Quad as one 4-vertex strip when fully in front of the near plane
 	 * (PVR_ClipAndSubmitQuad), with the clipped fallback for straddlers.

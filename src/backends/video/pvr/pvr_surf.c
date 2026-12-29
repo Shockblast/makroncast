@@ -25,7 +25,7 @@ extern int r_visframecount;
 extern int r_viewcluster, r_viewcluster2, r_oldviewcluster, r_oldviewcluster2;
 
 #define SURF_SKIP_MASK (SURF_DRAWSKY)
-#define BACKFACE_EPSILON 0.15
+#define BACKFACE_EPSILON 0.15f
 
 /* Strip-path counters (fast zig-zag vs fan/clip path, per poly per frame).
  * Resolved lazily via PVR_LMMetricCount (defined below); debug-only, the
@@ -83,7 +83,7 @@ static void PVR_AddDynamicLightsVertex(msurface_t *surf, const float *v,
 
 		if (lnum >= limit)
 			continue;
-		if (!(surf->dlightbits & (1 << lnum)))
+		if (!(surf->dlightbits & (1u << lnum)))
 			continue;              /* not lit by this light */
 
 		dl = &r_newrefdef.dlights[lnum];
@@ -698,22 +698,27 @@ static void PVR_SubmitLitPoly(msurface_t *surf)
 }
 
 /* Like PVR_SubmitLitPoly but with a surface alpha (translucent TR pass). */
-static void PVR_SubmitLitPolyA(glpoly_t *p, msurface_t *surf, float alpha)
+static void PVR_SubmitLitPolyA(msurface_t *surf, float alpha)
 {
-	uint32_t col[PVR_MAX_POLY_VERTS];
+	glpoly_t *p;
 	pvr_lightctx_t lctx;
-	int n = p->numverts, i;
 	uint32_t a = PVR_Alpha8(alpha);
 
-	if (n > PVR_MAX_POLY_VERTS)
-		n = PVR_MAX_POLY_VERTS;
 	PVR_LightCtxInit(surf, &lctx);
-	for (i = 0; i < n; i++) {
-		float v[3];
-		GLPolyDecodePos(p, i, v);
-		col[i] = (PVR_LightVertex(surf, v, &lctx) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
+	for (p = surf->polys; p; p = p->next)
+	{
+		uint32_t col[PVR_MAX_POLY_VERTS];
+		int n = p->numverts, i;
+
+		if (n > PVR_MAX_POLY_VERTS)
+			n = PVR_MAX_POLY_VERTS;
+		for (i = 0; i < n; i++) {
+			float v[3];
+			GLPolyDecodePos(p, i, v);
+			col[i] = (PVR_LightVertex(surf, v, &lctx) & PVR_RGB_MASK) | (a << PVR_ALPHA_SHIFT);
+		}
+		PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
 	}
-	PVR_EmitPoly(p, NULL, NULL, col, 3, 0.0f, 0.0f);
 }
 
 /* Fill a surface's texcoords + WHITE vertex colors, then emit each poly.
@@ -1287,7 +1292,7 @@ PVR_DrawDlightsQ3(void)
 			{
 				if (lnum >= limit)
 					break;
-				if (!(s->dlightbits & (1 << lnum)))
+				if (!(s->dlightbits & (1u << lnum)))
 					continue;
 				if (!dl_valid[lnum])
 					continue;
@@ -1531,7 +1536,7 @@ PVR_DrawDlightsQ3(void)
 				{
 					if (lnum >= limit)
 						break;
-					if (!(s->dlightbits & (1 << lnum)))
+					if (!(s->dlightbits & (1u << lnum)))
 						continue;
 					if (!dl_valid[lnum])
 						continue;
@@ -2041,7 +2046,7 @@ void PVR_DrawAlphaSurfaces(void)
 		if (s->flags & SURF_DRAWTURB)
 			PVR_DrawWaterSurfaceAlpha(s, alpha);   /* warped liquid */
 		else if (s->polys)
-			PVR_SubmitLitPolyA(s->polys, s, alpha);
+			PVR_SubmitLitPolyA(s, alpha);
 	}
 
 	r_alpha_surfaces = NULL;
@@ -2277,7 +2282,7 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 		{
 			if (k >= limit)
 				continue;
-			R_MarkLightsEntity(currententity, lt, 1 << k,
+			R_MarkLightsEntity(currententity, lt, 1u << k,
 				currentmodel->nodes + currentmodel->firstnode,
 				r_dlightframecount, R_MarkSurfaceLights);
 		}
@@ -2379,7 +2384,7 @@ void PVR_DrawBrushModel(entity_t *currententity, const model_t *currentmodel,
 				   base like GL, glow handled in the TR pass) */
 				if (!(currententity->flags & RF_TRANSLUCENT))
 					PVR_RecordEntitySurf(currententity, s, 0);
-				PVR_SubmitLitPolyA(s->polys, s, alpha);
+				PVR_SubmitLitPolyA(s, alpha);
 			}
 		}
 		else
