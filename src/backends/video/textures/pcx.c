@@ -173,7 +173,8 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 	int *width, int *height, int *bitsPerPixel)
 {
 	const pcx_t *pcx;
-	int full_size;
+	size_t full_size;
+	size_t pcx_w, pcx_h;
 	int pcx_width, pcx_height, bytes_per_line;
 	qboolean image_issues = false;
 	byte *out, *pix;
@@ -215,12 +216,31 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		return;
 	}
 
-	full_size = (pcx_height + 1) * (pcx_width + 1);
-	if ((pcx->color_planes == 3 || pcx->color_planes == 4) &&
-		pcx->bits_per_pixel == 8)
+	pcx_w = (size_t)pcx_width + 1;
+	pcx_h = (size_t)pcx_height + 1;
+	if ((pcx_w > 8192) || (pcx_h > 8192) ||
+		(pcx_w > ((size_t)-1) / pcx_h))
 	{
+		Com_Printf("%s: Bad pcx file %s: dimensions %ux%u\n",
+			__func__, name, (unsigned)pcx_w, (unsigned)pcx_h);
+		return;
+	}
+
+	full_size = pcx_w * pcx_h;
+	if ((pcx->color_planes == 3 || pcx->color_planes == 4)
+		&& pcx->bits_per_pixel == 8)
+	{
+		if (full_size > ((size_t)-1) / 4)
+		{
+			return;
+		}
 		full_size *= 4;
 		*bitsPerPixel = 32;
+	}
+	if (full_size > (size_t)64 * 1024 * 1024)
+	{
+		Com_Printf("%s: Bad pcx file %s: image too large\n", __func__, name);
+		return;
 	}
 
 	out = malloc(full_size);
@@ -260,6 +280,14 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1) * pcx->color_planes;
 		line = malloc(linesize);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, linesize);
 
 		for (y = 0; y <= pcx_height; y++, pix += (pcx_width + 1) * 4)
 		{
@@ -284,6 +312,15 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		byte *line;
 		int y;
 
+		if ((size_t)bytes_per_line * 8 < pcx_w)
+		{
+			Com_Printf("%s: Bad pcx file %s: short scanline\n",
+				__func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
+
 		if (palette)
 		{
 			*palette = malloc(768);
@@ -292,13 +329,28 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
-		line = malloc(bytes_per_line * pcx->color_planes);
+		line = malloc((size_t)bytes_per_line * pcx->color_planes);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, (size_t)bytes_per_line * pcx->color_planes);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
@@ -337,9 +389,11 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			if (len > 768)
 			{
 				CPU_Memcpy32(*palette, (byte *)pcx + len - 768, 768);
@@ -363,6 +417,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 		linesize = Q_max(bytes_per_line, pcx_width + 1);
 		line = malloc(linesize);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, linesize);
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
 			data = PCX_RLE_Decode(line, line + linesize,
@@ -377,8 +444,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 		(pcx->bits_per_pixel == 2 || pcx->bits_per_pixel == 4))
 	{
 		int y;
+		int div;
 
 		byte *line;
+
+		div = 8 / pcx->bits_per_pixel;
+		if ((size_t)bytes_per_line * div < pcx_w)
+		{
+			Com_Printf("%s: Bad pcx file %s: short scanline\n",
+				__func__, name);
+			free(out);
+			*pic = NULL;
+			return;
+		}
 
 		if (palette)
 		{
@@ -388,24 +466,38 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 			{
 				Com_Printf("%s: Can't allocate for %s\n", __func__, name);
 				free(out);
+				*pic = NULL;
 				return;
 			}
 
+			Mem_Set(*palette, 0, 768);
 			CPU_Memcpy32(*palette, pcx->palette, sizeof(pcx->palette));
 		}
 
 		line = malloc(bytes_per_line);
+		if (!line)
+		{
+			Com_Printf("%s: Can't allocate for %s\n", __func__, name);
+			if (palette && *palette)
+			{
+				free(*palette);
+				*palette = NULL;
+			}
+			free(out);
+			*pic = NULL;
+			return;
+		}
+		Mem_Set(line, 0, bytes_per_line);
 
 		for (y = 0; y <= pcx_height; y++, pix += pcx_width + 1)
 		{
-			int x, mask, div;
+			int x, mask;
 
 			data = PCX_RLE_Decode(line, line + bytes_per_line,
 				data, (byte *)pcx + len,
 				bytes_per_line, &image_issues);
 
 			mask = (1 << pcx->bits_per_pixel) - 1;
-			div = 8 / pcx->bits_per_pixel;
 
 			for (x = 0; x <= pcx_width; x++)
 			{
@@ -442,16 +534,19 @@ PCX_Decode(const char *name, const byte *raw, int len, byte **pic, byte **palett
 
 	if (data - (byte *)pcx > len)
 	{
-		Com_DPrintf("%s: %s file was malformed\n",
-			__func__, name);
+		Com_DPrintf("%s: %s file was malformed\n", __func__, name);
 		free(*pic);
 		*pic = NULL;
+		if (palette && *palette)
+		{
+			free(*palette);
+			*palette = NULL;
+		}
 	}
 
 	if (image_issues)
 	{
-		Com_Printf("%s: %s file has possible size issues.\n",
-			__func__, name);
+		Com_Printf("%s: %s file has possible size issues.\n", __func__, name);
 	}
 }
 
@@ -498,23 +593,27 @@ LoadPCX(const char *origname, byte **pic, byte **palette, int *width, int *heigh
 void
 GetPCXInfo(const char *origname, int *width, int *height)
 {
+	int len;
 	pcx_t *pcx;
 	byte *raw;
 	char filename[256];
 
 	FixFileExt(origname, "pcx", filename, sizeof(filename));
 
-	FS_LoadFile(filename, (void **)&raw);
+	len = FS_LoadFile(filename, (void **)&raw);
 
 	if (!raw)
 	{
 		return;
 	}
 
-	pcx = (pcx_t *)raw;
+	if (len >= (int)sizeof(pcx_t))
+	{
+		pcx = (pcx_t *)raw;
 
-	*width = pcx->xmax + 1;
-	*height = pcx->ymax + 1;
+		*width = LittleShort(pcx->xmax) + 1;
+		*height = LittleShort(pcx->ymax) + 1;
+	}
 
 	FS_FreeFile(raw);
 
