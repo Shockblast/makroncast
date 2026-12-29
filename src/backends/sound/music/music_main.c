@@ -12,6 +12,9 @@
 
 static int ogg_curfile = -1;
 static int ogg_mapcdtrack = 0;
+static int ogg_map_original = 0;
+static qboolean ogg_loop_current = true;
+static int ogg_applied_shuffle = 0;
 static music_status_t ogg_status = STOP;
 static qboolean ogg_started = false;
 
@@ -29,6 +32,68 @@ static int ogg_maxfileindex = 0;
 enum GameType { other, xatrix, rogue };
 
 void Music_Stop(void);
+static void Music_TogglePlayback(void);
+static qboolean MUS_TrackEnded(void);
+
+/*
+ * s_music_shuffle playback modes:
+ *   0 = normal: the map track loops forever (default).
+ *   1 = random: a random track starts on map load (and on music reload);
+ *       when it ends, another random track starts.
+ *   2 = original + random: the map track plays once, then random tracks
+ *       start as each one ends.
+ */
+static int music_shuffle_mode(void)
+{
+	int mode;
+
+	if (!s_music_shuffle)
+		return 0;
+	mode = (int)s_music_shuffle->value;
+	if (mode < 0)
+		mode = 0;
+	if (mode > 2)
+		mode = 2;
+	return mode;
+}
+
+/* Pick a random valid track. avoid is skipped when another track exists so
+ * consecutive tracks (and a music reload in mode 1) never repeat the same
+ * file unless it is the only one available. */
+static int music_pick_random(int avoid)
+{
+	int i;
+	int count = 0;
+	int pool;
+	int pick;
+	qboolean skip_avoid;
+
+	for (i = 2; i <= ogg_maxfileindex; i++)
+	{
+		if (ogg_tracks[i])
+			count++;
+	}
+	if (count == 0)
+		return 0;
+
+	skip_avoid = (avoid >= 2 && avoid <= ogg_maxfileindex &&
+		ogg_tracks[avoid] != NULL);
+	pool = count - (skip_avoid ? 1 : 0);
+	if (pool <= 0)
+		return avoid;
+
+	pick = randk() % pool;
+	for (i = 2; i <= ogg_maxfileindex; i++)
+	{
+		if (!ogg_tracks[i])
+			continue;
+		if (skip_avoid && i == avoid)
+			continue;
+		if (pick-- == 0)
+			return i;
+	}
+	return 0;
+}
 
 static int getMappedGOGtrack(int track, enum GameType gameType)
 {
@@ -250,7 +315,7 @@ static qboolean music_backend_start(void)
 	if (ogg_curfile < 2 || ogg_curfile > ogg_maxfileindex ||
 	    !ogg_tracks[ogg_curfile])
 		return false;
-	Backend_Mus_Play(ogg_tracks[ogg_curfile], true);
+	Backend_Mus_Play(ogg_tracks[ogg_curfile], ogg_loop_current);
 	Backend_Mus_SetVolume(s_music_volume->value);
 	backend_loaded = true;
 	return true;
@@ -306,6 +371,7 @@ void Music_Stream(void)
 		if (s_music->value == 1)
 		{
 			char trackbuf[8];
+			int mapTrack = ogg_mapcdtrack;
 
 			if (!ogg_started)
 			{
@@ -314,11 +380,16 @@ void Music_Stream(void)
 				ogg_started = true;
 			}
 
-			if (ogg_mapcdtrack >= 2 &&
-			    !(ogg_status == PLAY && ogg_curfile == ogg_mapcdtrack))
+			/* In shuffle modes keep using the real map track for the
+			 * cdtrack path even if the map sent track 0 mid-level (goal). */
+			if (music_shuffle_mode() != 0 && ogg_map_original >= 2)
+				mapTrack = ogg_map_original;
+
+			if (mapTrack >= 2 &&
+			    !(ogg_status == PLAY && ogg_curfile == mapTrack))
 			{
 				Com_sprintf(trackbuf, sizeof(trackbuf),
-					"%d", ogg_mapcdtrack);
+					"%d", mapTrack);
 				Music_PlayTrack(trackbuf, true, true);
 			}
 		}
@@ -328,10 +399,60 @@ void Music_Stream(void)
 		}
 	}
 
+	/* Live s_music_shuffle change: apply the new mode to the current map
+	 * immediately instead of waiting for the next map load. */
+	if (s_music_shuffle && s_music_shuffle->modified)
+	{
+		int mode = music_shuffle_mode();
+
+		s_music_shuffle->modified = false;
+		if (mode != ogg_applied_shuffle)
+		{
+			ogg_applied_shuffle = mode;
+			if (ogg_started && s_music->value == 1 &&
+			    sound_started != SS_NOT && ogg_status != STOP &&
+			    ogg_map_original >= 2)
+			{
+				char mapbuf[16];
+				qboolean was_paused = (ogg_status == PAUSE);
+
+				Com_sprintf(mapbuf, sizeof(mapbuf), "%d",
+					ogg_map_original);
+				Music_PlayTrack(mapbuf, true, true);
+				if (was_paused && ogg_status == PLAY)
+					Music_TogglePlayback();
+			}
+		}
+	}
+
 	if (!ogg_started || s_music->value != 1) return;
 	if (ogg_status == PLAY && suspend_depth == 0)
 	{
 		Backend_Mus_Update();
+		if (MUS_TrackEnded())
+		{
+			int next = 0;
+
+			if (music_shuffle_mode() != 0)
+				next = music_pick_random(ogg_curfile);
+			else if (ogg_curfile >= 2 && ogg_curfile <= ogg_maxfileindex &&
+			         ogg_tracks[ogg_curfile])
+				next = ogg_curfile;
+
+			if (next >= 2 && next <= ogg_maxfileindex &&
+			    ogg_tracks[next])
+			{
+				char nextbuf[16];
+
+				Com_sprintf(nextbuf, sizeof(nextbuf), "%d", next);
+				Music_Stop();
+				Music_PlayTrack(nextbuf, false, true);
+			}
+			else
+			{
+				Music_Stop();
+			}
+		}
 	}
 	if (s_music_volume->modified)
 	{
@@ -343,11 +464,16 @@ void Music_Stream(void)
 void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 {
 	int trackNo = (int)strtol(track, NULL, 10);
+	int mode = music_shuffle_mode();
 
 	/* Record the map track even while disabled (early return below):
 	 * the live s_music toggle resumes it on re-enable. */
 	if (cdtrack)
+	{
 		ogg_mapcdtrack = trackNo;
+		if (trackNo >= 2)
+			ogg_map_original = trackNo;
+	}
 
 	if (sound_started == SS_NOT || !ogg_started) return;
 	if (trackNo == 0 && s_music_ignoretrack0->value == 0)
@@ -355,16 +481,44 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 		Music_Stop();
 		return;
 	}
+	if (trackNo < 2)
+	{
+		Com_Printf("MUSIC: Track %d not found.\n", trackNo);
+		return;
+	}
+
+	if (cdtrack)
+	{
+		if (mode == 1)
+		{
+			/* Random right from map start (or music reload). */
+			trackNo = music_pick_random(ogg_curfile);
+		}
+		else if (mode == 2)
+		{
+			/* Play the map track once; if it is missing fall back to
+			 * random so the map still has music. */
+			if (trackNo > ogg_maxfileindex || !ogg_tracks[trackNo])
+				trackNo = music_pick_random(ogg_curfile);
+		}
+	}
 	if (trackNo < 2 || trackNo > ogg_maxfileindex || !ogg_tracks[trackNo])
 	{
 		Com_Printf("MUSIC: Track %d not found.\n", trackNo);
 		return;
 	}
-	if (ogg_status == PLAY && ogg_curfile == trackNo) return;
+	if (ogg_status == PLAY && ogg_curfile == trackNo &&
+	    ogg_loop_current == (mode == 0))
+	{
+		ogg_applied_shuffle = mode;
+		return;
+	}
 	Music_Stop();
 	Com_Printf("MUSIC: Playing track %d (%s)\n", trackNo, ogg_tracks[trackNo]);
 	ogg_curfile = trackNo;
 	ogg_status = PLAY;
+	ogg_loop_current = (mode == 0);
+	ogg_applied_shuffle = mode;
 	if (suspend_depth == 0)
 		music_backend_start();
 	else
@@ -489,14 +643,21 @@ static void Music_Cmd(void)
 		int next = ogg_curfile;
 		int tries;
 
-		for (tries = 0; tries < MAX_NUM_OGGTRACKS; tries++)
+		if (music_shuffle_mode() != 0)
 		{
-			next++;
-			if (next > ogg_maxfileindex)
-				next = 2;
-			if (next >= 2 && next <= ogg_maxfileindex &&
-				ogg_tracks[next])
-				break;
+			next = music_pick_random(ogg_curfile);
+		}
+		else
+		{
+			for (tries = 0; tries < MAX_NUM_OGGTRACKS; tries++)
+			{
+				next++;
+				if (next > ogg_maxfileindex)
+					next = 2;
+				if (next >= 2 && next <= ogg_maxfileindex &&
+					ogg_tracks[next])
+					break;
+			}
 		}
 		if (next < 2 || next > ogg_maxfileindex || !ogg_tracks[next])
 			return;
@@ -565,6 +726,9 @@ static adpcm_stream_t *adpcm_stream = NULL;
 static int    adpcm_rate = 0;
 static int adpcm_channels = 0;
 static qboolean adpcm_playing = false;
+static qboolean adpcm_loop = true;
+static qboolean adpcm_eof = false;
+static qboolean adpcm_ended = false;
 
 #define MAX_MUSIC_CHUNK_SAMPLES (64 * 512) /* 64KB stack buffer (max: 64 KB) */
 #define MIN_MUSIC_CHUNK_SAMPLES (1 * 512)  /*  1KB minimum */
@@ -625,6 +789,10 @@ qboolean MUS_Play(const char *filename, qboolean loop)
 	cleanup_adpcm();
 	flush_buffers();
 
+	adpcm_loop = loop;
+	adpcm_eof = false;
+	adpcm_ended = false;
+
 	if (is_adpcm_file(filename))
 	{
 		adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
@@ -656,6 +824,9 @@ void MUS_Stop(void)
 	flush_buffers();
 	cleanup_adpcm();
 	al_music_playing = false;
+	adpcm_loop = true;
+	adpcm_eof = false;
+	adpcm_ended = false;
 #endif
 }
 
@@ -686,6 +857,7 @@ void MUS_Update(void)
 	return;
 #else
 	if (!al_music_playing || !al_music_source) return;
+	if (adpcm_ended) return;
 
 	int processed;
 	alGetSourcei(al_music_source, AL_BUFFERS_PROCESSED, &processed);
@@ -703,16 +875,26 @@ void MUS_Update(void)
 		   ALdc): without it the streaming loop below runs against garbage
 		   and can decode+queue several chunks every frame (slowness +
 		   queue overflow). */
-		while (al_music_queued < 4 && adpcm_stream)
+		while (al_music_queued < 4 && adpcm_stream && !adpcm_eof)
 		{
 			short pcm[MAX_MUSIC_CHUNK_SAMPLES];
 			int samples = ADPCM_Music_Read(adpcm_stream, pcm, music_chunk_samples());
 
 			if (samples <= 0)
 			{
-				ADPCM_Music_SeekStart(adpcm_stream);
-				samples = ADPCM_Music_Read(adpcm_stream, pcm, 16384);
-				if (samples <= 0) break;
+				if (adpcm_loop)
+				{
+					ADPCM_Music_SeekStart(adpcm_stream);
+					samples = ADPCM_Music_Read(adpcm_stream, pcm, 16384);
+					if (samples <= 0) break;
+				}
+				else
+				{
+					/* Shuffle mode: stop reading once the last chunk
+					 * has been queued; the queued buffers play out. */
+					adpcm_eof = true;
+					break;
+				}
 			}
 
 			ALuint buffer;
@@ -726,12 +908,27 @@ void MUS_Update(void)
 		}
 	}
 
+	if (adpcm_eof && al_music_queued == 0)
+	{
+		adpcm_ended = true;
+		return;
+	}
+
 	ALint state;
 	alGetSourcei(al_music_source, AL_SOURCE_STATE, &state);
 	if (state != AL_PLAYING) {
 		alSourcei(al_music_source, AL_SOURCE_RELATIVE, AL_TRUE);
 		alSourcePlay(al_music_source);
 	}
+#endif
+}
+
+static qboolean MUS_TrackEnded(void)
+{
+#ifdef PLATFORM_DC
+	return KOS_Stream_TrackEnded();
+#else
+	return adpcm_ended;
 #endif
 }
 

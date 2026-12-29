@@ -18,6 +18,7 @@ int      KOS_Stream_Init(void);
 void     KOS_Stream_Shutdown(void);
 
 qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop);
+qboolean KOS_Stream_TrackEnded(void);
 void     KOS_Stream_Stop(void);
 void     KOS_Stream_Pause(qboolean pause);
 void     KOS_Stream_SetVolume(float volume);

@@ -137,7 +137,7 @@ color = disabled #7f7f7f
     range "sfx volume" $s_volume 0 1
     range "music volume" $s_music_volume 0 1
     toggle "enable music" $s_music
-    toggle "shuffle tracks" $s_music_shuffle
+    values "shuffle mode" $s_music_shuffle "off (loop)" "random" "original + random"
     toggle "pause with game" $s_music_pausewithgame
     toggle "ambient sounds" $s_ambient
     blank

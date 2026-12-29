@@ -85,6 +85,45 @@ static volatile int       stream_vol = 255;
 static volatile qboolean  vol_dirty = false;
 static int               cur_ring_size = 0;
 
+/* Music loop / end-of-track state. The callbacks run on the music I/O
+ * thread when s_music_iothread=1, so the flags shared with the main thread
+ * are volatile. stream_seq pairs stream_ended with the active play
+ * generation (stream_gen) so a stale callback from the previous track cannot
+ * end the new one while the I/O thread is still processing the play request. */
+static volatile qboolean stream_loop = true;
+static volatile qboolean stream_eof = false;
+static volatile qboolean stream_ended = false;
+static volatile int      stream_drain_remaining = 0;
+static volatile int      stream_prefill_filled = 0;
+static volatile unsigned int stream_gen = 0;
+static volatile unsigned int stream_seq = 0;
+static volatile unsigned int stream_ended_seq = 0;
+static volatile qboolean stream_starting = false;
+
+static void stream_mark_eof(int distance_per_ch, int got_per_ch)
+{
+	stream_eof = true;
+	if (stream_starting)
+		stream_drain_remaining = stream_prefill_filled + got_per_ch;
+	else
+		stream_drain_remaining = distance_per_ch + got_per_ch;
+}
+
+static void stream_note_eof_silence(int per_ch)
+{
+	if (stream_starting)
+	{
+		stream_prefill_filled += per_ch;
+		return;
+	}
+	stream_drain_remaining -= per_ch;
+	if (stream_drain_remaining <= 0)
+	{
+		stream_ended_seq = stream_seq;
+		stream_ended = true;
+	}
+}
+
 /* Music I/O thread (hardware-ADPCM path only). SD SPI is slow and
  * CPU-driven; doing music file reads inside S_Update blocked the frame
  * and starved the SPU ring whenever the main thread hit a lazy load.
@@ -121,6 +160,8 @@ music_thread_stack_free(void)
  * stream_lock. */
 static mutex_t   req_lock = MUTEX_INITIALIZER;
 static qboolean  req_play = false;
+static qboolean  req_loop = false;
+static unsigned int req_seq = 0;
 static qboolean  req_stop = false;
 static qboolean  req_pause_valid = false;
 static qboolean  req_pause = false;
@@ -182,6 +223,32 @@ static qboolean stream_realloc(int bufsize);
 /* Callbacks                                                            */
 /* ------------------------------------------------------------------ */
 
+static void *adpcm_silence(int max_samples, int *smp_recv, qboolean just_detected)
+{
+	int quantum = STREAM_ALIGN_BYTES / 2; /* shorts per DMA quantum */
+	int n = max_samples;
+
+	if (n > STREAM_SCRATCH_SHORTS)
+		n = STREAM_SCRATCH_SHORTS;
+	if (n <= 0) {
+		*smp_recv = 0;
+		return NULL;
+	}
+	if (n < quantum) {
+		memset(stream_scratch.adpcm, 0, quantum * sizeof(short));
+		n = quantum;
+	} else {
+		n &= ~(quantum - 1);
+		memset(stream_scratch.adpcm, 0, n * sizeof(short));
+	}
+	*smp_recv = n * 2;
+	if (stream_starting)
+		stream_prefill_filled += n; /* per-channel bytes == n shorts total */
+	else if (!just_detected)
+		stream_note_eof_silence(n);
+	return stream_scratch.adpcm;
+}
+
 static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 {
 	int max_samples = smp_req / 2; /* bytes -> 16-bit samples (all channels) */
@@ -192,18 +259,29 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 	if (max_samples > STREAM_SCRATCH_SHORTS)
 		max_samples = STREAM_SCRATCH_SHORTS;
 
+	if (stream_eof)
+		return adpcm_silence(max_samples, smp_recv, false);
+
 	n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
 	if (n <= 0 && max_samples >= (STREAM_ALIGN_BYTES / 2)) {
-		/* End of track: loop from the start. Gated to full-quantum
-		 * requests: the wrap remainder near the ring end is smaller
-		 * than one DMA quantum and must not rewind the file (that
-		 * replays the track start into the ring and freezes
-		 * last_write_pos: same tiny request forever, poll -3). */
-		ADPCM_Music_SeekStart(adpcm_stream);
-		n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
-		if (n <= 0) {
-			*smp_recv = 0;
-			return NULL;
+		if (stream_loop) {
+			/* End of track: loop from the start. Gated to full-quantum
+			 * requests: the wrap remainder near the ring end is smaller
+			 * than one DMA quantum and must not rewind the file (that
+			 * replays the track start into the ring and freezes
+			 * last_write_pos: same tiny request forever, poll -3). */
+			ADPCM_Music_SeekStart(adpcm_stream);
+			n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
+			if (n <= 0) {
+				*smp_recv = 0;
+				return NULL;
+			}
+		} else {
+			/* Shuffle mode: end of track. Fill this request with
+			 * silence and report completion once the valid tail
+			 * already queued in the SPU ring has been played. */
+			stream_mark_eof(max_samples, 0);
+			return adpcm_silence(max_samples, smp_recv, true);
 		}
 	}
 
@@ -233,8 +311,13 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 		n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm,
 			STREAM_ALIGN_BYTES / 2);
 		if (n <= 0) {
-			ADPCM_Music_SeekStart(adpcm_stream);
-			n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
+			if (stream_loop) {
+				ADPCM_Music_SeekStart(adpcm_stream);
+				n = ADPCM_Music_Read(adpcm_stream, stream_scratch.adpcm, max_samples);
+			} else {
+				stream_mark_eof(max_samples, 0);
+				return adpcm_silence(max_samples, smp_recv, true);
+			}
 		}
 		if (n > 0 && n < (STREAM_ALIGN_BYTES / 2)) {
 			memset(stream_scratch.adpcm + n, 0,
@@ -249,6 +332,8 @@ static void *adpcm_cb(snd_stream_hnd_t hnd, int smp_req, int *smp_recv)
 		}
 	}
 
+	if (stream_starting)
+		stream_prefill_filled += n;
 	*smp_recv = n * 2;
 	return stream_scratch.adpcm;
 }
@@ -279,13 +364,29 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 	l = stream_scratch.raw;
 	r = l + per_ch;
 
-	got = ADPCM_Music_ReadPlanarRaw(adpcm_stream, l, r, per_ch);
+	if (stream_eof)
+	{
+		memset(l, 0, per_ch);
+		memset(r, 0, per_ch);
+		stream_note_eof_silence(per_ch);
+		spu_memload_sq(left & 0x00FFFFFF, l, per_ch);
+		if (right)
+			spu_memload_sq(right & 0x00FFFFFF, r, per_ch);
+		return (size_t)per_ch * 2;
+	}
+
+	got = ADPCM_Music_ReadPlanarRaw(adpcm_stream, l, r, per_ch,
+		stream_loop ? 1 : 0);
 	if (got < per_ch)
 	{
 		/* Read error / short file: silence the uncovered tail so the
-		 * AICA never loops stale scratch audio. */
+		 * AICA never loops stale scratch audio. With loop disabled this
+		 * is the end of the track: mark it and wait for the queued tail
+		 * to drain before the main thread switches to the next one. */
 		if (got < 0)
 			got = 0;
+		if (!stream_loop)
+			stream_mark_eof(per_ch, got);
 		memset(l + got, 0, per_ch - got);
 		memset(r + got, 0, per_ch - got);
 	}
@@ -296,6 +397,9 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 	spu_memload_sq(left & 0x00FFFFFF, l, per_ch);
 	if (right)
 		spu_memload_sq(right & 0x00FFFFFF, r, per_ch);
+
+	if (stream_starting)
+		stream_prefill_filled += per_ch;
 
 	return (size_t)per_ch * 2;
 }
@@ -378,12 +482,19 @@ static void stream_start(enum stream_src mode, int freq, int width, int channels
 		snd_stream_reinit(stream_hnd, adpcm_cb);
 	}
 
+	/* snd_stream_start_* prefills the whole ring synchronously through the
+	 * callbacks before playback begins, so any EOF seen during prefill is
+	 * at ring offset stream_prefill_filled (not half a ring ahead). */
+	stream_starting = true;
+	stream_prefill_filled = 0;
 	if (mode == SRC_ADPCM_HW)
 		snd_stream_start_adpcm(stream_hnd, freq, (channels == 2));
 	else if (width == 1)
 		snd_stream_start_pcm8(stream_hnd, freq, (channels == 2));
 	else
 		snd_stream_start(stream_hnd, freq, (channels == 2));
+	stream_starting = false;
+	stream_prefill_filled = 0;
 
 	snd_stream_volume(stream_hnd, stream_vol);
 	active = true;
@@ -400,6 +511,8 @@ static void music_requests_clear(void)
 	 * over synchronously, e.g. BeginCinema/RawSamples/software path). */
 	music_epoch++;
 	req_play = false;
+	req_loop = false;
+	req_seq = 0;
 	req_stop = false;
 	req_pause_valid = false;
 	mutex_unlock(&req_lock);
@@ -423,13 +536,18 @@ static void stream_stop_locked(void)
 	src_mode = SRC_NONE;
 	active = false;
 	paused = false;
+	stream_loop = true;
+	stream_eof = false;
+	stream_ended = false;
+	stream_drain_remaining = 0;
+	stream_prefill_filled = 0;
 }
 
 /* Start a HW-ADPCM track (open + stream_realloc + prefill); caller holds
  * stream_lock. Runs in the music thread for the normal HW path so the SD
  * open/prefill no longer blocks the game frame. Uses the static
  * hw_stream_obj (ADPCM_Music_Init): no ramcast allocation from the thread. */
-static qboolean stream_start_hw_locked(const char *name)
+static qboolean stream_start_hw_locked(const char *name, qboolean loop, unsigned int seq)
 {
 	stream_stop_locked();
 
@@ -440,6 +558,11 @@ static qboolean stream_start_hw_locked(const char *name)
 		return false;
 
 	adpcm_stream = &hw_stream_obj;
+	stream_loop = loop;
+	stream_eof = false;
+	stream_ended = false;
+	stream_drain_remaining = 0;
+	stream_seq = seq;
 	stream_start(SRC_ADPCM_HW, 44100, 2, 2);
 	return true;
 }
@@ -447,18 +570,22 @@ static qboolean stream_start_hw_locked(const char *name)
 static void music_thread_process_requests(void)
 {
 	qboolean do_play = false;
+	qboolean do_loop = false;
 	qboolean do_stop = false;
 	qboolean do_pause = false;
 	qboolean pause_val = false;
 	unsigned int epoch;
+	unsigned int seq;
 	char name[MAX_OSPATH];
 
 	name[0] = '\0';
 
 	mutex_lock(&req_lock);
 	epoch = music_epoch;
+	seq = req_seq;
 	if (req_play) {
 		Q_strlcpy(name, req_name, sizeof(name));
+		do_loop = req_loop;
 		do_play = true;
 	}
 	do_stop = req_stop;
@@ -467,6 +594,8 @@ static void music_thread_process_requests(void)
 		pause_val = req_pause;
 	}
 	req_play = false;
+	req_loop = false;
+	req_seq = 0;
 	req_stop = false;
 	req_pause_valid = false;
 	mutex_unlock(&req_lock);
@@ -474,7 +603,7 @@ static void music_thread_process_requests(void)
 	if (do_play) {
 		mutex_lock(&stream_lock);
 		if (epoch == music_epoch)
-			stream_start_hw_locked(name);
+			stream_start_hw_locked(name, do_loop, seq);
 		mutex_unlock(&stream_lock);
 	} else if (do_stop) {
 		mutex_lock(&stream_lock);
@@ -571,6 +700,7 @@ int KOS_Stream_Init(void)
 
 	mutex_lock(&req_lock);
 	req_play = false;
+	req_loop = false;
 	req_stop = false;
 	req_pause_valid = false;
 	req_name[0] = '\0';
@@ -634,6 +764,7 @@ void KOS_Stream_Shutdown(void)
 
 	mutex_lock(&req_lock);
 	req_play = false;
+	req_loop = false;
 	req_stop = false;
 	req_pause_valid = false;
 	mutex_unlock(&req_lock);
@@ -672,8 +803,6 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 {
 	qboolean hw;
 
-	(void)loop;
-
 	if (!stream_lock_inited || !filename)
 		return false;
 
@@ -689,7 +818,9 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 		/* Bump the epoch: discard any request the thread already copied
 		 * but has not started yet (latest play wins, no A/B blip). */
 		music_epoch++;
+		req_seq = ++stream_gen;
 		req_play = true;
+		req_loop = loop;
 		req_stop = false;
 		req_pause_valid = false;
 		mutex_unlock(&req_lock);
@@ -724,9 +855,19 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 		return false;
 	}
 
+	stream_loop = loop;
+	stream_eof = false;
+	stream_ended = false;
+	stream_drain_remaining = 0;
+	stream_seq = ++stream_gen;
 	stream_start(hw ? SRC_ADPCM_HW : SRC_ADPCM, 44100, 2, 2);
 	mutex_unlock(&stream_lock);
 	return true;
+}
+
+qboolean KOS_Stream_TrackEnded(void)
+{
+	return (stream_ended && stream_ended_seq == stream_gen);
 }
 
 void KOS_Stream_Stop(void)
@@ -743,6 +884,7 @@ void KOS_Stream_Stop(void)
 		 * brief start-then-stop blip). */
 		mutex_lock(&req_lock);
 		music_epoch++;
+		stream_gen++;
 		req_play = false;
 		req_stop = true;
 		req_pause_valid = false;
@@ -753,6 +895,7 @@ void KOS_Stream_Stop(void)
 	music_requests_clear();
 
 	mutex_lock(&stream_lock);
+	stream_gen++;
 	stream_stop_locked();
 	mutex_unlock(&stream_lock);
 }
@@ -926,6 +1069,7 @@ qboolean KOS_Stream_BeginCinema(void)
 	/* SCR_PlayCinematic entry ran Music_Stop, so the stream should be
 	 * idle; stop defensively anyway. Destroying a live handle in
 	 * stream_realloc below would orphan SPU state. */
+	stream_gen++;
 	stream_stop_locked();
 
 	/* Cinema audio ring: hunk when roomy (nearly free during cinematic
@@ -974,6 +1118,7 @@ void KOS_Stream_EndCinema(void)
 	/* Stop the SPU stream BEFORE stream_realloc destroys its handle
 	 * below (a live destroy orphans SPU state and leaks the slot;
 	 * repeated movies would wedge the pool). */
+	stream_gen++;
 	stream_stop_locked();
 
 	if (cin_ring && !cin_ring_on_hunk) {

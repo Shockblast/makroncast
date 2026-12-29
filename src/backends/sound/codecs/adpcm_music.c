@@ -210,16 +210,27 @@ int ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples)
 }
 
 /* Read n bytes from one planar half [base, base+half), wrapping to base at
- * the end. The file is treated as a loop; the AICA's decoder state cannot be
- * reset at the wrap, but the byte stream stays contiguous (no truncation). */
-static int read_half_wrap(FILE *f, long base, long pos, uint8_t *dst, int n, long half)
+ * the end when loop != 0. The AICA's decoder state cannot be reset at the
+ * wrap, but the byte stream stays contiguous (no truncation). */
+static int read_half_wrap(FILE *f, long base, long pos, uint8_t *dst, int n, long half, int loop)
 {
 	int first = n;
 
-	if (pos >= half)
-		pos = 0;
-	if (pos + first > half)
-		first = (int)(half - pos);
+	if (loop)
+	{
+		if (pos >= half)
+			pos = 0;
+		if (pos + first > half)
+			first = (int)(half - pos);
+	}
+	else
+	{
+		long avail = half - pos;
+		if (avail <= 0)
+			return 0;
+		if (first > (int)avail)
+			first = (int)avail;
+	}
 
 	if (first > 0)
 	{
@@ -227,19 +238,20 @@ static int read_half_wrap(FILE *f, long base, long pos, uint8_t *dst, int n, lon
 		if ((int)IO_FRead(dst, 1, first, f) != first)
 			return 0;
 	}
-	if (first < n)
+	if (loop && first < n)
 	{
 		int rest = n - first;
 		IO_FSeek(f, base, SEEK_SET);
 		if ((int)IO_FRead(dst + first, 1, rest, f) != rest)
 			return 0;
 	}
-	return n;
+	return loop ? n : first;
 }
 
-int ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int bytes)
+int ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int bytes, int loop)
 {
 	long pos;
+	int to_read;
 
 	if (!s || !s->file || bytes <= 0 || s->half <= 0)
 		return 0;
@@ -248,20 +260,34 @@ int ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int by
 
 	pos = IO_FTell(s->file);
 	if (pos < 0 || pos >= s->half)
+	{
+		if (!loop)
+			return 0;
 		pos = 0;
+	}
 
-	if (!read_half_wrap(s->file, 0, pos, (uint8_t *)left, bytes, s->half))
+	to_read = bytes;
+	if (!loop)
+	{
+		long avail = s->half - pos;
+		if (avail <= 0)
+			return 0;
+		if (to_read > (int)avail)
+			to_read = (int)avail;
+	}
+
+	if (!read_half_wrap(s->file, 0, pos, (uint8_t *)left, to_read, s->half, loop))
 		return 0;
 	if (s->channels == 2 &&
-	    !read_half_wrap(s->file, s->half, pos, (uint8_t *)right, bytes, s->half))
+	    !read_half_wrap(s->file, s->half, pos, (uint8_t *)right, to_read, s->half, loop))
 		return 0;
 
-	pos += bytes;
-	if (pos >= s->half)
+	pos += to_read;
+	if (loop && pos >= s->half)
 		pos -= s->half;
 	IO_FSeek(s->file, pos, SEEK_SET);
 
-	return bytes;
+	return to_read;
 }
 
 void ADPCM_Music_SeekStart(adpcm_stream_t *s)

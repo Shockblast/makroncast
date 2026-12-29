@@ -65,6 +65,7 @@ void S_Cvar_Init(void)
 	s_bsp_soundpos        = Cvar_Get("s_bsp_soundpos", "1", CVAR_ARCHIVE);
 	s_adpcm               = Cvar_Get("s_adpcm", "1", CVAR_ARCHIVE);
 	s_music               = Cvar_Get("s_music", "1", CVAR_ARCHIVE);
+	/* 0 = loop map track, 1 = random from map start, 2 = map track then random */
 	s_music_shuffle       = Cvar_Get("s_music_shuffle", "0", CVAR_ARCHIVE);
 	s_music_volume        = Cvar_Get("s_music_volume", "0.7", CVAR_ARCHIVE);
 	s_music_ignoretrack0  = Cvar_Get("s_music_ignoretrack0", "1", CVAR_ARCHIVE);
