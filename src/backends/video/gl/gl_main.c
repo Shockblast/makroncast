@@ -154,7 +154,7 @@ R_DrawSpriteModel(entity_t *currententity, const model_t *currentmodel)
 
 	R_TexEnv(GL_MODULATE);
 
-	if (alpha == 1.0)
+	if (alpha == 1.0f)
 	{
 		glEnable(GL_ALPHA_TEST);
 	}
@@ -2087,7 +2087,7 @@ R_DrawBeam(const entity_t *e)
 	for (i = 0; i < 6; i++)
 	{
 		RotatePointAroundVector(start_points[i], normalized_direction, perpvec,
-				(360.0 / NUM_BEAM_SEGS) * i);
+				(360.0f / NUM_BEAM_SEGS) * (float)i);
 		VectorAdd(start_points[i], origin, start_points[i]);
 		VectorAdd(start_points[i], direction, end_points[i]);
 	}

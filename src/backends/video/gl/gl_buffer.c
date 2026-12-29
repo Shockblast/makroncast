@@ -169,7 +169,7 @@ R_ApplyGLBuffer(void)
 		if (gl_buf.flags & RF_DEPTHHACK)
 		{
 			// hack the depth range to prevent view model from poking into walls
-			glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
+			glDepthRange(gldepthmin, gldepthmin + 0.3f * (gldepthmax - gldepthmin));
 		}
 
 		if (gl_buf.flags & RF_WEAPONMODEL)

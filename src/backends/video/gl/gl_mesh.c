@@ -42,7 +42,8 @@ extern vec3_t lightspot;
  * Interpolates between two frames and origins
  */
 static void
-R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
+R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp,
+	qboolean reuse_lerped)
 {
 	daliasframe_t *frame, *oldframe;
 	dtrivertx_t *v, *ov, *verts;
@@ -69,10 +70,10 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 	}
 	else
 	{
-		alpha = 1.0;
+		alpha = 1.0f;
 	}
 
-	frontlerp = 1.0 - backlerp;
+	frontlerp = 1.0f - backlerp;
 
 	/* move should be the delta back to the previous frame * backlerp */
 	VectorSubtract(currententity->oldorigin, currententity->origin, delta);
@@ -99,11 +100,15 @@ R_DrawAliasFrameLerp(entity_t *currententity, dmdl_t *paliashdr, float backlerp)
 		s_lerped_buf = Mem_BufferCreateDynamic("gl_s_lerped",
 			(size_t)MAX_VERTS * sizeof(vec4_t), (size_t)MAX_VERTS * sizeof(vec4_t), TAG_RENDERER);
 		s_lerped = Mem_BufferData(s_lerped_buf);
-		Mem_Zero(s_lerped, (size_t)MAX_VERTS * sizeof(vec4_t));
+		if (s_lerped)
+			Mem_Zero(s_lerped, (size_t)MAX_VERTS * sizeof(vec4_t));
 	}
+	if (!s_lerped)
+		return;
 	lerp = s_lerped[0];
 
-	R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, lerp, move, frontv, backv);
+	if (!reuse_lerped)
+		R_LerpVerts(currententity, paliashdr->num_xyz, v, ov, verts, lerp, move, frontv, backv);
 
 	while (1)
 	{
@@ -441,7 +446,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 		for (i = 0; i < 3; i++)
 		{
-			min = shadelight[i] * 0.8;
+			min = shadelight[i] * 0.8f;
 			shadelight[i] += scale;
 
 			if (shadelight[i] < min)
@@ -584,7 +589,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 	}
 
 	R_UpdateGLBuffer(buf_alias, skin->texnum, 0, currententity->flags, 1);
-	R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp);
+	R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp, false);
 	R_ApplyGLBuffer();
 
 	// Dreamcast: Reset Texture Matrix if it was modified
@@ -638,7 +643,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 
 			if (currententity->flags & RF_DEPTHHACK)
 			{
-				glDepthRange(gldepthmin, gldepthmin + 0.3 * (gldepthmax - gldepthmin));
+				glDepthRange(gldepthmin, gldepthmin + 0.3f * (gldepthmax - gldepthmin));
 			}
 
 			if (is_weapon)
@@ -659,7 +664,7 @@ R_DrawAliasModel(entity_t *currententity, const model_t *currentmodel)
 			}
 
 			R_UpdateGLBuffer(buf_singletex, glow_skin->texnum, 0, currententity->flags, 1);
-			R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp);
+			R_DrawAliasFrameLerp(currententity, paliashdr, currententity->backlerp, true);
 			R_ApplyGLBuffer();
 
 			if (is_weapon)

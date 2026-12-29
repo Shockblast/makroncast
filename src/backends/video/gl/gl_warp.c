@@ -26,7 +26,7 @@
 
 #include "header/local.h"
 
-#define TURBSCALE (256.0 / (2 * M_PI))
+#define TURBSCALE (256.0f / (2.0f * (float)M_PI))
 #define ON_EPSILON 0.1 /* point on plane side epsilon */
 #define MAX_CLIP_VERTS 64
 
@@ -90,7 +90,7 @@ R_EmitWaterPolys(msurface_t *fa)
 
 	if (fa->texinfo->flags & SURF_FLOWING)
 	{
-		scroll = -64 * ((r_newrefdef.time * 0.5) - (int)(r_newrefdef.time * 0.5));
+		scroll = -64.0f * ((r_newrefdef.time * 0.5f) - (int)(r_newrefdef.time * 0.5f));
 	}
 	else
 	{
@@ -108,11 +108,11 @@ R_EmitWaterPolys(msurface_t *fa)
 			os = v [ 3 ];
 			ot = v [ 4 ];
 
-			s = os + r_turbsin [ (int) ( ( ot * 0.125 + rdt ) * TURBSCALE ) & 255 ] + scroll;
-			t = ot + r_turbsin [ (int) ( ( os * 0.125 + rdt ) * TURBSCALE ) & 255 ];
+			s = os + r_turbsin [ (int) ( ( ot * 0.125f + rdt ) * TURBSCALE ) & 255 ] + scroll;
+			t = ot + r_turbsin [ (int) ( ( os * 0.125f + rdt ) * TURBSCALE ) & 255 ];
 
 			GLBUFFER_VERTEX( v[0], v[1], v[2] )
-			GLBUFFER_SINGLETEX( s * ( 1.0 / 64 ), t * ( 1.0 / 64 ) )
+			GLBUFFER_SINGLETEX( s * ( 1.0f / 64.0f ), t * ( 1.0f / 64.0f ) )
 		}
 	}
 }

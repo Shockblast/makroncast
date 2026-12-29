@@ -160,9 +160,9 @@ R_DrawCharScaled(int x, int y, int num, float scale)
 	row = num >> 4;
 	col = num & 15;
 
-	frow = row * 0.0625;
-	fcol = col * 0.0625;
-	size = 0.0625;
+	frow = row * 0.0625f;
+	fcol = col * 0.0625f;
+	size = 0.0625f;
 
 	scaledSize = 8 * scale;
 
@@ -379,8 +379,8 @@ R_DrawFill(int x, int y, int w, int h, int c)
 	glDisable(GL_TEXTURE_2D);
 
 	color.c = pal_base[c];
-	glColor4f(color.v [ 0 ] / 255.0, color.v [ 1 ] / 255.0,
-			   color.v [ 2 ] / 255.0, 1);
+	glColor4f(color.v [ 0 ] / 255.0f, color.v [ 1 ] / 255.0f,
+			   color.v [ 2 ] / 255.0f, 1.0f);
 
 	GLfloat vtx[] = {
 		x, y,
