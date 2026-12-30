@@ -181,6 +181,22 @@ VMU_Classify(const char *classname)
 qboolean
 VMU_IsMonsterClass(const char *classname)
 {
+	if (!classname)
+	{
+		return false;
+	}
+
+	/* Decorative prop, not an AI monster: SP_monster_commander_body
+	   leaves health and gib_health at 0 (lab), so the monster build
+	   rule (health <= gib_health) would mark it gibbed and the apply
+	   would free the fresh copy on every load. Keep its mkvl type id
+	   stable for old payloads, but never save/cull it as a monster;
+	   old mask bits/records for it then become harmless on load. */
+	if (strcmp(classname, "monster_commander_body") == 0)
+	{
+		return false;
+	}
+
 	return (qboolean)(mkvl_monster_id(classname) >= 0);
 }
 

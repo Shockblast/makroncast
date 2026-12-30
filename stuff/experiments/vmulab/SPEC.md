@@ -326,7 +326,12 @@ Restore: `switch (lump classname at i)`:
   need nothing: the door snaps already drive them.
 - Monsters → never bit by themselves (live ones go in records with
   pose + frame + pain skin; dead-but-present ones go as corpse records
-  with exact pose + death frame + lying box, no AI), except dead
+  with exact pose + death frame + lying box, no AI). Exception:
+  `monster_commander_body` (lab's Tank Commander decapitated body) is
+  a decorative non-AI prop whose health/gib_health stay 0, so it is
+  excluded from monster classification: fresh copy stays untouched on
+  load (old saves' mask bits/records for it are ignored and heal).
+  Also except dead
   BossExplode bosses (`monster_supertank`, `monster_boss2`,
   `monster_jorg`): their death move always ends with `BossExplode` →
   `ThrowHead`, which recycles the edict into the head gib and frees
