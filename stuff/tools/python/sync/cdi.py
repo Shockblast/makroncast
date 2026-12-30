@@ -9,6 +9,7 @@ from model.paths import get_resolver
 from lib.manifest import parse_manifest, matches
 from lib import naming, container_tools
 from lib.mkconfig import default_snd
+from model.music import is_music_skipped
 
 
 # Cook flag set for the DC disc textures (asset selection lives in
@@ -442,7 +443,9 @@ def _build_dc_stage() -> Path:
         for f in files:
             src = os.path.join(root, f)
             rel = os.path.relpath(src, str(src_dir))
-            if _is_dc_excluded(rel):
+            if _is_dc_excluded(rel) or (
+                    rel.replace("\\", "/").lower().startswith("baseq2/music/")
+                    and is_music_skipped(rel)):
                 skipped += 1
                 continue
             dst = os.path.join(str(stage), rel)

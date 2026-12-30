@@ -99,6 +99,7 @@ class Config:
     SND_SFX_MONO: bool
     SND_OST_STEREO: bool
     SND_NORMALIZE: bool
+    SND_MUSIC_SKIP: list
 
     # ── Video defaults ──
     VID_BRIGHTNESS: float

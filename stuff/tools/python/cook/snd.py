@@ -12,6 +12,7 @@ from pathlib import Path
 
 import config
 from model.formats import SND_COOK_SUBDIRS
+from model.music import is_music_skipped
 from lib import report, container_tools
 
 
@@ -244,14 +245,21 @@ def _convert_ost_to_adpcm(staging_dir: str, force: bool = False):
         return 0, 0, 0, 0
 
     oggs = []
-    for f in os.listdir(music_dir):
+    skipped = 0
+    for f in sorted(os.listdir(music_dir)):
         if not f.lower().endswith(".ogg"):
+            continue
+        if is_music_skipped(f):
+            skipped += 1
             continue
         src = os.path.join(music_dir, f)
         dst = os.path.join(music_dir, os.path.splitext(f)[0] + ".adpcm")
         if not force and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
             continue
         oggs.append(src)
+    if skipped:
+        print(f"[SND] Skipped {skipped} music file(s) matching SND_MUSIC_SKIP "
+              f"(see config.py.example)")
     if not oggs:
         return 0, 0, 0, 0
 

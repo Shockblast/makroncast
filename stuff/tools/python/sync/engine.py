@@ -14,6 +14,7 @@ from model.formats import (
     VMU_LCD_ALL, VMU_LCD_EXT,
     MIRROR_AUDIO_SUBDIRS, MIRROR_VIDEO_SUBDIRS,
 )
+from model.music import is_music_skipped
 from sync.views import (
     DEFAULT_VIEW, SYNC_GROUP_ORDER, PICS_METADATA, ATLAS_DEF,
     FUSEMAP_JSON_SUFFIX, get_view, other_view, parse_only,
@@ -483,6 +484,9 @@ def _view_resolve_audio(view, out_dir: Path, staging_dir: str, dry: bool,
     for src, rel in _view_iter_files(staging_dir, list(MIRROR_AUDIO_SUBDIRS)):
         ext = os.path.splitext(rel)[1].lower()
         if ext in SKIP_EXTS:
+            continue
+        if rel.replace("\\", "/").lower().startswith("music/") \
+                and is_music_skipped(rel):
             continue
         allowed = ext in exts
         # Both renderers/backends play music from .adpcm only (PC decodes

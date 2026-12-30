@@ -130,6 +130,18 @@ SND_OST_BITS    = 4      # 4 = ADPCM 4-bit
 SND_SFX_MONO    = True   # Force mono for SFX
 SND_OST_STEREO  = True   # Preserve stereo for OST
 SND_NORMALIZE   = False  # EBU R128 loudness-normalize music (OST) to -16 LUFS / -2 dBTP
+# Music files under music/ matching these filename/path globs (case-insensitive)
+# are ignored by cook/sync/CDI. Default skips the Quake II 64 soundtrack
+# (track64..79) and the remaster-only d_ddtblu bundled by the re-release;
+# the base campaign only uses track02..21. Your own tracks (track22+, custom
+# names with trackNN/NN/TrackNN) pass through. Set to [] to include everything.
+SND_MUSIC_SKIP  = [
+    "track64.*", "track65.*", "track66.*", "track67.*",
+    "track68.*", "track69.*", "track70.*", "track71.*",
+    "track72.*", "track73.*", "track74.*", "track75.*",
+    "track76.*", "track77.*", "track78.*", "track79.*",
+    "d_ddtblu.*",
+]
 
 # --- Video conversion defaults ---
 VID_BRIGHTNESS  = 0.06    # Brightness for CIN→RoQ

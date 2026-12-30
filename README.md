@@ -102,7 +102,8 @@ reference (headers, upstream sources and game assets) and is never compiled.
       ├── ...            # loose baseq2 files (configs, maps.lst, etc.)
       └── music/         # OPTIONAL: Ogg Vorbis (.ogg) soundtrack
           ├── track02.ogg
-          └── ...
+          ├── ...
+          └── track21.ogg
   ```
 
   **Important:** `pak0.pak` (and the base-game `.pak` files) must come from the
@@ -112,6 +113,19 @@ reference (headers, upstream sources and game assets) and is never compiled.
   soundtrack, not for the base `.pak` data. `cook --adpcm` converts SFX and
   music to `.adpcm` for the Dreamcast runtime (`cook --adpcm --ogg` converts
   only the soundtrack); the game works without music if the folder is absent.
+
+  The original campaign soundtrack is **`track02.ogg` through `track21.ogg`**
+  (20 tracks, mapped by the base-game maps). The re-release's `music/` folder
+  also bundles Quake II 64 tracks (`track64`..`track79`) and the remaster-only
+  `d_ddtblu`; those are **not** used by the base campaign, so `SND_MUSIC_SKIP`
+  in `config.py.example` skips them by default during cook/sync/CDI (avoiding
+  ~120 MB of ADPCM on disc and keeping them out of random/shuffle). You can
+  copy just `track02`..`track21`, or use your own music: replace those files
+  with any `trackNN.ogg` (two-digit track number; `.adpcm` also works), or add
+  extra tracks (`track22.ogg`, etc.) — they are picked up by the engine and
+  shuffle modes. To include the N64 tracks or a custom file whose name matches
+  a skip pattern, edit/clear `SND_MUSIC_SKIP` in `config.local.py` (the
+  cooked/playable format is `.adpcm`; `.ogg` is the source).
 
 - **Helper tools**: provisioned locally under ignored directories or on
   `PATH`. Their default paths live in `config.py.example`; override them in
