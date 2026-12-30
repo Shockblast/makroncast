@@ -48,9 +48,12 @@ reference (headers, upstream sources and game assets) and is never compiled.
     for the Dreamcast's PAK-only runtime (no PK3/ZIP overhead).
 - **Audio**: native **AICA** backend (default on DC) using KOS `snd_sfx_*` and
   hardware ADPCM decoding; gapless music/cinematic streaming through
-  `snd_stream` with a dedicated 16 KB I/O thread; a long-SFX stream pool for
-  sounds beyond the 65534-sample AICA limit; ALDC OpenAL fallback or silent
-  `off`. PC uses desktop OpenAL.
+  `snd_stream` (music I/O runs on the game thread by default for SD/SCIF
+  safety, with an optional 16 KB I/O thread via `s_music_iothread 1`); shuffle
+  modes pre-open/prefetch the next track incrementally and switch at EOF
+  without stopping the AICA; a long-SFX stream pool for sounds beyond the
+  65534-sample AICA limit; ALDC OpenAL fallback or silent `off`. PC uses
+  desktop OpenAL.
 - **VMU integration**: compact per-map checkpoints (`MKQ2U` / `MKVL` container,
   ~10 KB per save, one VMU block) instead of multi-MB `.sav` dumps, written
   asynchronously so the game stays responsive; animated VMS save icon; VMU LCD
@@ -135,17 +138,17 @@ renderer, AICA audio and VMU LCD output):
   music to `.adpcm` for the Dreamcast runtime (`cook --adpcm --ogg` converts
   only the soundtrack); the game works without music if the folder is absent.
 
-  The original campaign soundtrack is **`track02.ogg` through `track21.ogg`**
-  (20 tracks, mapped by the base-game maps). The re-release's `music/` folder
-  also bundles Quake II 64 tracks (`track64`..`track79`) and the remaster-only
-  `d_ddtblu`; those are **not** used by the base campaign, so `SND_MUSIC_SKIP`
-  in `config.py.example` skips them by default during cook/sync/CDI (avoiding
-  ~120 MB of ADPCM on disc and keeping them out of random/shuffle). You can
-  copy just `track02`..`track21`, or use your own music: replace those files
-  with any `trackNN.ogg` (two-digit track number; `.adpcm` also works), or add
-  extra tracks (`track22.ogg`, etc.) — they are picked up by the engine and
-  shuffle modes. To include the N64 tracks or a custom file whose name matches
-  a skip pattern, edit/clear `SND_MUSIC_SKIP` in `config.local.py` (the
+  **Soundtrack (optional):** the original campaign uses **`track02.ogg`
+  through `track21.ogg`** (20 tracks, mapped by the base-game maps). The
+  re-release's `music/` folder also bundles Quake II 64 tracks
+  (`track64`..`track79`) and the remaster-only `d_ddtblu`; those are **not**
+  used by the base campaign, so `SND_MUSIC_SKIP` in `config.py.example` skips
+  them by default during cook/sync/CDI (avoiding ~120 MB of ADPCM on disc and
+  keeping them out of random/shuffle). You can copy just
+  `track02`..`track21`, replace them with your own `trackNN.ogg` tracks
+  (`.adpcm` also works), or add extra tracks (`track22.ogg`, ...) for the
+  shuffle playlist. To include the N64 tracks or a custom file matching a skip
+  pattern, edit/clear `SND_MUSIC_SKIP` in `config.local.py` (the
   cooked/playable format is `.adpcm`; `.ogg` is the source).
 
 - **Helper tools**: provisioned locally under ignored directories or on
@@ -159,7 +162,7 @@ renderer, AICA audio and VMU LCD output):
   | **Compressonator CLI** (optional) | PC DDS/DXT1/DXT5 texture compression (`cook --dxt` / `cook --pc`). **Not** required for Dreamcast builds; the PC engine can also run with native WAL/PCX textures without DDS cooking. Not a replacement for `ffmpeg`; not used for PVR or PNG decoding. | [AMD GPUOpen Compressonator](https://github.com/GPUOpen-Tools/compressonator) CLI; default `stuff/pc/tools/compressonatorcli/compressonatorcli-bin` (`CMPCLI_PATH`). Only needed when you explicitly want PC DDS/DXT textures. |
   | **pvrtex** | PNG → Dreamcast `.pvr`/`.dt` texture encoding (`cook --pvr`). | KallistiOS utility (`utils/pvrtex`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/pvrtex`, `PATH`, or `MKDC_PVRTEX` override. Falls back to raw stride output if unavailable. |
   | **wav2adpcm** | PCM WAV → AICA 4-bit ADPCM (`cook --adpcm`). | KallistiOS utility (`utils/wav2adpcm`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/wav2adpcm` (`WAV2ADPCM_PATH`) or `PATH`. |
-  | **mkdcdisc** | Dreamcast CDI packaging (`./mkdc cdi`). | [simulant/mkdcdisc](https://gitlab.com/simulant/mkdcdisc): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/mkdcdisc`, `stuff/tools/bin/mkdcdisc` or `PATH`. |
+  | **mkdcdisc** | Dreamcast CDI packaging (`./mkdc cdi`). | [simulant/mkdcdisc](https://gitlab.com/simulant/mkdcdisc): uses the `KOSAIO` container binary when it supports the required modern CLI flags, otherwise skips it and uses `stuff/dreamcast/tools/mkdcdisc`, `stuff/tools/bin/mkdcdisc` or `PATH`. |
   | **Emulators** (optional) | `./mkdc rundc` launch/debug: Flycast (default; CDI), Nitrocast, nulldc3, Deecy; `dc-tool-ser` for Deecy dcload. | Configure paths in `config.local.py` (see `config.py.example`). Not needed to compile or package a CDI. |
 
 - `gldc` and `aldc` builds additionally need their GLdc/ALDC headers and
@@ -190,18 +193,23 @@ renderer, AICA audio and VMU LCD output):
 
 If you do not already have a `KOSAIO` container, provision it once:
 
-1. Install **Podman** on Linux.
+1. Install **Podman** (or Docker) on Linux.
 2. Clone and set up [KOSAIO](https://github.com/Shockblast/kosaio) following
-   the instructions in its README. In `kosaio.cfg`, set `PROJECTS_HOST_DIR`
-   to the directory containing this repository and `CONTAINER_NAME="KOSAIO"`
-   (or override the name with `MKDC_CONTAINER` / `config.local.py`). Run
-   `./kosaio-setup.sh` to build the image and create the container, then
-   `./kosaio-shell` to enter it.
+   the instructions in its README. From the **KOSAIO checkout** (not this
+   repository): copy `kosaio.cfg.template` to `kosaio.cfg`, set
+   `PROJECTS_HOST_DIR` to the directory containing this repository and
+   `CONTAINER_NAME="KOSAIO"` (or override the name with `MKDC_CONTAINER` /
+   `config.local.py`), run `./kosaio-setup.sh` to build the image and create
+   the container, then `./kosaio-shell` to enter it. The `kosaio` host wrapper
+   is also installed on `PATH` by the setup script.
 3. Inside the KOSAIO container, install the toolchain and libraries used by
    Makroncast:
 
    ```sh
-   kosaio install kos          # SH-4 toolchain + KallistiOS (slow)
+   kosaio clone kos
+   # optional: kosaio config kos to pick the KOS branch/config
+   kosaio build kos-chain      # SH-4 toolchain (slow)
+   kosaio build kos            # KallistiOS libraries
    kosaio clone kos-ports
    kosaio install sh4zam
    kosaio install libzip
@@ -209,11 +217,12 @@ If you do not already have a `KOSAIO` container, provision it once:
    kosaio install ramcast
    ```
 
-   `kosaio install kos` is the long step (it builds GCC and KOS).
-   `libdreamroq` is needed for Dreamcast RoQ playback; the other libraries are
-   the ones linked by the engine. KOSAIO installs dependencies and builds
-   everything inside the container; use `kosaio list` to see available
-   tools/libraries and their status (`kosaio info <id>` for details). To
+   `kosaio build kos-chain` and `kosaio build kos` are the long steps (they
+   build GCC and KOS). `libdreamroq` is needed for Dreamcast RoQ playback; the
+   other libraries are the ones linked by the engine. KOSAIO installs
+   dependencies and builds everything inside the container; use `kosaio list`
+   to see available tools/libraries and their status (`kosaio info <id>` for
+   details). To
    install or refresh the container's system development packages — including
    the desktop SDL2/OpenAL/zlib/libcurl/GL libraries used by PC builds — run:
 
@@ -268,10 +277,13 @@ auto-detects `/sd/quake2` (it probes `/pc` → `/sd/quake2` → `/sd` → `/cd`)
 uses it as `basedir`. To load a CDI from SD with DreamShell, use **ISO Loader**
 and enable the **Homebrew** and **IP.BIN Cut** options.
 
-> **Known limitation — music stutter on SD:** when the game runs from an SD
-> card over the serial-port SD adapter, music playback can stutter. This
-> affects both loose SD direct loading and a CDI stored on SD (the CDI path
-> is the worst case). Music playback on GDEMU has not been tested yet.
+> **Known limitation — music streaming from SD:** when the game runs from an
+> SD card over the serial-port SD adapter, continuous music playback can still
+> underrun/stutter due to SD bandwidth and latency. This affects both loose SD
+> direct loading and a CDI stored on SD (the CDI path is the worst case).
+> Shuffle track transitions pre-open/prefetch the next track in small
+> poll-sized reads to avoid a synchronous prefill burst, but that does not fix
+> sustained SD underruns. Music playback on GDEMU has not been tested yet.
 
 ### Optional MCMD2 containers
 
@@ -411,6 +423,7 @@ gamedata/baseq2/ --unpack--> gamedata/assets/ --cook--> cooked staging
   model, crosshair, glow inputs, spinner2, quake_sound, VMU icons.
 - `stuff/dreamcast/` + `stuff/pc/` — per-platform manifests and ignored local
   tool/emulator provisioning.
+- `screenshots/` — hardware photos used by this README.
 - `yquake2/` — upstream submodule used only as reference.
 
 See `AGENTS.md` for the architecture reference and implementation details.
