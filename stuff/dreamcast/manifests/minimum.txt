@@ -47,7 +47,8 @@ baseq2/maps/power2.*
 baseq2/maps/security.*
 baseq2/maps/bench*.*
 
-# Recorded demos (timedemo / verification, shipped raw from benchmaps/)
+# Demos: original Quake II gameplay recordings (maps group) + local
+# recordings, shipped raw into baseq2/demos/
 baseq2/demos/
 
 # ── Optional sub-exclusions within included directories ──

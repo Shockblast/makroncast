@@ -436,6 +436,17 @@ def _view_resolve_maps(view, out_dir: Path, staging_dir: str, dry: bool,
                 selected[base] = ext
                 break
     _view_copy_pairs(pairs, "MAPS", dry)
+    # Original Quake II demos (staging/demos/*.dm2) are stock game content,
+    # not bench/stress material: ship them with the maps group. Mirror-only
+    # recordings in baseq2/demos/ are never pruned here.
+    demo_pairs = []
+    staging_demos = Path(staging_dir) / "demos"
+    if staging_demos.is_dir():
+        for f in sorted(staging_demos.iterdir()):
+            if f.is_file() and f.suffix.lower() == ".dm2":
+                demo_pairs.append(
+                    (str(f), str(out_dir / "baseq2" / "demos" / f.name)))
+    _view_copy_pairs(demo_pairs, "DEMOS", dry)
     _view_copy_pairs(flares, "FLARE", dry)
     if view.flare_json:
         _view_copy_pairs(curated, "FLARE-JSON", dry)
@@ -515,7 +526,7 @@ def _view_resolve_video(view, out_dir: Path, staging_dir: str, dry: bool,
 
 
 def _view_sync_benchmarks(view, out_dir: Path, dry: bool):
-    """Stage bench sources, ship demos, and resolve one product per bench map."""
+    """Stage bench sources, ship bench-local demos, resolve bench maps."""
     src_dir = config.cfg.BENCHMAPS_DIR
     dst_maps = out_dir / "baseq2" / "maps"
     dst_demos = out_dir / "baseq2" / "demos"
@@ -530,9 +541,9 @@ def _view_sync_benchmarks(view, out_dir: Path, dry: bool):
     demos = []
     bench_bsps = []
     for f in sorted(src_dir.iterdir()):
-        if f.suffix == ".dm2":
+        if f.suffix.lower() == ".dm2":
             demos.append((str(f), str(dst_demos / f.name)))
-        elif f.suffix == ".bsp":
+        elif f.suffix.lower() == ".bsp":
             bench_bsps.append(f)
     _view_copy_pairs(demos, "BENCH-DEMO", dry)
 

@@ -5,13 +5,13 @@ pak0.pak. The engine's MAX_FILES_IN_PACK (4096) is only a diagnostic warning
 (pak.c), not a hard limit: directory and file tables are allocated
 dynamically, so all entries ship in one archive. Excluded from the pack:
 
-  music/, players/, video/, save/, demos/, scrnshot/  (remain loose)
+  music/, players/, video/, save/, scrnshot/  (remain loose)
   *.cfg / maps.lst / *.pak / other non-runtime files  (stay loose)
 
 Included extensions are the cooked DC runtime products: .pvr, .mcmd2/.md2/
 .sp2, .glowmask, .adpcm (sound only; music dir excluded), .mcbsp maps,
-.flare, .vmi/.lcd VMU icons and screen bitmaps, textures/glow.list, UI
-atlas metadata and the two core .pcx files.
+.dm2 demos, .flare, .vmi/.lcd VMU icons and screen bitmaps,
+textures/glow.list, UI atlas metadata and the two core .pcx files.
 
 This is a measurement/packaging helper for the cooked mirror; it does not
 touch staging. Use `./mkdc cook --pak`, `./mkdc cook --pak --remove` to
@@ -39,7 +39,6 @@ EXCLUDED_TOP_DIRS = {
     "players",
     "video",
     "save",
-    "demos",
     "scrnshot",
 }
 
@@ -51,6 +50,7 @@ ALLOWED_EXTS = {
     ".glowmask",
     ".adpcm",
     ".mcbsp",
+    ".dm2",
     ".flare",
     ".vmi",
     ".lcd",
@@ -67,7 +67,7 @@ ALLOWED_EXTS = {
 # open. Putting the ~130 MiB maps before textures/models made every open pay
 # ~35 FAT-sector reads (~45 ms). Hot assets (~27 MiB) fit in the first
 # ~900 clusters -> the whole FAT region fits the 8-sector cache.
-TOP_ORDER = ("sound", "models", "textures", "sprites", "pics", "env", "maps")
+TOP_ORDER = ("sound", "models", "textures", "sprites", "pics", "env", "demos", "maps")
 
 
 def _order_key(rel: str):

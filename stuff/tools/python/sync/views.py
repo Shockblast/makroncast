@@ -6,7 +6,8 @@ engine loads it:
 
   models : <base>.md2 by default; with --mcmd2 <base>.mcmd2 if present,
            else <base>.md2 (+ .glowmask sidecar)
-  maps   : <map>.mcbsp if present, else <map>.bsp (never both)
+  maps   : <map>.mcbsp if present, else <map>.bsp (never both) +
+           original demos (demos/*.dm2 -> baseq2/demos/)
   flares : compiled <map>.flare everywhere; curated <map>.json only on PC
            (editor source); <map>.fusemap.json only via an explicit dev flag
   pics   : atlas textures declared in ui_atlas.def + STANDALONE_PICS +
