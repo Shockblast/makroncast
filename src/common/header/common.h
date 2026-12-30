@@ -36,7 +36,7 @@
 #include "metrics.h"
 #include "zone.h"
 
-#define YQ2VERSION "0.1"
+#define YQ2VERSION "1.0"
 #define BASEDIRNAME "baseq2"
 
 #ifndef BUILD_DATE
