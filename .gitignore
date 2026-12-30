@@ -4,6 +4,42 @@
 *.elf
 *.bin
 *.cdi
+*.iso
+*.nrg
+*.gdi
+*.chd
+*.mds
+*.mdf
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.gcno
+*.gcda
+*.profraw
+*.profdata
+*.pdb
+*.log
+
+# Cooked/runtime asset formats (staging lives under ignored gamedata/)
+*.pvr
+*.dds
+*.mcbsp
+*.mcmd2
+*.glowmask
+*.adpcm
+*.roq
+*.vmi
+*.lcd
+
+# Local helpers / test outputs
+stuff/tools/extra/test_audio_wav/adpcm_tester
+stuff/tools/extra/test_audio_wav/output/
+stuff/tools/extra/test_audio_wav/failed_info/
 
 # Game Data & Assets
 # Completely ignore gamedata as it contains proprietary or volatile files
