@@ -22,10 +22,6 @@ this repository.
 - **Known limitations:** music streaming from an SD card can stutter; GDEMU
   music playback is untested.
 
-<p align="center">
-  <img src="screenshots/hardware-tv-the-end.webp" alt="Quake II 'THE END' screen on a CRT TV next to a Dreamcast console" width="35%">
-</p>
-
 ## Features
 
 - **Complete single-player campaign with VMU saves:** compact per-map
