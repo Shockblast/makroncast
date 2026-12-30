@@ -1865,7 +1865,7 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 	}
 
 	FS_CreatePath(path);
-	f = Q_fopen(path, "wb");
+	f = IO_FOpen(path, "wb");
 	if (!f)
 	{
 		if (res)
@@ -1876,18 +1876,18 @@ FS_VMU_WriteFile(const char *slot, const char *label,
 		return FS_VMU_ERR_OPEN;
 	}
 
-	if (fwrite(data, 1, len, f) != len)
+	if (IO_FWrite(data, 1, len, f) != len)
 	{
 		if (res)
 		{
 			res->status = FS_VMU_ERR_WRITE;
 			res->err = errno;
 		}
-		fclose(f);
+		IO_FClose(f);
 		return FS_VMU_ERR_WRITE;
 	}
 
-	fclose(f);
+	IO_FClose(f);
 	if (res)
 	{
 		res->status = FS_VMU_OK;
@@ -1917,37 +1917,37 @@ FS_VMU_ReadFile(const char *slot, uint8_t **out, size_t *outlen)
 	}
 
 	FS_VMU_SlotPath(path, sizeof(path), slot);
-	f = Q_fopen(path, "rb");
+	f = IO_FOpen(path, "rb");
 	if (!f)
 	{
 		return FS_VMU_ERR_READ;
 	}
 
-	fseek(f, 0, SEEK_END);
-	len = ftell(f);
-	fseek(f, 0, SEEK_SET);
+	IO_FSeek(f, 0, SEEK_END);
+	len = IO_FTell(f);
+	IO_FSeek(f, 0, SEEK_SET);
 
 	if ((len <= 0) || (len > 65536))
 	{
-		fclose(f);
+		IO_FClose(f);
 		return FS_VMU_ERR_BAD_SAVE;
 	}
 
 	buf = Z_TagMalloc(len, TAG_SAVEGAME);
 	if (!buf)
 	{
-		fclose(f);
+		IO_FClose(f);
 		return FS_VMU_ERR_NO_MEM;
 	}
 
-	if (fread(buf, 1, len, f) != (size_t)len)
+	if (IO_FRead(buf, 1, len, f) != (size_t)len)
 	{
 		Z_Free(buf);
-		fclose(f);
+		IO_FClose(f);
 		return FS_VMU_ERR_READ;
 	}
 
-	fclose(f);
+	IO_FClose(f);
 	*out = buf;
 	*outlen = (size_t)len;
 	return FS_VMU_OK;

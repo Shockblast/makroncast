@@ -814,3 +814,63 @@ ramcast_region_t MEM_RegionNext(ramcast_region_t region)
 {
 	return (ramcast_region_t)Mem_RegionNext((ramcast_region_t)region);
 }
+
+/* Zone helper: named region on the System island (PC only; no-op on DC). */
+ramcast_region_t MEM_ZoneRegionTrack(const char *name, void *ptr,
+                                     size_t size, int tag)
+{
+#ifndef PLATFORM_DC
+	static ramcast_island_t system_island = NULL;
+	ramcast_region_t r;
+
+	if (!name || !ptr || size == 0)
+		return NULL;
+	if (!system_island)
+	{
+		system_island = (ramcast_island_t)MEM_FindIsland("System");
+		if (!system_island)
+			return NULL;
+	}
+	r = (ramcast_region_t)MEM_RegionCreate(system_island, name, ptr,
+		size, tag);
+	if (r)
+		MEM_RegionCommit(ptr, size);
+	return r;
+#else
+	(void)name; (void)ptr; (void)size; (void)tag;
+	return NULL;
+#endif
+}
+
+void MEM_ZoneRegionUntrack(ramcast_region_t region)
+{
+#ifndef PLATFORM_DC
+	MEM_RegionDestroy(region);
+#else
+	(void)region;
+#endif
+}
+
+void MEM_RegionClearTracked(ramcast_island_t island)
+{
+#ifndef PLATFORM_DC
+	MEM_RegionClear(island);
+#else
+	(void)island;
+#endif
+}
+
+void MEM_RegionTrackHunk(ramcast_island_t island, const char *name,
+                         void *base, size_t size, int tag)
+{
+#ifndef PLATFORM_DC
+	ramcast_region_t r;
+	if (!base || size == 0)
+		return;
+	r = (ramcast_region_t)MEM_RegionCreate(island, name, base, size, tag);
+	if (r)
+		MEM_RegionCommit(base, size);
+#else
+	(void)island; (void)name; (void)base; (void)size; (void)tag;
+#endif
+}

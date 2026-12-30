@@ -40,6 +40,15 @@ size_t g_game_stack_size = 0;
 
 #define GAME_STACK_PATTERN 0xA5A5A5A5u
 
+void MEM_StreamInvalidateHunkRing(void)
+{
+#ifdef PLATFORM_DC
+	extern void KOS_Stream_InvalidateHunkRing(void) __attribute__((weak));
+	if (KOS_Stream_InvalidateHunkRing)
+		KOS_Stream_InvalidateHunkRing();
+#endif
+}
+
 static size_t game_stack_peak = 0;
 #ifdef PLATFORM_DC
 static uint32_t kos_sbrk_peak = 0;

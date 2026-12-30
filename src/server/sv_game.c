@@ -220,7 +220,7 @@ GAME_Configstring(int index, const char *val)
 			return;
 		}
 
-		strcpy(cs, val);
+		Q_strlcpy(cs, val, space);
 	}
 
 	if (sv.state != ss_loading)

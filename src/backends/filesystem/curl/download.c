@@ -125,7 +125,7 @@ static size_t CL_HTTP_Recv(void *ptr, size_t size, size_t nmemb, void *stream)
 static size_t CL_HTTP_CurlWriteCB(char* data, size_t size, size_t nmemb, void* userdata)
 {
 	dlhandle_t *dl = (dlhandle_t *)userdata;
-	return fwrite(data, size, nmemb, dl->file) * size;
+	return IO_FWrite(data, size, nmemb, dl->file) * size;
 }
 
 static int CL_HTTP_CurlProgressCB(void* ptr, CL_Progresstype total /* unused */, CL_Progresstype now,
@@ -164,7 +164,7 @@ static void CL_EscapeHTTPPath(const char *filePath, char *escaped)
 			filePath[i] != '.' && filePath[i] != '!' && filePath[i] != '~' && filePath[i] != '*' &&
 			filePath[i] != '\'' && filePath[i] != '(' && filePath[i] != ')')
 		{
-			sprintf(p, "%%%02x", (byte)filePath[i]);
+			snprintf(p, 4, "%%%02x", (byte)filePath[i]);
 			p += 3;
 		}
 		else
@@ -257,7 +257,7 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 		FS_CreatePath (dl->filePath);
 
 		// ...and put it into the download handle.
-		dl->file = Q_fopen(dl->filePath, "wb");
+		dl->file = IO_FOpen(dl->filePath, "wb");
 
 		if (!dl->file)
 		{
@@ -324,7 +324,7 @@ static void CL_StartHTTPDownload (dlqueue_t *entry, dlhandle_t *dl)
 
 		if (dl->file)
 		{
-			fclose(dl->file);
+			IO_FClose(dl->file);
 			dl->file = NULL;
 			Sys_Remove(dl->filePath);
 		}
@@ -463,12 +463,12 @@ static void CL_CheckAndQueueDownload(char *path)
 
 			Com_sprintf(gamePath, sizeof(gamePath),"%s/%s",FS_Gamedir(), path);
 
-			FILE *f = Q_fopen(gamePath, "rb");
+			FILE *f = IO_FOpen(gamePath, "rb");
 
 			if (f)
 			{
 				exists = true;
-				fclose(f);
+				IO_FClose(f);
 			}
 		}
 		else
@@ -620,7 +620,7 @@ static void CL_FinishHTTPDownload(void)
 
 			// Mkay, it's a file. Let's
 			// close it's handle.
-			fclose(dl->file);
+			IO_FClose(dl->file);
 			dl->file = NULL;
 		}
 		else
@@ -908,7 +908,7 @@ void CL_HTTP_Cleanup(qboolean fullShutdown)
 
 		if (dl->file)
 		{
-			fclose (dl->file);
+			IO_FClose(dl->file);
 			Sys_Remove (dl->filePath);
 			dl->file = NULL;
 		}

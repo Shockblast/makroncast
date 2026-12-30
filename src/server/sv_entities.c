@@ -699,6 +699,6 @@ SV_RecordDemoMessage(void)
 	SZ_Clear(&svs.demo_multicast);
 
 	len = LittleLong(buf.cursize);
-	fwrite(&len, 4, 1, svs.demofile);
-	fwrite(buf.data, buf.cursize, 1, svs.demofile);
+	IO_FWrite(&len, 4, 1, svs.demofile);
+	IO_FWrite(buf.data, buf.cursize, 1, svs.demofile);
 }

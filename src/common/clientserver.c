@@ -29,19 +29,12 @@
 #include <setjmp.h>
 #include <errno.h>
 
-#ifdef PLATFORM_DC
-#include <kos.h>
-#include "../backends/hal_fs.h"
-#if ENABLE_METRICS
-/* cl_diag.c, debug-only. */
+/* cl_diag.c, debug-only; weak so non-debug/release builds have no reference. */
 extern void Frz_CrashReport(const char *kind, const char *text) __attribute__((weak));
-#endif
-#endif
 
 // [DC] Reduced to 1024 to save stack space on Dreamcast
 #define MAXPRINTMSG 1024
 
-FILE *logfile;
 cvar_t *logfile_active;  /* 0 = off, 1 = overwrite, 2 = append */
 cvar_t *log_sync;        /* 1 = flush/sync after each log line (expensive on DC) */
 cvar_t *log_serial;      /* 1 = echo Com_Printf to serial (SCIF is slow:
@@ -50,30 +43,19 @@ jmp_buf abortframe; /* an ERR_DROP occured, exit the entire frame */
 int server_state;
 cvar_t *color_terminal;
 
-/* qconsole.log backend shared by PC and DC.
- *
- * DC: buffered in RAM and written from the game thread only. No background
- * log thread and no periodic FAT sync: the SCIF SPI SD driver bit-bangs
- * block transfers without preemption protection, so another SD thread can
- * wedge the card; syncs also hold io_mutex ~1.5 s and stall music and lazy
- * loads. The buffer is flushed to disk on fill, explicit commands, fatal
- * errors and exit; IO_FSync is only used on explicit/fatal/exit paths.
- * PC: stdio file; same logfile/log_sync semantics.
- */
+/* qconsole.log backend shared by PC and DC; storage/policy lives in the
+ * filesystem backend (FS_Log*). This file owns formatting, the early
+ * buffer and the flush-state/error bookkeeping only. */
 static qboolean log_closed;
 static qboolean log_last_flush_valid;
 static int log_last_flush_rc;
 static int log_last_flush_errno;
 static qboolean log_ready;
+static qboolean log_configured;
 
 #define LOG_EARLY_SIZE (2 * 1024)
 static char log_early[LOG_EARLY_SIZE];
 static int log_early_len;
-
-#ifdef PLATFORM_DC
-#define LOG_PENDING_SIZE (4 * 1024)
-static char log_pending[LOG_PENDING_SIZE];
-static int log_pending_len;
 
 #if ENABLE_METRICS
 /* Debug-only RAM ring with recent console text (savelogs/crash diagnostics). */
@@ -103,9 +85,7 @@ Com_LogRingAppend(const char *s)
 		}
 	}
 }
-#endif
 
-#if ENABLE_METRICS
 void
 Com_LogRingChunks(const char **first, size_t *first_len,
 	const char **second, size_t *second_len)
@@ -138,16 +118,15 @@ Com_LogRingChunks(const char **first, size_t *first_len,
 		*second_len = (size_t)(log_ring_len - (LOG_RING_SIZE - start));
 	}
 }
-#endif
-#endif /* PLATFORM_DC */
+#endif /* ENABLE_METRICS */
 
 static int
-Com_LogOpenFile(void)
+Com_LogConfigure(void)
 {
 	char name[MAX_OSPATH];
 	const char *mode;
 
-	if (logfile)
+	if (log_configured)
 	{
 		return 0;
 	}
@@ -160,62 +139,10 @@ Com_LogOpenFile(void)
 	mode = (logfile_active && logfile_active->value >= 2) ? "a" : "w";
 	Com_sprintf(name, sizeof(name), "%s/qconsole.log", FS_Gamedir());
 	errno = 0;
-#ifdef PLATFORM_DC
-	logfile = IO_FOpen(name, mode);
-	if (!logfile && strcmp(name, "/sd/quake2/qconsole.log") != 0)
-	{
-		/* Fallback when FS_Gamedir is unusable but the consolidated
-		 * SD layout exists. */
-		errno = 0;
-		logfile = IO_FOpen("/sd/quake2/qconsole.log", mode);
-	}
-#else
-	logfile = Q_fopen(name, mode);
-#endif
-	return logfile ? 0 : -1;
-}
-
-#ifdef PLATFORM_DC
-static int
-Com_LogWritePending(void)
-{
-	int off = 0;
-
-	if (log_pending_len <= 0)
-	{
-		return 0;
-	}
-	if (Com_LogOpenFile() != 0)
-	{
-		return -1;
-	}
-	while (off < log_pending_len)
-	{
-		size_t wrote;
-
-		errno = 0;
-		wrote = IO_FWrite(log_pending + off, 1,
-			(size_t)(log_pending_len - off), logfile);
-		if (wrote == 0)
-		{
-			if (errno == 0)
-			{
-				errno = EIO;
-			}
-			if (off > 0)
-			{
-				memmove(log_pending, log_pending + off,
-					(size_t)(log_pending_len - off));
-				log_pending_len -= off;
-			}
-			return -1;
-		}
-		off += (int)wrote;
-	}
-	log_pending_len = 0;
+	FS_LogConfig(name, "/sd/quake2/qconsole.log", mode);
+	log_configured = true;
 	return 0;
 }
-#endif
 
 int
 Com_LogFlush(int do_sync)
@@ -223,30 +150,13 @@ Com_LogFlush(int do_sync)
 	int rv = 0;
 
 	errno = 0;
-#ifdef PLATFORM_DC
-	if (!log_closed && Com_LogWritePending() != 0)
+	if (!log_closed)
 	{
-		rv = -1;
-	}
-	if (rv == 0 && do_sync && logfile && !log_closed)
-	{
-		errno = 0;
-		if (IO_FSync() != 0)
+		if (FS_LogFlush(do_sync) != 0)
 		{
 			rv = -1;
 		}
 	}
-#else
-	if (!log_closed && logfile)
-	{
-		errno = 0;
-		if (fflush(logfile) != 0)
-		{
-			rv = -1;
-		}
-	}
-	(void)do_sync;
-#endif
 	if (rv != 0 && errno == 0)
 	{
 		errno = EIO;
@@ -287,38 +197,11 @@ Com_LogFlushClose(void)
 	}
 	rv = Com_LogFlush(1);
 	err = log_last_flush_errno;
-#ifdef PLATFORM_DC
-	if (logfile)
+	if (FS_LogClose() != 0 && rv == 0)
 	{
-		errno = 0;
-		if (IO_FClose(logfile) != 0 && rv == 0)
-		{
-			rv = -1;
-			err = errno ? errno : EIO;
-		}
-		logfile = NULL;
-		if (rv == 0)
-		{
-			errno = 0;
-			if (IO_FSync() != 0)
-			{
-				rv = -1;
-				err = errno ? errno : EIO;
-			}
-		}
+		rv = -1;
+		err = log_last_flush_errno ? log_last_flush_errno : EIO;
 	}
-#else
-	if (logfile)
-	{
-		errno = 0;
-		if (fclose(logfile) != 0 && rv == 0)
-		{
-			rv = -1;
-			err = errno ? errno : EIO;
-		}
-		logfile = NULL;
-	}
-#endif
 	log_last_flush_rc = rv;
 	log_last_flush_errno = err;
 	log_last_flush_valid = true;
@@ -331,51 +214,11 @@ Com_LogIsClosed(void)
 	return log_closed;
 }
 
-#ifdef PLATFORM_DC
-static void
-Com_LogBufferAppend(const char *s)
+qboolean
+Com_LogIsOpen(void)
 {
-	size_t len;
-	int drop;
-
-	if (!s || log_closed)
-	{
-		return;
-	}
-	len = strlen(s);
-	if (len == 0)
-	{
-		return;
-	}
-	if (len > LOG_PENDING_SIZE)
-	{
-		s += len - LOG_PENDING_SIZE;
-		len = LOG_PENDING_SIZE;
-	}
-	if (log_pending_len + (int)len > LOG_PENDING_SIZE)
-	{
-		(void)Com_LogFlush(0);
-	}
-	if (log_pending_len + (int)len > LOG_PENDING_SIZE)
-	{
-		/* Flush failed: keep the most recent text so a crash line
-		 * still lands in a later retry. */
-		drop = log_pending_len + (int)len - LOG_PENDING_SIZE;
-		if (drop > log_pending_len)
-		{
-			drop = log_pending_len;
-		}
-		if (drop > 0)
-		{
-			memmove(log_pending, log_pending + drop,
-				(size_t)(log_pending_len - drop));
-			log_pending_len -= drop;
-		}
-	}
-	memcpy(log_pending + log_pending_len, s, len);
-	log_pending_len += (int)len;
+	return FS_LogIsOpen();
 }
-#endif
 
 static void
 Com_LogFileWrite(const char *msg)
@@ -388,23 +231,15 @@ Com_LogFileWrite(const char *msg)
 	{
 		return;
 	}
-#ifdef PLATFORM_DC
-	Com_LogBufferAppend(msg);
+	if (Com_LogConfigure() != 0)
+	{
+		return;
+	}
+	(void)FS_LogWrite(msg, strlen(msg));
 	if (log_sync && log_sync->value)
 	{
 		(void)Com_LogFlush(1);
 	}
-#else
-	if (Com_LogOpenFile() != 0 || !logfile)
-	{
-		return;
-	}
-	fprintf(logfile, "%s", msg);
-	if (log_sync && log_sync->value)
-	{
-		(void)Com_LogFlush(0);
-	}
-#endif
 }
 
 void
@@ -428,7 +263,7 @@ Com_LogReady(void)
 	{
 		log_early[log_early_len < LOG_EARLY_SIZE ? log_early_len : LOG_EARLY_SIZE - 1] = '\0';
 		Com_LogFileWrite(log_early);
-#if defined(PLATFORM_DC) && ENABLE_METRICS
+#if ENABLE_METRICS
 		Com_LogRingAppend(log_early);
 #endif
 		log_early_len = 0;
@@ -460,8 +295,7 @@ Com_LogEarlyPrintf(const char *fmt, ...)
 		Com_Printf("%s", buf);
 		return;
 	}
-	fputs(buf, stdout);
-	fflush(stdout);
+	Sys_ConsoleOutput(buf);
 	len = (int)strlen(buf);
 	if (log_early_len + len < LOG_EARLY_SIZE)
 	{
@@ -470,7 +304,7 @@ Com_LogEarlyPrintf(const char *fmt, ...)
 	}
 }
 
-#if defined(PLATFORM_DC) && ENABLE_METRICS
+#if ENABLE_METRICS
 void
 Com_FlushLog_f(void)
 {
@@ -569,7 +403,7 @@ Com_Printf(const char *fmt, ...)
 			msg[msgLen] = '\0';
 		}
 
-		strcat(rd_buffer, msg);
+		Q_strlcat(rd_buffer, msg, (size_t)rd_buffersize);
 		return;
 	}
 
@@ -630,7 +464,7 @@ Com_Printf(const char *fmt, ...)
 	}
 
 	Com_LogFileWrite(msg);
-#if defined(PLATFORM_DC) && ENABLE_METRICS
+#if ENABLE_METRICS
 	Com_LogRingAppend(msg);
 #endif
 }
@@ -688,9 +522,7 @@ Com_Error(int code, const char *fmt, ...)
 	va_list argptr;
 	static char msg[MAXPRINTMSG];
 	static qboolean recursive;
-#ifdef PLATFORM_DC
 	int log_rv;
-#endif
 
 	if (recursive)
 	{
@@ -719,13 +551,11 @@ Com_Error(int code, const char *fmt, ...)
 #ifndef DEDICATED_ONLY
 		CL_Drop();
 #endif
-#ifdef PLATFORM_DC
 		/* Persist the drop text and pending buffer before returning;
 		 * keep the log file open. */
 		log_rv = Com_LogFlush(1);
 		if (log_rv != 0)
 			Com_Printf("log: qconsole flush FAILED (errno=%d)\n", errno);
-#endif
 		recursive = false;
 		longjmp(abortframe, -1);
 	}
@@ -739,10 +569,9 @@ Com_Error(int code, const char *fmt, ...)
 #endif
 	}
 
-#ifdef PLATFORM_DC
 	/* Flush fatal output first so CRASH can record the qconsole flush
 	 * result, then let the crash report append to the console log and
-	 * flush/close once more before Sys_Error renders OS_Error. */
+	 * flush/close once more before Sys_Error. */
 	(void)Com_LogFlush(1);
 #if ENABLE_METRICS
 	if (Frz_CrashReport)
@@ -750,9 +579,6 @@ Com_Error(int code, const char *fmt, ...)
 #endif
 	(void)Com_LogFlush(1);
 	Com_LogFlushClose();
-#else
-	Com_LogFlushClose();
-#endif
 
 	Sys_Error("%s", msg);
 	recursive = false;
@@ -868,7 +694,11 @@ StringList_Add(stringlist_t *sl, const char *s)
 
 	sl->n++;
 
-	*cs = Z_AllocRaw(strlen(s) + 1);
-	strcpy(*cs, s);
+	{
+		size_t slen = strlen(s);
+		*cs = Z_AllocRaw(slen + 1);
+		if (*cs)
+			memcpy(*cs, s, slen + 1);
+	}
 }
 

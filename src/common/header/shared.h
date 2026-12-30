@@ -33,6 +33,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include "../../backends/hal_fs.h"
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
@@ -281,7 +282,7 @@ void COM_NormalizePath(const char *in, char *out, size_t outlen,
 YQ2_ATTR_RETURNS_NONNULL const char *COM_FileExtension(const char *in);
 void COM_FileBase(const char *in, char *out);
 void COM_FilePath(const char *in, char *out);
-void COM_DefaultExtension(char *path, const char *extension);
+void COM_DefaultExtension(char *path, size_t pathsize, const char *extension);
 
 YQ2_ATTR_RETURNS_NONNULL const char *COM_Parse(char **data_p);
 
@@ -348,8 +349,9 @@ char *Q_strchr0(const char *s, char c);
 
 /* ============================================= */
 
-/* Unicode wrappers that also make sure it's a regular file around fopen(). */
-FILE *Q_fopen(const char *file, const char *mode);
+/* HAL file helpers: formatted/text I/O on top of the filesystem backend. */
+int Q_FGets(char *buf, int size, FILE *f);
+int Q_FWritef(FILE *f, const char *fmt, ...) PRINTF_ATTR(2, 3);
 
 /* Comparator function for qsort(), compares case-insensitive strings. */
 int Q_sort_stricmp(const void *s1, const void *s2);

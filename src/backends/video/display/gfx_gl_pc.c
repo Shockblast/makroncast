@@ -332,10 +332,6 @@ void GFX_DrawEntity(void *ent_data) {
 	/* To be implemented by the specific renderer call */
 }
 
-void qGL_ClearTextureMap(void) {
-	/* No-op on PC OpenGL backend */
-}
-
 static void Bridge_SetGL2D(void) {
 	/* 
 	 * Set up ortho projection for 2D blitting 

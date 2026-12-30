@@ -29,9 +29,9 @@
  */
 
 #include "header/local.h"
+#include "../../backends/hal_sound.h"
 
 #ifdef DEBUG_BUILD
-#include <ramcast/ramcast_debug.h>
 #endif
 #include "../header/client.h"
 #include "../../backends/metrics/metrics_load.h"
@@ -591,11 +591,7 @@ S_LoadSound(sfx_t *s)
 	/* Native .adpcm load for pre-compressed AICA format. On DC the
 	 * cooked assets are ADPCM-only, so honor it regardless of a stale
 	 * s_adpcm=0 saved in config.cfg (otherwise every SFX fails). */
-	if (!data
-#ifdef PLATFORM_PC
-		&& s_adpcm->value
-#endif
-		)
+	if (!data && (SND_PreferCookedAdpcm() || s_adpcm->value))
 	{
 		COM_StripExtension(namebuffer, adpcm_name);
 		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
@@ -614,16 +610,14 @@ S_LoadSound(sfx_t *s)
 		}
 	}
 
-#ifdef PLATFORM_PC
 	/* Fallback to the cooked .adpcm twin when the raw .wav is absent
 	 * (mirrors ship only .adpcm and s_adpcm=0 may be saved). */
-	if (!data && !s_adpcm->value)
+	if (!data && !SND_PreferCookedAdpcm() && !s_adpcm->value)
 	{
 		COM_StripExtension(namebuffer, adpcm_name);
 		Q_strlcat(adpcm_name, ".adpcm", sizeof(adpcm_name));
 		data_size = S_LoadADPCM(adpcm_name, &info, (void **)&data);
 	}
-#endif
 
 	if (!data)
 	{
@@ -688,10 +682,10 @@ S_LoadSound(sfx_t *s)
 #if USE_OPENAL
 	if (sound.hardware_managed)
 	{
-#ifdef PLATFORM_DC
 		/* Long ADPCM (>65534 samples) cannot be a static AICA buffer:
 		 * divert to the KOS stream pool instead of failing the upload. */
-		if (info.format == ADPCM_FORMAT && info.samples > 65534)
+		if (SND_HasLongSfxStream() && info.format == ADPCM_FORMAT &&
+			info.samples > 65534)
 		{
 			sc = SFXStream_Load(s, &info, data + info.dataofs, sound_volume);
 
@@ -721,7 +715,6 @@ S_LoadSound(sfx_t *s)
 			return sc;
 		}
 
-#endif
 		sc = AL_UploadSfx(s, &info, data + info.dataofs, sound_volume,
 						  begin_length, end_length,
 						  attack_length, fade_length);
@@ -880,7 +873,7 @@ S_AliasName(const char *aliasname, const char *truename)
 	sfx->registration_sequence = s_registration_sequence;
 	sfx->truename = Z_Malloc(strlen(truename) + 1);
 	if (sfx->truename)
-		strcpy(sfx->truename, truename);
+		Q_strlcpy(sfx->truename, truename, strlen(truename) + 1);
 
 	return sfx;
 }
@@ -1001,7 +994,7 @@ S_RegisterSexedSound(int entnum, const char *base)
 	/* if we can't figure it out, they're male */
 	if (!model[0])
 	{
-		strcpy(model, "male");
+		Q_strlcpy(model, "male", sizeof(model));
 	}
 
 	/* see if we already know of the model specific sound */
@@ -1116,7 +1109,7 @@ S_PreloadPersistentPlayerSounds(int entnum)
 	GetModelName(cs, model, sizeof(model));
 	if (!model[0])
 	{
-		strcpy(model, "male");
+		Q_strlcpy(model, "male", sizeof(model));
 	}
 
 	if (s_persistent_player_registered &&
@@ -1285,9 +1278,7 @@ S_PickChannel(int entnum, int entchannel)
 	int life_left;
 	channel_t *ch;
 	const int plnum = cl.playernum + 1;
-#ifdef PLATFORM_DC
 	int override_candidate = -1;
-#endif
 
 	if (entchannel < 0)
 	{
@@ -1298,7 +1289,8 @@ S_PickChannel(int entnum, int entchannel)
 	if (entchannel != 0) {
 		for (ch_idx = 0; ch_idx < s_numchannels; ch_idx++) {
 			if (channels[ch_idx].entnum == entnum && channels[ch_idx].entchannel == entchannel) {
-#ifdef PLATFORM_DC
+				if (SND_OverlapVoices())
+				{
 				/* AICA voices glitch when the same source is
 				   stop/rebind/play-cycled faster than the hardware
 				   settles: every rapid-fire shot after the first cuts
@@ -1352,7 +1344,7 @@ S_PickChannel(int entnum, int entchannel)
 					first_to_die = oldest;
 					goto got_channel;
 				}
-#endif
+				}
 				first_to_die = ch_idx;
 				goto got_channel;
 			}
@@ -1367,14 +1359,12 @@ S_PickChannel(int entnum, int entchannel)
 		}
 	}
 
-#ifdef PLATFORM_DC
 	/* No free voice: fall back to cutting our own previous sound. */
-	if (override_candidate != -1)
+	if (SND_OverlapVoices() && override_candidate != -1)
 	{
 		first_to_die = override_candidate;
 		goto got_channel;
 	}
-#endif
 
 	// 3. No free channels, kick based on priority
 	// Tiers: 
@@ -2032,22 +2022,16 @@ S_SoundList(void)
 			size = sc->size;
 			total += size;
 			if (sc->format == ADPCM_FORMAT)
-#ifdef PLATFORM_DC
-				adpcm_total += size; /* native 4-bit upload: resident size */
-#else
-				adpcm_total += size / 4;
-#endif
+				adpcm_total += SND_NativeAdpcm() ? size : size / 4;
 
 			if (sc->format == ADPCM_FORMAT)
 			{
-#ifdef PLATFORM_DC
 				if (sc->is_stream)
 					Q_strlcpy(codecbuf, "4b-stream", sizeof(codecbuf));
-				else
+				else if (SND_NativeAdpcm())
 					Q_strlcpy(codecbuf, "ADPCM (4b)", sizeof(codecbuf));
-#else
-				Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
-#endif
+				else
+					Q_strlcpy(codecbuf, "4b->16b", sizeof(codecbuf));
 				srcfmt = "ADPCM";
 			}
 			else
@@ -2091,12 +2075,14 @@ S_SoundList(void)
 	Com_Printf("  SFX resident:      %8i bytes (%.2f MB) in %d sounds\n", total,
 			(float)total / 1024 / 1024, numsounds);
 	if (adpcm_total > 0)
-#ifdef PLATFORM_DC
-		Com_Printf("  ADPCM native 4b:   %8i bytes (%.2f MB)  (subset of SFX)\n",
-#else
-		Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (subset of SFX)\n",
-#endif
-			adpcm_total, (float)adpcm_total / 1024 / 1024);
+	{
+		if (SND_NativeAdpcm())
+			Com_Printf("  ADPCM native 4b:   %8i bytes (%.2f MB)  (subset of SFX)\n",
+				adpcm_total, (float)adpcm_total / 1024 / 1024);
+		else
+			Com_Printf("  ADPCM compressed:  %8i bytes (%.2f MB)  (subset of SFX)\n",
+				adpcm_total, (float)adpcm_total / 1024 / 1024);
+	}
 	size_t music_size = Music_GetBufferSize();
 	if (music_size > 0)
 		Com_Printf("  Music stream:      %8zu bytes (%.2f MB)  (chunk buffer)\n",
@@ -2105,9 +2091,7 @@ S_SoundList(void)
 	if (al_total > 0)
 		Com_Printf("  OpenAL tracked:    %8zu bytes (%.2f MB)  (same buffers)\n",
 			al_total, (float)al_total / 1024 / 1024);
-#ifdef PLATFORM_DC
 	SFXStream_Info();
-#endif
 	Com_Printf("  ------------------------------\n");
 	/* NOTE: SFX resident and OpenAL tracked describe the same buffers, and
 	   ADPCM is a subset of SFX. Only music owns separate memory. */
@@ -2266,11 +2250,9 @@ S_FreeAllSounds(void)
 		num_sfx--;
 	}
 
-#ifdef PLATFORM_DC
 	/* Map change: the Hunk wipe reclaims the stream arena; drop voices
 	 * and slot bookkeeping (handles stay allocated for the session). */
 	SFXStream_Reset();
-#endif
 }
 
 /*

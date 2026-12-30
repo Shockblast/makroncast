@@ -17,12 +17,81 @@
 
 #include "../../../backends/metrics/metrics_common.h"   /* Metrics_SetGauge, ENABLE_METRICS */
 #include "../../../common/header/common.h"   /* Com_Printf, Cmd_AddCommand (no forced include; PVR builds got these via pvr_local.h) */
+#include "metrics_pvr.h"
 
 #if defined(PLATFORM_DC) && defined(RENDERER_PVR)
 #include "../pvr/pvr_local.h"   /* dc/pvr.h umbrella: pvr_get_stats */
+size_t PVR_VramTrackedBytes(void) __attribute__((weak));
+int PVR_VramAllocCount(void) __attribute__((weak));
+int PVR_VramAllocPeak(void) __attribute__((weak));
+int PVR_AliasGlowPeak(void) __attribute__((weak));
 #endif
 
 #define PVR_NS_TO_MS(ns) ((double)(ns) / 1000000.0)
+
+void
+Metrics_PVRFrzEmit(void (*emit)(const char *line))
+{
+	char line[192];
+
+	if (!emit)
+	{
+		return;
+	}
+#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
+	{
+		pvr_stats_t st;
+		float regms;
+		float rndms;
+		float framems;
+		unsigned long availkb;
+		char line2[128];
+
+		if (pvr_get_stats(&st) == 0)
+		{
+			regms = (float)st.reg_last_time / 1000000.0f;
+			rndms = (float)st.rnd_last_time / 1000000.0f;
+			framems = (float)st.frame_last_time / 1000000.0f;
+			Com_sprintf(line, sizeof(line),
+				"FRZ-PVR reg=%.3fms rnd=%.3fms frame=%.3fms fps=%.1f "
+				"vtx=%luKB max=%luKB frames=%lu",
+				regms, rndms, framems, (double)st.frame_rate,
+				(unsigned long)(st.vtx_buffer_used / 1024),
+				(unsigned long)(st.vtx_buffer_used_max / 1024),
+				(unsigned long)st.frame_count);
+			emit(line);
+			availkb = (unsigned long)(pvr_mem_available() / 1024);
+			if (PVR_VramTrackedBytes)
+				Com_sprintf(line2, sizeof(line2),
+					" avail=%luKB tracked=%luKB\n", availkb,
+					(unsigned long)(PVR_VramTrackedBytes() / 1024));
+			else
+				Com_sprintf(line2, sizeof(line2),
+					" avail=%luKB tracked=?\n", availkb);
+			emit(line2);
+			if (PVR_VramAllocCount && PVR_VramAllocPeak && PVR_AliasGlowPeak)
+			{
+				Com_sprintf(line2, sizeof(line2),
+					" allocs=%d (peak %d) glowpeak=%d\n",
+					PVR_VramAllocCount(), PVR_VramAllocPeak(),
+					PVR_AliasGlowPeak());
+				emit(line2);
+			}
+		}
+		else
+		{
+			Com_sprintf(line, sizeof(line), "FRZ-PVR (no stats)\n");
+			emit(line);
+		}
+	}
+#elif defined(PLATFORM_DC)
+	Com_sprintf(line, sizeof(line), "FRZ-PVR (no stats)\n");
+	emit(line);
+#else
+	Com_sprintf(line, sizeof(line), "FRZ-PVR (PC: sin TA)\n");
+	emit(line);
+#endif
+}
 
 static void PVRTestTri_f(void);
 static void PVRTaReg_f(void);

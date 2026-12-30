@@ -1019,10 +1019,14 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 
 	if (cl_noskins->value || (*s == 0))
 	{
-		strcpy(model_filename, "players/male/tris.md2");
-		strcpy(weapon_filename, "players/male/weapon.md2");
-		strcpy(skin_filename, "players/male/grunt.pcx");
-		strcpy(ci->iconname, "/players/male/grunt_i.pcx");
+		Q_strlcpy(model_filename, "players/male/tris.md2",
+			sizeof(model_filename));
+		Q_strlcpy(weapon_filename, "players/male/weapon.md2",
+			sizeof(weapon_filename));
+		Q_strlcpy(skin_filename, "players/male/grunt.pcx",
+			sizeof(skin_filename));
+		Q_strlcpy(ci->iconname, "/players/male/grunt_i.pcx",
+			sizeof(ci->iconname));
 		ci->model = R_RegisterModel(model_filename);
 		Mem_Zero(ci->weaponmodel, sizeof(ci->weaponmodel));
 		ci->weaponmodel[0] = R_RegisterModel(weapon_filename);
@@ -1057,7 +1061,7 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 
 		if (!ci->model)
 		{
-			strcpy(model_name, "male");
+			Q_strlcpy(model_name, "male", sizeof(model_name));
 			Com_sprintf(model_filename, sizeof(model_filename),
 					"players/male/tris.md2");
 			ci->model = R_RegisterModel(model_filename);
@@ -1073,7 +1077,7 @@ CL_LoadClientinfo(clientinfo_t *ci, char *s)
 		if (!ci->skin && Q_stricmp(model_name, "male"))
 		{
 			/* change model to male */
-			strcpy(model_name, "male");
+			Q_strlcpy(model_name, "male", sizeof(model_name));
 			Com_sprintf(model_filename, sizeof(model_filename),
 					"players/male/tris.md2");
 			ci->model = R_RegisterModel(model_filename);
@@ -1196,7 +1200,7 @@ CL_ParseConfigString(void)
 			return;
 		}
 
-		strcpy(cs, s);
+		Q_strlcpy(cs, s, space);
 	}
 
 	if (i == CS_AIRACCEL)
@@ -1431,7 +1435,7 @@ CL_ParseServerMessage(void)
 				if (cls.download)
 				{
 					/* close download */
-					fclose(cls.download);
+					IO_FClose(cls.download);
 					cls.download = NULL;
 				}
 

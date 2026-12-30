@@ -174,7 +174,7 @@ MCBR_DataRange(int id, int ofs, int len)
 	{
 		Com_DPrintf("%s: section %d len %d outside scratch (len %d)\n",
 				__func__, id, len, mcbr_scratch_len);
-		strcpy(mcbr_failreason, "len outside scratch");
+		Q_strlcpy(mcbr_failreason, "len outside scratch", sizeof(mcbr_failreason));
 		return NULL;
 	}
 
@@ -182,7 +182,7 @@ MCBR_DataRange(int id, int ofs, int len)
 	{
 		Com_DPrintf("%s: section %d seek to ofs %d FAILED\n",
 				__func__, id, ofs);
-		strcpy(mcbr_failreason, "seek failed");
+		Q_strlcpy(mcbr_failreason, "seek failed", sizeof(mcbr_failreason));
 		return NULL;
 	}
 
@@ -190,7 +190,7 @@ MCBR_DataRange(int id, int ofs, int len)
 	{
 		Com_DPrintf("%s: section %d SHORT READ (wanted %d at ofs %d)\n",
 				__func__, id, len, ofs);
-		strcpy(mcbr_failreason, "short read");
+		Q_strlcpy(mcbr_failreason, "short read", sizeof(mcbr_failreason));
 		return NULL;
 	}
 
@@ -1044,7 +1044,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if (length <= 0)
 	{
-		strcpy(mcbr_failreason, "open failed");
+		Q_strlcpy(mcbr_failreason, "open failed", sizeof(mcbr_failreason));
 		Com_DPrintf("%s: %s open failed (len %d)\n", __func__, dcname, length);
 		return false;
 	}
@@ -1052,7 +1052,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	/* Stream the header + section directory (not the whole container). */
 	if (FS_Read(hdrbuf, MCB1_HEADER_SIZE, f) != MCB1_HEADER_SIZE)
 	{
-		strcpy(mcbr_failreason, "short header read");
+		Q_strlcpy(mcbr_failreason, "short header read", sizeof(mcbr_failreason));
 		Com_DPrintf("%s: %s short header read\n", __func__, dcname);
 		FS_FCloseFile(f);
 		return false;
@@ -1062,7 +1062,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if ((nsec <= 0) || (nsec > 64))
 	{
-		strcpy(mcbr_failreason, "bad section count");
+		Q_strlcpy(mcbr_failreason, "bad section count", sizeof(mcbr_failreason));
 		Com_DPrintf("%s: %s bad section count %d\n", __func__, dcname, nsec);
 		FS_FCloseFile(f);
 		return false;
@@ -1072,7 +1072,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 			nsec * MCB1_DIR_ENTRY_SIZE, f) !=
 		nsec * MCB1_DIR_ENTRY_SIZE)
 	{
-		strcpy(mcbr_failreason, "short directory read");
+		Q_strlcpy(mcbr_failreason, "short directory read", sizeof(mcbr_failreason));
 		Com_DPrintf("%s: %s short directory read\n", __func__, dcname);
 		FS_FCloseFile(f);
 		return false;
@@ -1080,7 +1080,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if (!MCBR_FindSections(hdrbuf, length))
 	{
-		strcpy(mcbr_failreason, "section directory invalid");
+		Q_strlcpy(mcbr_failreason, "section directory invalid", sizeof(mcbr_failreason));
 		Com_DPrintf("%s: %s section directory invalid (len %d, nsec %d)\n",
 			__func__, dcname, length, nsec);
 		FS_FCloseFile(f);
@@ -1088,7 +1088,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 	}
 
 	mcbr_f = f;
-	strcpy(mcbr_failreason, "unknown");
+	Q_strlcpy(mcbr_failreason, "unknown", sizeof(mcbr_failreason));
 
 	/* Fixed 64 KB streaming ring (see MCBR_DataRange): converters pull
 	   their section through it in stride-sized pieces. Bulk sections
@@ -1113,7 +1113,7 @@ Mod_LoadBrushModelMCBSP(model_t *mod, const char *name)
 
 	if (!mcbr_scratch)
 	{
-		strcpy(mcbr_failreason, "no zone for scratch");
+		Q_strlcpy(mcbr_failreason, "no zone for scratch", sizeof(mcbr_failreason));
 		FS_FCloseFile(f);
 		Com_DPrintf("%s: %s no zone for %d KB scratch\n",
 				__func__, dcname, (int)(MCBR_CHUNK_BYTES / 1024));

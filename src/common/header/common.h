@@ -813,15 +813,20 @@ void *Sys_GetProcAddress(void *handle, const char *sym);
 void Sys_FreeLibrary(void *handle);
 void *Sys_LoadLibrary(const char *path, const char *sym, void **handle);
 void Sys_GetWorkDir(char *buffer, size_t len);
+const char *Sys_GetEnv(const char *name);
+int Sys_SetEnv(const char *name, const char *value);
+time_t Sys_Time(time_t *t);
+struct tm *Sys_LocalTime(const time_t *t);
 void Com_SyncLog(void);
 int Com_LogFlush(int do_sync);
 int Com_LogLastFlush(int *err);
 void Com_LogFlushClose(void);
 qboolean Com_LogIsClosed(void);
+qboolean Com_LogIsOpen(void);
 void Com_LogReady(void);
 qboolean Com_LogIsReady(void);
 void Com_LogEarlyPrintf(const char *fmt, ...) PRINTF_ATTR(1, 2);
-#if defined(PLATFORM_DC) && ENABLE_METRICS
+#if ENABLE_METRICS
 void Com_LogRingChunks(const char **first, size_t *first_len,
 	const char **second, size_t *second_len);
 void Com_FlushLog_f(void);

@@ -366,7 +366,7 @@ CM_WriteAreaBits(byte *buffer, int area)
 void
 CM_WritePortalState(FILE *f)
 {
-	fwrite(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean), 1, f);
+	IO_FWrite(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean), 1, f);
 }
 
 /*
@@ -2767,7 +2767,8 @@ CM_TryLoadMCBSP(const char *name)
 	}
 
 	memcpy(dcname, name, nl - 4);
-	strcpy(dcname + nl - 4, ".mcbsp");
+	Q_strlcpy(dcname + nl - 4, ".mcbsp",
+		sizeof(dcname) - (size_t)(nl - 4));
 
 	length = FS_FOpenFile(dcname, &f, false);
 
@@ -3377,11 +3378,8 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	Mem_InvalidateHunkBuffers();
 	Hunk_ResetMap();
 
-#ifdef PLATFORM_PC
-	/* Drop stale named regions from the previous map (they pointed into the
-	   old hunk). Debug-only; no-op otherwise. */
-	Mem_RegionClear(hunk_island);
-#endif
+	/* Drop stale named regions from the previous map (PC metrics only). */
+	Mem_RegionClearTracked(hunk_island);
 
 	if (!name[0])
 	{
@@ -3413,9 +3411,7 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 			Mem_InvalidateHunkBuffers();
 			Hunk_ResetMap();
 
-#ifdef PLATFORM_PC
-			Mem_RegionClear(hunk_island);
-#endif
+			Mem_RegionClearTracked(hunk_island);
 		}
 	}
 
@@ -3492,19 +3488,13 @@ CM_LoadMap(const char *name, qboolean clientload, unsigned *checksum)
 	Mem_Zero(portalopen, MAX_MAP_AREAPORTALS * sizeof(qboolean));
 	FloodAreaConnections();
 
-	strcpy(map_name, name);
+	Q_strlcpy(map_name, name, sizeof(map_name));
 
-#ifdef PLATFORM_PC
 	/* Named region covering the parsed collision arrays on the hunk island
 	   (used = CM_GetHunkBytes). Visible via mem_regions on PC. */
 	if (map_cmodels)
-	{
-		mem_region_t cr = Mem_RegionCreate(hunk_island, "collision",
+		Mem_RegionTrackHunk(hunk_island, "collision",
 			(void *)map_cmodels, CM_GetHunkBytes(), TAG_MAP);
-		if (cr)
-			Mem_RegionCommit((void *)map_cmodels, CM_GetHunkBytes());
-	}
-#endif
 
 	return &map_cmodels[0];
 }

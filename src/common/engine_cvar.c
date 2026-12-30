@@ -97,7 +97,7 @@ Engine_Cvar_Init(void)
 	/* from netchan.c */
 	showpackets = Cvar_Get("showpackets", "0", 0);
 	showdrop = Cvar_Get("showdrop", "0", 0);
-	qport = Cvar_Get("qport", va("%i", (int)(time(NULL) & 0xffff)), CVAR_NOSET);
+	qport = Cvar_Get("qport", va("%i", (int)(Sys_Time(NULL) & 0xffff)), CVAR_NOSET);
 
 	/* from collision.c */
 	map_noareas = Cvar_Get("map_noareas", "0", 0);

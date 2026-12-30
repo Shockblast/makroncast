@@ -101,3 +101,42 @@ void Backend_Mus_Update(void)
 {
 	MUS_Update();
 }
+
+/* Backend capabilities. DC (AICA/ALDC) uses the KOS stream pool for long
+ * ADPCM, native 4-bit ADPCM accounting and the voice-overlap policy;
+ * desktop PC uses cooked/raw fallbacks and AL buffers. */
+qboolean SND_PreferCookedAdpcm(void)
+{
+#ifdef PLATFORM_DC
+	return true;
+#else
+	return false;
+#endif
+}
+
+qboolean SND_HasLongSfxStream(void)
+{
+#ifdef PLATFORM_DC
+	return true;
+#else
+	return false;
+#endif
+}
+
+qboolean SND_OverlapVoices(void)
+{
+#ifdef PLATFORM_DC
+	return true;
+#else
+	return false;
+#endif
+}
+
+qboolean SND_NativeAdpcm(void)
+{
+#ifdef PLATFORM_DC
+	return true;
+#else
+	return false;
+#endif
+}

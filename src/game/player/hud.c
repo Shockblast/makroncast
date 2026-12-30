@@ -315,7 +315,8 @@ DeathmatchScoreboardMessage(edict_t *ent, edict_t *killer)
 				break;
 			}
 
-			strcpy(string + stringlength, entry);
+			Q_strlcpy(string + stringlength, entry,
+				1024 - stringlength);
 			stringlength += j;
 		}
 
@@ -331,7 +332,7 @@ DeathmatchScoreboardMessage(edict_t *ent, edict_t *killer)
 			break;
 		}
 
-		strcpy(string + stringlength, entry);
+		Q_strlcpy(string + stringlength, entry, 1024 - stringlength);
 		stringlength += j;
 	}
 

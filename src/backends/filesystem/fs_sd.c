@@ -123,6 +123,21 @@ FS_SD_Ensure(void)
 	return 0;
 }
 
+int
+FS_SD_ProbePath(const char *path, int *err)
+{
+	struct stat st;
+	int rc;
+
+	errno = 0;
+	rc = path ? stat(path, &st) : -1;
+	if (rc != 0 && !errno)
+		errno = EINVAL;
+	if (err)
+		*err = (rc == 0) ? 0 : errno;
+	return rc;
+}
+
 static int
 FS_SD_EnsureDir(void)
 {
@@ -310,6 +325,15 @@ int
 FS_SD_Ensure(void)
 {
 	return 0;
+}
+
+int
+FS_SD_ProbePath(const char *path, int *err)
+{
+	(void)path;
+	if (err)
+		*err = ENOSYS;
+	return -1;
 }
 
 int

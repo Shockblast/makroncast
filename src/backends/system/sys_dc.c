@@ -68,6 +68,29 @@ static char basedir[MAX_OSPATH] = "/cd";
 // Global frame time
 int sys_frame_time;
 
+const char *Sys_GetEnv(const char *name)
+{
+	(void)name;
+	return NULL;
+}
+
+int Sys_SetEnv(const char *name, const char *value)
+{
+	(void)name;
+	(void)value;
+	return -1;
+}
+
+time_t Sys_Time(time_t *t)
+{
+	return time(t);
+}
+
+struct tm *Sys_LocalTime(const time_t *t)
+{
+	return t ? localtime(t) : NULL;
+}
+
 void OS_ConsoleOutput(const char *string)
 {
 #if defined(DC_DEBUG) && defined(WITH_SERIAL)
@@ -375,11 +398,11 @@ char *Sys_FloatToString(float value, int precision) {
 
 	char *p = buf;
 	if (value != value) {
-		strcpy(buf, "nan");
+		Q_strlcpy(buf, "nan", sizeof(buffers[0]));
 		return buf;
 	}
 	if (value > 1.0e9f || value < -1.0e9f) {
-		strcpy(buf, value < 0 ? "-inf" : "inf");
+		Q_strlcpy(buf, value < 0 ? "-inf" : "inf", sizeof(buffers[0]));
 		return buf;
 	}
 	if (value < 0) {
@@ -388,7 +411,7 @@ char *Sys_FloatToString(float value, int precision) {
 	}
 
 	unsigned int i_part = (unsigned int)value;
-	p += sprintf(p, "%u", i_part);
+	p += snprintf(p, sizeof(buffers[0]) - (size_t)(p - buf), "%u", i_part);
 
 	if (precision > 0) {
 		*p++ = '.';
@@ -397,7 +420,8 @@ char *Sys_FloatToString(float value, int precision) {
 		for (int i = 0; i < precision; i++) multiplier *= 10;
 		unsigned int frac = (unsigned int)(f_part * multiplier + 0.5f);
 		if (frac >= multiplier) frac = multiplier - 1; 
-		sprintf(p, "%0*u", precision, frac);
+		snprintf(p, sizeof(buffers[0]) - (size_t)(p - buf),
+			"%0*u", precision, frac);
 	} else {
 		*p = '\0';
 	}

@@ -27,10 +27,6 @@
 #include "header/common.h"
 #include <setjmp.h>
 
-#ifdef DEBUG_BUILD
-#include <ramcast/ramcast_debug.h>
-#endif
-
 extern cvar_t *developer;
 extern cvar_t *modder;
 extern cvar_t *timescale;
@@ -187,9 +183,7 @@ Qcommon_Mainloop(void)
 	long long newtime;
 	long long oldtime = Sys_Microseconds();
 	long long delta;
-#ifdef PLATFORM_DC
 	int stack_overflow_warned = 0;
-#endif
 
 	/* The mainloop. The legend. */
 	while (1)
@@ -233,10 +227,8 @@ Qcommon_Mainloop(void)
 		Qcommon_Frame((int)delta);
 		oldtime = newtime;
 
-#ifdef PLATFORM_DC
 		/* Persist deferred load-failure log lines (debounced in
 		 * clientserver.c; only does I/O when a failure was logged). */
-
 		if (!stack_overflow_warned && MEM_GameStackOverflowed())
 		{
 			stack_overflow_warned = 1;
@@ -246,7 +238,6 @@ Qcommon_Mainloop(void)
 				(unsigned)(MEM_GameStackHighWater() / 1024),
 				(unsigned)(MEM_GameStackCapacity() / 1024));
 		}
-#endif
 	}
 }
 
@@ -475,9 +466,7 @@ Qcommon_Frame(int usec)
 	// Used for the dedicated server console.
 
 	char *s;
-#ifdef PLATFORM_DC
 	char stats_path[MAX_OSPATH];
-#endif
 
 	// Statistics.
 	int time_before = 0;
@@ -548,28 +537,23 @@ Qcommon_Frame(int usec)
 		{
 			if (log_stats_file)
 			{
-				fclose(log_stats_file);
+				IO_FClose(log_stats_file);
 				log_stats_file = 0;
 			}
 
-#ifdef PLATFORM_DC
-			Com_sprintf(stats_path, sizeof(stats_path), "%s/stats.log",
-				FS_Gamedir());
-			log_stats_file = Q_fopen(stats_path, "w");
-#else
-			log_stats_file = Q_fopen("stats.log", "w");
-#endif
+			FS_GetWritePath("stats.log", stats_path, sizeof(stats_path));
+			log_stats_file = IO_FOpen(stats_path, "w");
 
 			if (log_stats_file)
 			{
-				fprintf(log_stats_file, "entities,dlights,parts,frame time\n");
+				Q_FWritef(log_stats_file, "entities,dlights,parts,frame time\n");
 			}
 		}
 		else
 		{
 			if (log_stats_file)
 			{
-				fclose(log_stats_file);
+				IO_FClose(log_stats_file);
 				log_stats_file = 0;
 			}
 		}

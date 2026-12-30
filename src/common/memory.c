@@ -11,13 +11,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <malloc.h>
 #include <stdint.h>
-
-#ifdef PLATFORM_DC
-#include <kos.h>
-#include <dc/sq.h>
-#endif
 
 #include "header/common.h"
 #include "header/memory.h"
@@ -190,13 +184,10 @@ byte *Mem_GetMCBScratch(int bytes) {
  * frame and a live map change would leave them stale (crashed AL_AddLoopSounds
  * on the 3rd map). They stay in the managed heap instead.
  */
-extern void KOS_Stream_InvalidateHunkRing(void) __attribute__((weak));
-
 void Mem_InvalidateHunkBuffers(void) {
 	SV_ResetFatPVSBuffer();
 	Mod_ResetPVSBuffer();
-	if (KOS_Stream_InvalidateHunkRing)
-		KOS_Stream_InvalidateHunkRing();
+	MEM_StreamInvalidateHunkRing();
 }
 
 /*
@@ -339,48 +330,4 @@ void Mem_Regions_f(void)
 	DumpRegions(globals_island, "globals");
 	if (hunk_island)
 		DumpRegions(hunk_island, "hunk");
-}
-
-/*
- * MEM_ZoneRegionTrack / MEM_ZoneRegionUntrack
- *
- * Names a managed-heap ("zone") allocation for the mem-tree by
- * anchoring a region on ramcast's internal "System" island and committing
- * it immediately (so `used` reads live from the start, unlike load-scoped
- * hunk regions that fill in as the loader advances).
- *
- * Off-PC (Dreamcast) this is a no-op returning NULL: region nodes would
- * only cost internal-island memory there. Inspect on PC with mem_regions.
- */
-mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
-                                 int tag)
-{
-#ifdef PLATFORM_PC
-	static mem_island_t system_island = NULL;
-
-	if (!name || !ptr || size == 0)
-		return NULL;
-	if (!system_island)
-	{
-		system_island = MEM_FindIsland("System");
-		if (!system_island)
-			return NULL;
-	}
-	mem_region_t r = MEM_RegionCreate(system_island, name, ptr, size, tag);
-	if (r)
-		MEM_RegionCommit(ptr, size);
-	return r;
-#else
-	(void)name; (void)ptr; (void)size; (void)tag;
-	return NULL;
-#endif
-}
-
-void MEM_ZoneRegionUntrack(mem_region_t region)
-{
-#ifdef PLATFORM_PC
-	MEM_RegionDestroy(region);
-#else
-	(void)region;
-#endif
 }

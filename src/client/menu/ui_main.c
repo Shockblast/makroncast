@@ -3398,7 +3398,7 @@ static void UI_Precache(void) {
 	char sel[128];
 	char name[32];
 	for (i = 0; i < 15; i++) {
-		sprintf(name, "m_cursor%i", i);
+		Com_sprintf(name, sizeof(name), "m_cursor%i", i);
 		R_DrawGetPicSize(&w, &h, name);
 	}
 	/* Focused bitmap variants (<pic>_sel), probed like the draw path. */

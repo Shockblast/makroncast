@@ -119,7 +119,8 @@ SV_StatusString(void)
 				break; /* can't hold any more */
 			}
 
-			strcpy(status + statusLength, player);
+			Q_strlcpy(status + statusLength, player,
+				sizeof(status) - (size_t)statusLength);
 			statusLength += playerLength;
 		}
 	}
@@ -812,7 +813,7 @@ SV_Shutdown(char *finalmsg, qboolean reconnect)
 
 	if (svs.demofile)
 	{
-		fclose(svs.demofile);
+		IO_FClose(svs.demofile);
 	}
 
 	if (hunk_island) {

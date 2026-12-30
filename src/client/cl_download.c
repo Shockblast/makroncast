@@ -500,7 +500,7 @@ CL_RequestNextDownload(void)
 					p = cl.configstrings[CS_PLAYERSKINS + i];
 				}
 
-				strcpy(model, p);
+				Q_strlcpy(model, p, sizeof(model));
 
 				p = strchr(model, '/');
 
@@ -512,7 +512,7 @@ CL_RequestNextDownload(void)
 				if (p)
 				{
 					*p++ = 0;
-					strcpy(skin, p);
+					Q_strlcpy(skin, p, sizeof(skin));
 				}
 
 				else
@@ -687,7 +687,7 @@ CL_RequestNextDownload(void)
 			{
 				char fn[MAX_OSPATH];
 
-				sprintf(fn, "textures/%s.wal",
+				Com_sprintf(fn, sizeof(fn), "textures/%s.wal",
 						map_surfaces[precache_tex++].rname);
 
 #if ENABLE_METRICS
@@ -942,14 +942,14 @@ CL_CheckOrDownloadFile(const char *filename)
 	   not opened yet */
 	CL_DownloadFileName(name, sizeof(name), cls.downloadtempname);
 
-	fp = Q_fopen(name, "r+b");
+	fp = IO_FOpen(name, "r+b");
 
 	if (fp)
 	{
 		/* it exists */
 		int len;
-		fseek(fp, 0, SEEK_END);
-		len = ftell(fp);
+		IO_FSeek(fp, 0, SEEK_END);
+		len = IO_FTell(fp);
 
 		cls.download = fp;
 
@@ -1034,7 +1034,7 @@ CL_ParseDownload(void)
 		{
 			/* if here, we tried to resume a
 			 * file but the server said no */
-			fclose(cls.download);
+			IO_FClose(cls.download);
 			cls.download = NULL;
 		}
 
@@ -1059,7 +1059,7 @@ CL_ParseDownload(void)
 	{
 		if (cls.download)
 		{
-			fclose(cls.download);
+			IO_FClose(cls.download);
 			cls.download = NULL;
 		}
 		Com_Error(ERR_DROP, "%s: bad download size %d", __func__, size);
@@ -1069,7 +1069,7 @@ CL_ParseDownload(void)
 	{
 		if (cls.download)
 		{
-			fclose(cls.download);
+			IO_FClose(cls.download);
 			cls.download = NULL;
 		}
 		Com_Error(ERR_DROP, "%s: bad download percent %d", __func__, percent);
@@ -1083,7 +1083,7 @@ CL_ParseDownload(void)
 
 		FS_CreatePath(name);
 
-		cls.download = Q_fopen(name, "wb");
+		cls.download = IO_FOpen(name, "wb");
 
 		if (!cls.download)
 		{
@@ -1094,7 +1094,7 @@ CL_ParseDownload(void)
 		}
 	}
 
-	fwrite(net_message.data + net_message.readcount, 1, size, cls.download);
+	IO_FWrite(net_message.data + net_message.readcount, 1, size, cls.download);
 	net_message.readcount += size;
 
 	if (percent != 100)
@@ -1111,7 +1111,7 @@ CL_ParseDownload(void)
 		char oldn[MAX_OSPATH];
 		char newn[MAX_OSPATH];
 
-		fclose(cls.download);
+		IO_FClose(cls.download);
 
 		/* rename the temp file to it's final name */
 		CL_DownloadFileName(oldn, sizeof(oldn), cls.downloadtempname);

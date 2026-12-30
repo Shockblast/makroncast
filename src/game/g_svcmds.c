@@ -291,7 +291,7 @@ SVCmd_WriteIP_f(void)
 
 	GAME_cprintf(NULL, PRINT_HIGH, "Writing %s.\n", name);
 
-	f = Q_fopen(name, "wb");
+	f = IO_FOpen(name, "wb");
 
 	if (!f)
 	{
@@ -299,15 +299,15 @@ SVCmd_WriteIP_f(void)
 		return;
 	}
 
-	fprintf(f, "set filterban %d\n", (int)filterban->value);
+	Q_FWritef(f, "set filterban %d\n", (int)filterban->value);
 
 	for (i = 0; i < numipfilters; i++)
 	{
 		*(unsigned *)b = ipfilters[i].compare;
-		fprintf(f, "sv addip %i.%i.%i.%i\n", b[0], b[1], b[2], b[3]);
+		Q_FWritef(f, "sv addip %i.%i.%i.%i\n", b[0], b[1], b[2], b[3]);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 }
 
 /*

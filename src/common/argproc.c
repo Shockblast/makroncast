@@ -142,7 +142,7 @@ CopyString(const char *in)
 		Com_Error(ERR_FATAL, "CopyString: Z_AllocRaw(%zu) returned NULL", len + 1);
 	}
 
-	strcpy(out, in);
+	memcpy(out, in, len + 1);
 	return out;
 }
 

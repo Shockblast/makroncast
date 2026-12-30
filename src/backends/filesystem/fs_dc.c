@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <errno.h>
 #include <stdint.h>
 
 /* libkosfat has fat_mutex, but the SD SPI driver / DreamShell mounts may
@@ -232,6 +233,196 @@ int IO_FClose(FILE *stream)
 	mutex_unlock(&io_mutex);
 	return rv;
 }
+
+/* DC IO_FWrite goes straight to fs_write(); there is no stdio buffer. */
+int IO_FFlush(FILE *stream)
+{
+	(void)stream;
+	return 0;
+}
+
+/* DC writable engine files live in the active gamedir. */
+void FS_GetWritePath(const char *name, char *buf, size_t bufsize)
+{
+	Com_sprintf(buf, bufsize, "%s/%s", FS_Gamedir(), name ? name : "");
+}
+
+/* Engine console log sink (buffered 4 KiB, no background thread).
+ *
+ * DC: buffered in RAM and written from the game thread only. No periodic
+ * FAT sync: the SCIF SPI SD driver bit-bangs block transfers without
+ * preemption protection, so another SD thread can wedge the card; syncs
+ * also hold io_mutex ~1.5 s and stall music and lazy loads. The buffer is
+ * flushed to disk on fill, explicit commands, fatal errors and exit;
+ * IO_FSync is only used on explicit/fatal/exit paths. */
+#define FS_LOG_PENDING_SIZE (4 * 1024)
+static FILE *fs_log_file;
+static char fs_log_primary[MAX_OSPATH];
+static char fs_log_fallback[MAX_OSPATH];
+static char fs_log_mode[8];
+static char fs_log_pending[FS_LOG_PENDING_SIZE];
+static int fs_log_pending_len;
+
+void FS_LogConfig(const char *primary, const char *fallback, const char *mode)
+{
+	Q_strlcpy(fs_log_primary, primary ? primary : "", sizeof(fs_log_primary));
+	Q_strlcpy(fs_log_fallback, fallback ? fallback : "", sizeof(fs_log_fallback));
+	Q_strlcpy(fs_log_mode, mode ? mode : "w", sizeof(fs_log_mode));
+}
+
+static int FS_LogEnsureOpen(void)
+{
+	if (fs_log_file)
+	{
+		return 0;
+	}
+	if (!fs_log_primary[0] && !fs_log_fallback[0])
+	{
+		errno = EINVAL;
+		return -1;
+	}
+	fs_log_file = IO_FOpen(fs_log_primary, fs_log_mode);
+	if (!fs_log_file && fs_log_fallback[0])
+	{
+		fs_log_file = IO_FOpen(fs_log_fallback, fs_log_mode);
+	}
+	return fs_log_file ? 0 : -1;
+}
+
+static int FS_LogWritePending(void)
+{
+	int off = 0;
+
+	if (fs_log_pending_len <= 0)
+	{
+		return 0;
+	}
+	if (FS_LogEnsureOpen() != 0)
+	{
+		return -1;
+	}
+	while (off < fs_log_pending_len)
+	{
+		size_t wrote;
+
+		errno = 0;
+		wrote = IO_FWrite(fs_log_pending + off, 1,
+			(size_t)(fs_log_pending_len - off), fs_log_file);
+		if (wrote == 0)
+		{
+			if (errno == 0)
+			{
+				errno = EIO;
+			}
+			if (off > 0)
+			{
+				memmove(fs_log_pending, fs_log_pending + off,
+					(size_t)(fs_log_pending_len - off));
+				fs_log_pending_len -= off;
+			}
+			return -1;
+		}
+		off += (int)wrote;
+	}
+	fs_log_pending_len = 0;
+	return 0;
+}
+
+int FS_LogWrite(const char *data, size_t len)
+{
+	int drop;
+
+	if (!data || len == 0)
+	{
+		return 0;
+	}
+	if (len > FS_LOG_PENDING_SIZE)
+	{
+		data += len - FS_LOG_PENDING_SIZE;
+		len = FS_LOG_PENDING_SIZE;
+	}
+	if (fs_log_pending_len + (int)len > FS_LOG_PENDING_SIZE)
+	{
+		(void)FS_LogFlush(0);
+	}
+	if (fs_log_pending_len + (int)len > FS_LOG_PENDING_SIZE)
+	{
+		/* Flush failed: keep the most recent text so a crash line
+		 * still lands in a later retry. */
+		drop = fs_log_pending_len + (int)len - FS_LOG_PENDING_SIZE;
+		if (drop > fs_log_pending_len)
+		{
+			drop = fs_log_pending_len;
+		}
+		if (drop > 0)
+		{
+			memmove(fs_log_pending, fs_log_pending + drop,
+				(size_t)(fs_log_pending_len - drop));
+			fs_log_pending_len -= drop;
+		}
+	}
+	memcpy(fs_log_pending + fs_log_pending_len, data, len);
+	fs_log_pending_len += (int)len;
+	return 0;
+}
+
+int FS_LogFlush(int do_sync)
+{
+	int rv = 0;
+
+	errno = 0;
+	if (!fs_log_file && fs_log_pending_len > 0)
+	{
+		if (FS_LogWritePending() != 0)
+		{
+			rv = -1;
+		}
+	}
+	else if (fs_log_pending_len > 0 && FS_LogWritePending() != 0)
+	{
+		rv = -1;
+	}
+	if (rv == 0 && do_sync && fs_log_file)
+	{
+		errno = 0;
+		if (IO_FSync() != 0)
+		{
+			rv = -1;
+		}
+	}
+	return rv;
+}
+
+int FS_LogClose(void)
+{
+	int rv;
+
+	rv = FS_LogFlush(1);
+	if (fs_log_file)
+	{
+		errno = 0;
+		if (IO_FClose(fs_log_file) != 0 && rv == 0)
+		{
+			rv = -1;
+		}
+		fs_log_file = NULL;
+		if (rv == 0)
+		{
+			errno = 0;
+			if (IO_FSync() != 0)
+			{
+				rv = -1;
+			}
+		}
+	}
+	return rv;
+}
+
+int FS_LogIsOpen(void)
+{
+	return fs_log_file != NULL;
+}
+
 
 /*
  * IO_FSync (Dreamcast SD flush)

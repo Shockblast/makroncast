@@ -281,6 +281,14 @@ mem_region_t MEM_RegionNext(mem_region_t region);
 mem_region_t MEM_ZoneRegionTrack(const char *name, void *ptr, size_t size,
                                  int tag);
 void         MEM_ZoneRegionUntrack(mem_region_t region);
+/* Stream subsystem may keep hunk-backed ring memory; backend hook. */
+void         MEM_StreamInvalidateHunkRing(void);
+/* Platform-gated named-region helpers used by common loaders. On PC these
+ * forward to the ramcast region API; on DC they are no-ops (u spares
+ * internal-island region nodes in the 16 MB budget). */
+void         MEM_RegionClearTracked(mem_island_t island);
+void         MEM_RegionTrackHunk(mem_island_t island, const char *name,
+                                 void *base, size_t size, int tag);
 
 /* ================================================================
  *  GAME-THREAD STACK & KOS SBRK HIGH-WATER (DC measurement)

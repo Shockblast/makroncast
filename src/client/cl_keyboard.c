@@ -1150,14 +1150,14 @@ Key_WriteBindings(FILE *f)
 
 	if (cfg_unbindall->value)
 	{
-		fprintf(f, "unbindall\n");
+		Q_FWritef(f, "unbindall\n");
 	}
 
 	for (i = 0; i < K_LAST; i++)
 	{
 		if (keybindings[i] && keybindings[i][0])
 		{
-			fprintf(f, "bind %s \"%s\"\n",
+			Q_FWritef(f, "bind %s \"%s\"\n",
 					Key_KeynumToString(i), keybindings[i]);
 		}
 	}
@@ -1167,10 +1167,8 @@ void
 Key_WriteConsoleHistory(void)
 {
 #ifdef PLATFORM_DC
-	/* The Dreamcast FS backend (IO_FOpen) returns a non-stdio FILE* (an
-	   encoded file descriptor), so fputs/fputc/fclose here would read
-	   invalid memory and crash. Console history is in-memory only for the
-	   session anyway; there is no persistent writable storage on DC. */
+	/* Console history is in-memory only for the session on DC: there is
+	   no persistent writable storage there. */
 	(void)0;
 #else
 	int i;
@@ -1185,7 +1183,7 @@ Key_WriteConsoleHistory(void)
 		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
 	}
 
-	FILE* f = Q_fopen(path, "w");
+	FILE* f = IO_FOpen(path, "w");
 
 	if(f==NULL)
 	{
@@ -1205,14 +1203,13 @@ Key_WriteConsoleHistory(void)
 		{
 			// if the line actually contains something besides the ] prompt,
 			// and is not identical to the last written line, write it to the file
-			fputs(line, f);
-			fputc('\n', f);
+			Q_FWritef(f, "%s\n", line);
 
 			lastWrittenLine = line;
 		}
 	}
 
-	fclose(f);
+	IO_FClose(f);
 #endif
 }
 
@@ -1221,8 +1218,7 @@ void
 Key_ReadConsoleHistory(void)
 {
 #ifdef PLATFORM_DC
-	/* See Key_WriteConsoleHistory(): DC has no persistent writable storage
-	   and the FS backend FILE* is not stdio-compatible (fgets would crash). */
+	/* See Key_WriteConsoleHistory(): DC has no persistent writable storage. */
 	(void)0;
 #else
 	FILE *f;
@@ -1239,7 +1235,7 @@ Key_ReadConsoleHistory(void)
 		Com_sprintf(path, sizeof(path), "%sconsole_history.txt", Sys_GetHomeDir());
 	}
 
-	f = Q_fopen(path, "r");
+	f = IO_FOpen(path, "r");
 	if (f == NULL)
 	{
 		Com_DPrintf("Opening console history %s for reading failed!\n", path);
@@ -1250,7 +1246,7 @@ Key_ReadConsoleHistory(void)
 	{
 		int lastCharIdx;
 
-		if(fgets(key_lines[i], MAXCMDLINE, f) == NULL)
+		if(!Q_FGets(key_lines[i], MAXCMDLINE, f))
 		{
 			// probably EOF.. adjust edit_line and history_line and we're done here
 			edit_line = i;
@@ -1278,7 +1274,7 @@ Key_ReadConsoleHistory(void)
 	/* don't remember the input line */
 	Key_ClearTyping();
 
-	fclose(f);
+	IO_FClose(f);
 #endif
 }
 

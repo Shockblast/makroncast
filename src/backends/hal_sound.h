@@ -45,4 +45,10 @@ void     MUS_Pause(qboolean pause);
 void     MUS_SetVolume(float volume);
 void     MUS_Update(void);
 
+/* Backend capability queries (keep platform/backend policy out of sound.c). */
+qboolean SND_PreferCookedAdpcm(void);
+qboolean SND_HasLongSfxStream(void);
+qboolean SND_OverlapVoices(void);
+qboolean SND_NativeAdpcm(void);
+
 #endif /* BACKENDS_BRIDGE_SOUND_H */

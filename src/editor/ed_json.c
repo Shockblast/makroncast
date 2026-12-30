@@ -28,7 +28,7 @@ ED_WriteFloatVec(FILE *f, const char *key, const float *v, int n)
 	char *p;
 	int i, len;
 
-	fprintf(f, "      \"%s\": [\n", key);
+	Q_FWritef(f, "      \"%s\": [\n", key);
 
 	for (i = 0; i < n; i++)
 	{
@@ -42,10 +42,10 @@ ED_WriteFloatVec(FILE *f, const char *key, const float *v, int n)
 			len--;
 		}
 
-		fprintf(f, "        %s%s\n", p, i < n - 1 ? "," : "");
+		Q_FWritef(f, "        %s%s\n", p, i < n - 1 ? "," : "");
 	}
 
-	fprintf(f, "      ]");
+	Q_FWritef(f, "      ]");
 }
 
 static void
@@ -53,12 +53,12 @@ ED_WriteIntVec(FILE *f, const char *key, const byte *v, int n)
 {
 	int i;
 
-	fprintf(f, "      \"%s\": [\n", key);
+	Q_FWritef(f, "      \"%s\": [\n", key);
 
 	for (i = 0; i < n; i++)
-		fprintf(f, "        %d%s\n", v[i], i < n - 1 ? "," : "");
+		Q_FWritef(f, "        %d%s\n", v[i], i < n - 1 ? "," : "");
 
-	fprintf(f, "      ]");
+	Q_FWritef(f, "      ]");
 }
 
 /* qsort by rounded origin (same order as the tooling). */
@@ -156,7 +156,7 @@ ED_SaveJson(const char *mapname)
 			FS_Gamedir(), mapname);
 	FS_CreatePath(path);
 
-	f = Q_fopen(path, "w");
+	f = IO_FOpen(path, "w");
 
 	if (!f)
 	{
@@ -166,31 +166,31 @@ ED_SaveJson(const char *mapname)
 		return;
 	}
 
-	fprintf(f, "{\n");
-	fprintf(f, "  \"count\": %d,\n", n);
-	fprintf(f, "  \"flares\": [\n");
+	Q_FWritef(f, "{\n");
+	Q_FWritef(f, "  \"count\": %d,\n", n);
+	Q_FWritef(f, "  \"flares\": [\n");
 
 	for (i = 0; i < n; i++)
 	{
-		fprintf(f, "    {\n");
-		fprintf(f, "      \"cluster\": %d,\n", sorted[i].cluster);
+		Q_FWritef(f, "    {\n");
+		Q_FWritef(f, "      \"cluster\": %d,\n", sorted[i].cluster);
 		ED_WriteIntVec(f, "color", sorted[i].color, 3);
-		fprintf(f, ",\n");
+		Q_FWritef(f, ",\n");
 		ED_WriteFloatVec(f, "normal", sorted[i].normal, 3);
-		fprintf(f, ",\n");
+		Q_FWritef(f, ",\n");
 		ED_WriteFloatVec(f, "origin", sorted[i].origin, 3);
-		fprintf(f, ",\n");
-		fprintf(f, "      \"size\": %d,\n", sorted[i].size);
-		fprintf(f, "      \"value\": %d,\n", sorted_values[i]);
-		fprintf(f, "      \"variant\": %d\n", sorted[i].flags);
-		fprintf(f, "    }%s\n", i < n - 1 ? "," : "");
+		Q_FWritef(f, ",\n");
+		Q_FWritef(f, "      \"size\": %d,\n", sorted[i].size);
+		Q_FWritef(f, "      \"value\": %d,\n", sorted_values[i]);
+		Q_FWritef(f, "      \"variant\": %d\n", sorted[i].flags);
+		Q_FWritef(f, "    }%s\n", i < n - 1 ? "," : "");
 	}
 
-	fprintf(f, "  ],\n");
-	fprintf(f, "  \"map\": \"%s\",\n", mapname);
-	fprintf(f, "  \"version\": 1\n");
-	fprintf(f, "}\n");
-	fclose(f);
+	Q_FWritef(f, "  ],\n");
+	Q_FWritef(f, "  \"map\": \"%s\",\n", mapname);
+	Q_FWritef(f, "  \"version\": 1\n");
+	Q_FWritef(f, "}\n");
+	IO_FClose(f);
 
 	free(sorted);
 	free(sorted_values);

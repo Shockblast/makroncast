@@ -30,8 +30,10 @@
 #include <strings.h>
 #endif
 
+#include <stdarg.h>
 #include "../header/shared.h"
 #include "../../backends/hal_cpu.h"
+#include "../../backends/hal_fs.h"
 
 vec3_t vec3_origin = {0, 0, 0};
 
@@ -448,43 +450,7 @@ VectorCompare(const vec3_t v1, const vec3_t v2)
 vec_t
 VectorNormalize(vec3_t v)
 {
-	float len2;
-	float length;
-#ifdef PLATFORM_DC
-	float ilength;
-
-	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-
-	/* FSRRA + 1 Newton step for 1/sqrt: ~float-exact at a fraction
-	 * of an FDIV (same pattern as the 1/w fast path in pvr_alias).
-	 * shz_inv_sqrtf is zero-safe, so a zero vector returns 0 with
-	 * the input untouched, like the generic path below. */
-	ilength = shz_inv_sqrtf(len2);
-	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
-	length = len2 * ilength;
-
-	if (length)
-	{
-		v[0] *= ilength;
-		v[1] *= ilength;
-		v[2] *= ilength;
-	}
-#else
-	float ilength;
-
-	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-	length = (float)sqrt(len2);
-
-	if (length)
-	{
-		ilength = 1 / length;
-		v[0] *= ilength;
-		v[1] *= ilength;
-		v[2] *= ilength;
-	}
-#endif
-
-	return length;
+	return MK_VectorNormalize3(v);
 }
 
 vec_t
@@ -544,35 +510,13 @@ CrossProduct(const vec3_t v1, const vec3_t v2, vec3_t cross)
 vec_t
 VectorLengthSquared(vec3_t v)
 {
-#ifdef PLATFORM_DC
-	/* FIPR magnitude-squared (exact use: squared-distance compares
-	 * in SV_ClipToClients-style culling; ~1% tolerance at the
-	 * threshold is invisible, and callers compare against squares). */
-	return shz_mag_sqr3f(v[0], v[1], v[2]);
-#else
-	return (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-#endif
+	return MK_VectorLengthSquared3(v);
 }
 
 vec_t
 VectorLength(const vec3_t v)
 {
-#ifdef PLATFORM_DC
-	float len2;
-	float ilength;
-
-	/* Same FSRRA + Newton treatment as VectorNormalize. On DC this
-	 * also replaces the raw-fsrra sqrtf macro mapping, so DC results
-	 * get MORE accurate, not less. Zero-safe via shz_inv_sqrtf. */
-	len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-	ilength = shz_inv_sqrtf(len2);
-	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
-	return len2 * ilength;
-#else
-	return sqrtf((v[0] * v[0]) +
-		(v[1] * v[1]) +
-		(v[2] * v[2]));
-#endif
+	return MK_VectorLength3(v);
 }
 
 void
@@ -793,7 +737,7 @@ COM_FilePath(const char *in, char *out)
 }
 
 void
-COM_DefaultExtension(char *path, const char *extension)
+COM_DefaultExtension(char *path, size_t pathsize, const char *extension)
 {
 	char *src;
 
@@ -801,9 +745,13 @@ COM_DefaultExtension(char *path, const char *extension)
 	/* if path doesn't have a .EXT, append extension */
 	/* (extension should include the .) */
 	/* */
+	if (!path || !extension || pathsize == 0)
+	{
+		return;
+	}
 	if (!*path)
 	{
-		strcat(path, extension);
+		Q_strlcat(path, extension, pathsize);
 		return;
 	}
 
@@ -819,7 +767,7 @@ COM_DefaultExtension(char *path, const char *extension)
 		src--;
 	}
 
-	strcat(path, extension);
+	Q_strlcat(path, extension, pathsize);
 }
 
 /*
@@ -1387,65 +1335,64 @@ Q_strchr0(const char *s, char c)
 	return (char *)s;
 }
 
-/*
- * An unicode compatible fopen() Wrapper for Windows.
- */
-#ifdef _WIN32
-#include <windows.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <errno.h>
-FILE *Q_fopen(const char *file, const char *mode)
+int
+Q_FGets(char *buf, int size, FILE *f)
 {
-	WCHAR wfile[MAX_OSPATH];
-	WCHAR wmode[16];
+	int i = 0;
+	char c;
 
-	int len = MultiByteToWideChar(CP_UTF8, 0, file, -1, wfile, MAX_OSPATH);
-
-	if (len > 0)
+	if (!buf || size <= 0 || !f)
 	{
-		if (MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 16) > 0)
+		return 0;
+	}
+
+	while (i < size - 1)
+	{
+		if (IO_FRead(&c, 1, 1, f) != 1)
 		{
-			// make sure it's a regular file and not a directory or sth, see #394
-			struct _stat buf;
-			int statret = _wstat(wfile, &buf);
-			if((statret == 0 && (buf.st_mode & _S_IFREG) != 0) || (statret == -1 && errno == ENOENT))
-			{
-				return _wfopen(wfile, wmode);
-			}
+			break;
+		}
+		buf[i++] = c;
+		if (c == '\n')
+		{
+			break;
 		}
 	}
+	buf[i] = '\0';
+	return (i > 0) ? 1 : 0;
+}
 
-	return NULL;
-}
-#else
-#ifdef PLATFORM_DC
-/* Dreamcast: return a real FILE* straight from stdio. The common callers
- * (config.cfg write, stats, classic saves, demos) expect stdio, and not
- * every KOS mount implements stat(); the qconsole logfile uses IO_* on DC
- * for the io_mutex. This replaces fs_dc.c's old Q_fopen, which returned a
- * shifted raw fd cast to FILE* and broke every stdio caller. */
-FILE *Q_fopen(const char *file, const char *mode)
+int
+Q_FWritef(FILE *f, const char *fmt, ...)
 {
-	return fopen(file, mode);
-}
-#else
-#include <sys/stat.h>
-#include <errno.h>
-FILE *Q_fopen(const char *file, const char *mode)
-{
-	// make sure it's a regular file and not a directory or sth, see #394
-	struct stat statbuf;
-	int statret = stat(file, &statbuf);
-	// (it's ok if it doesn't exist though, maybe we wanna write/create)
-	if((statret == -1 && errno != ENOENT) || (statret == 0 && (statbuf.st_mode & S_IFREG) == 0))
+	char buf[1024];
+	va_list args;
+	int len;
+
+	if (!f || !fmt)
 	{
-		return NULL;
+		return -1;
 	}
-	return fopen(file, mode);
+
+	va_start(args, fmt);
+	len = vsnprintf(buf, sizeof(buf), fmt, args);
+	va_end(args);
+
+	if (len <= 0)
+	{
+		return len;
+	}
+	if (len >= (int)sizeof(buf))
+	{
+		len = (int)sizeof(buf) - 1;
+	}
+
+	if (IO_FWrite(buf, 1, (size_t)len, f) != (size_t)len)
+	{
+		return -1;
+	}
+	return len;
 }
-#endif
-#endif
 
 int
 Q_sort_stricmp(const void *s1, const void *s2)

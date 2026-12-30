@@ -1342,7 +1342,8 @@ SCR_ExecuteLayoutString(char *s)
 				ping = 999;
 			}
 
-			sprintf(block, "%3d %3d %-12.12s", score, ping, ci->name);
+			Com_sprintf(block, sizeof(block), "%3d %3d %-12.12s",
+				score, ping, ci->name);
 
 			if (value == cl.playernum)
 			{
@@ -2058,8 +2059,8 @@ SCR_ExecuteLayoutCached(const char *source)
 				ci = &cl.clientinfo[value];
 				score = cmd->arg[3];
 				ping = cmd->arg[4];
-				sprintf(block, "%3d %3d %-12.12s", score, ping,
-					ci->name);
+				Com_sprintf(block, sizeof(block), "%3d %3d %-12.12s",
+					score, ping, ci->name);
 				if (value == cl.playernum)
 				{
 					DrawAltStringScaled(x, y, block, scale);

@@ -2464,8 +2464,8 @@ func_clock_format_currtime(char *str, size_t str_sz)
 		return;
 	}
 
-	time(&gmtime);
-	ltime = localtime(&gmtime);
+	gmtime = Sys_Time(NULL);
+	ltime = Sys_LocalTime(&gmtime);
 
 	Com_sprintf(str, str_sz, "%2i:%02i:%02i",
 		ltime->tm_hour, ltime->tm_min, ltime->tm_sec);

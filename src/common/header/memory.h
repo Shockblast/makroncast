@@ -124,6 +124,8 @@
 #define Mem_RegionNext              MEM_RegionNext
 #define Mem_ZoneRegionTrack         MEM_ZoneRegionTrack
 #define Mem_ZoneRegionUntrack       MEM_ZoneRegionUntrack
+#define Mem_RegionClearTracked      MEM_RegionClearTracked
+#define Mem_RegionTrackHunk         MEM_RegionTrackHunk
 
 /*
  * Memory Tags (Quake II Specific)
@@ -189,6 +191,14 @@ extern mem_island_t hunk_island;            /* The Hunk (Map Data) */
  * the 3rd map change), so they live in the managed heap instead.
  */
 void Mem_InvalidateHunkBuffers(void);
+
+/* Debug-only ramcast companion hooks (weak defaults live in wrappers.c). */
+#ifdef DEBUG_BUILD
+void Mem_DebugLeakReport(void);
+void Mem_DebugCrashDump(void);
+void Mem_DebugCheck(void);
+void Mem_DebugCanaryReport(void);
+#endif
 void SV_ResetFatPVSBuffer(void);
 void Mod_ResetPVSBuffer(void);
 

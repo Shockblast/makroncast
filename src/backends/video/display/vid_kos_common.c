@@ -22,13 +22,12 @@ void Display_Shutdown(void)
 {
 }
 
+#ifndef RENDERER_PVR
 void Display_SwapBuffers(void)
 {
-#ifndef RENDERER_PVR
-	/* On PVR this is owned by vid_pvr_dc.c and ends up in
-	 * GFX_EndFrame -> PVR_EndFrame. */
-#endif
+	/* GLdc/KOS owns no PVR swap; the frame ends in GFX_EndFrame. */
 }
+#endif
 
 void Display_AppActivate(qboolean active) { (void)active; }
 

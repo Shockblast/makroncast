@@ -362,7 +362,8 @@ CL_PrepRefresh(void)
 	CL_RegisterTEntModels();
 
 	num_cl_weaponmodels = 1;
-	strcpy(cl_weaponmodels[0], "weapon.md2");
+	Q_strlcpy(cl_weaponmodels[0], "weapon.md2",
+		sizeof(cl_weaponmodels[0]));
 
 	Com_Printf("models\r");
 	SCR_UpdateScreen();
@@ -741,7 +742,7 @@ V_RenderView(float stereo_separation)
 
 	if (log_stats->value && (log_stats_file != 0))
 	{
-		fprintf(log_stats_file, "%i,%i,%i,", r_numentities,
+		Q_FWritef(log_stats_file, "%i,%i,%i,", r_numentities,
 				r_numdlights, r_numparticles);
 	}
 

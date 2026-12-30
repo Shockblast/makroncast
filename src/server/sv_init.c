@@ -248,14 +248,14 @@ SV_CheckForSavegame(qboolean isautosave)
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sav",
 			FS_Gamedir(), sv.name);
-	f = Q_fopen(name, "rb");
+	f = IO_FOpen(name, "rb");
 
 	if (!f)
 	{
 		return; /* no savegame */
 	}
 
-	fclose(f);
+	IO_FClose(f);
 
 	SV_ClearWorld();
 
@@ -327,22 +327,26 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 	sv.attractloop = attractloop;
 
 	/* save name for levels that don't set message */
-	strcpy(sv.configstrings[CS_NAME], server);
+	Q_strlcpy(sv.configstrings[CS_NAME], server,
+		sizeof(sv.configstrings[CS_NAME]));
 
 	if (Cvar_VariableValue("deathmatch"))
 	{
-		sprintf(sv.configstrings[CS_AIRACCEL], "%g", sv_airaccelerate->value);
+		Com_sprintf(sv.configstrings[CS_AIRACCEL],
+			sizeof(sv.configstrings[CS_AIRACCEL]), "%g",
+			sv_airaccelerate->value);
 		pm_airaccelerate = sv_airaccelerate->value;
 	}
 	else
 	{
-		strcpy(sv.configstrings[CS_AIRACCEL], "0");
+		Q_strlcpy(sv.configstrings[CS_AIRACCEL], "0",
+			sizeof(sv.configstrings[CS_AIRACCEL]));
 		pm_airaccelerate = 0;
 	}
 
 	SZ_Init(&sv.multicast, sv.multicast_buf, sizeof(sv.multicast_buf));
 
-	strcpy(sv.name, server);
+	Q_strlcpy(sv.name, server, sizeof(sv.name));
 
 	/* leave slots at start for clients only */
 	for (i = 0; i < maxclients->value; i++)
@@ -359,8 +363,9 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
 
 	sv.time = 1000;
 
-	strcpy(sv.name, server);
-	strcpy(sv.configstrings[CS_NAME], server);
+	Q_strlcpy(sv.name, server, sizeof(sv.name));
+	Q_strlcpy(sv.configstrings[CS_NAME], server,
+		sizeof(sv.configstrings[CS_NAME]));
 
 #ifndef DEDICATED_ONLY
 	/* The listen client shares our hunk island: CM_LoadMap below clears
@@ -476,12 +481,12 @@ SV_SpawnServer(char *server, char *spawnpoint, server_state_t serverstate,
  * A brand new game has been started
  */
 static void
-SV_ClearGamemodeCvar(char *name, char *msg, int flags)
+SV_ClearGamemodeCvar(char *name, char *msg, size_t msgsize, int flags)
 {
 	Cvar_FullSet(name, "0", flags);
 
-	strcat(msg, name);
-	strcat(msg, " ");
+	Q_strlcat(msg, name, msgsize);
+	Q_strlcat(msg, " ", msgsize);
 }
 
 static int
@@ -496,12 +501,12 @@ SV_ChooseGamemode(void)
 	{
 		if (Cvar_VariableValue("coop"))
 		{
-			SV_ClearGamemodeCvar("coop", msg, CVAR_SERVERINFO | CVAR_LATCH);
+			SV_ClearGamemodeCvar("coop", msg, sizeof(msg), CVAR_SERVERINFO | CVAR_LATCH);
 		}
 
 		if (Cvar_VariableValue("singleplayer"))
 		{
-			SV_ClearGamemodeCvar("singleplayer", msg, 0);
+			SV_ClearGamemodeCvar("singleplayer", msg, sizeof(msg), 0);
 		}
 
 		choice = "deathmatch";
@@ -511,7 +516,7 @@ SV_ChooseGamemode(void)
 	{
 		if (Cvar_VariableValue("singleplayer"))
 		{
-			SV_ClearGamemodeCvar("singleplayer", msg, 0);
+			SV_ClearGamemodeCvar("singleplayer", msg, sizeof(msg), 0);
 		}
 
 		choice = "coop";

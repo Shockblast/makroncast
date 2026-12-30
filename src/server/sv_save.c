@@ -94,7 +94,7 @@ CopyFile(char *src, char *dst)
 
 	Com_DPrintf("CopyFile (%s, %s)\n", src, dst);
 
-	f1 = Q_fopen(src, "rb");
+	f1 = IO_FOpen(src, "rb");
 
 	if (!f1)
 	{
@@ -102,29 +102,29 @@ CopyFile(char *src, char *dst)
 		return;
 	}
 
-	f2 = Q_fopen(dst, "wb");
+	f2 = IO_FOpen(dst, "wb");
 
 	if (!f2)
 	{
-		fclose(f1);
+		IO_FClose(f1);
 		Mem_Free(buffer);
 		return;
 	}
 
 	while (1)
 	{
-		l = fread(buffer, 1, COPYFILE_CHUNK, f1);
+		l = IO_FRead(buffer, 1, COPYFILE_CHUNK, f1);
 
 		if (!l)
 		{
 			break;
 		}
 
-		fwrite(buffer, 1, l, f2);
+		IO_FWrite(buffer, 1, l, f2);
 	}
 
-	fclose(f1);
-	fclose(f2);
+	IO_FClose(f1);
+	IO_FClose(f2);
 	Mem_Free(buffer);
 }
 
@@ -156,7 +156,7 @@ SV_CopySaveGame(char *src, char *dst)
 
 	while (found)
 	{
-		strcpy(name + len, found + len);
+		Q_strlcpy(name + len, found + len, sizeof(name) - len);
 
 		Com_sprintf(name2, sizeof(name2), "%s/save/%s/%s",
 					FS_Gamedir(), dst, found + len);
@@ -164,9 +164,11 @@ SV_CopySaveGame(char *src, char *dst)
 
 		/* change sav to sv2 */
 		l = strlen(name);
-		strcpy(name + l - 3, "sv2");
+		if (l >= 4)
+			Q_strlcpy(name + l - 3, "sv2", sizeof(name) - (l - 3));
 		l = strlen(name2);
-		strcpy(name2 + l - 3, "sv2");
+		if (l >= 4)
+			Q_strlcpy(name2 + l - 3, "sv2", sizeof(name2) - (l - 3));
 		CopyFile(name, name2);
 
 		found = Sys_FindNext(0, 0);
@@ -186,7 +188,7 @@ SV_WriteLevelFile(void)
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/%s.sv2",
 				FS_Gamedir(), sv.name);
-	f = Q_fopen(name, "wb");
+	f = IO_FOpen(name, "wb");
 
 	if (!f)
 	{
@@ -194,9 +196,9 @@ SV_WriteLevelFile(void)
 		return;
 	}
 
-	fwrite(sv.configstrings, sizeof(sv.configstrings), 1, f);
+	IO_FWrite(sv.configstrings, sizeof(sv.configstrings), 1, f);
 	CM_WritePortalState(f);
-	fclose(f);
+	IO_FClose(f);
 
 	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
 	Sys_GetWorkDir(workdir, sizeof(workdir));
@@ -285,7 +287,7 @@ SV_WriteServerFile(qboolean autosave)
 	Com_DPrintf("SV_WriteServerFile(%s)\n", autosave ? "true" : "false");
 
 	Com_sprintf(name, sizeof(name), "%s/save/current/server.ssv", FS_Gamedir());
-	f = Q_fopen(name, "wb");
+	f = IO_FOpen(name, "wb");
 
 	if (!f)
 	{
@@ -298,8 +300,8 @@ SV_WriteServerFile(qboolean autosave)
 
 	if (!autosave)
 	{
-		time(&aclock);
-		newtime = localtime(&aclock);
+		aclock = Sys_Time(NULL);
+		newtime = Sys_LocalTime(&aclock);
 		Com_sprintf(comment, sizeof(comment), "%2i:%i%i %2i/%2i  ",
 				newtime->tm_hour, newtime->tm_min / 10,
 				newtime->tm_min % 10, newtime->tm_mon + 1,
@@ -313,10 +315,10 @@ SV_WriteServerFile(qboolean autosave)
 				sv.configstrings[CS_NAME]);
 	}
 
-	fwrite(comment, 1, sizeof(comment), f);
+	IO_FWrite(comment, 1, sizeof(comment), f);
 
 	/* write the mapcmd */
-	fwrite(svs.mapcmd, 1, sizeof(svs.mapcmd), f);
+	IO_FWrite(svs.mapcmd, 1, sizeof(svs.mapcmd), f);
 
 	/* write all CVAR_LATCH cvars
 	   these will be things like coop,
@@ -337,13 +339,13 @@ SV_WriteServerFile(qboolean autosave)
 		}
 
 		Mem_Zero(string, sizeof(string));
-		strcpy(cvarname, var->name);
-		strcpy(string, var->string);
-		fwrite(cvarname, 1, sizeof(cvarname), f);
-		fwrite(string, 1, sizeof(string), f);
+		Q_strlcpy(cvarname, var->name, sizeof(cvarname));
+		Q_strlcpy(string, var->string, sizeof(string));
+		IO_FWrite(cvarname, 1, sizeof(cvarname), f);
+		IO_FWrite(string, 1, sizeof(string), f);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 
 	/* write game state */
 	Com_sprintf(name, sizeof(name), "%s/save/current", FS_Gamedir());
@@ -460,7 +462,7 @@ SV_Loadgame_f(void)
 	/* make sure the server.ssv file exists */
 	Com_sprintf(name, sizeof(name), "%s/save/%s/server.ssv",
 				FS_Gamedir(), Cmd_Argv(1));
-	f = Q_fopen(name, "rb");
+	f = IO_FOpen(name, "rb");
 
 	if (!f)
 	{
@@ -484,7 +486,7 @@ SV_Loadgame_f(void)
 		isautosave = false;
 	}
 
-	fclose(f);
+	IO_FClose(f);
 
 	SV_CopySaveGame(Cmd_Argv(1), "current");
 

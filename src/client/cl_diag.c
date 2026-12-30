@@ -13,11 +13,8 @@
 #include "../backends/diag/diag_report.h"
 #include "../backends/filesystem/header/filesystem.h"
 
-#ifdef PLATFORM_DC
 #include <errno.h>
-#include <dc/pvr.h>
-#include <sys/stat.h>
-#endif
+#include "../backends/video/display/metrics_pvr.h"
 
 extern int r_dlight_marked;
 
@@ -215,13 +212,6 @@ CL_DiagInit(void)
 #define FRZ_SD_NAME "MKFRZ"
 #define FRZ_BUFSIZE (16 * 1024)
 
-#if defined(PLATFORM_DC) && defined(RENDERER_PVR)
-__attribute__((weak)) size_t PVR_VramTrackedBytes(void);
-__attribute__((weak)) int PVR_VramAllocCount(void);
-__attribute__((weak)) int PVR_VramAllocPeak(void);
-__attribute__((weak)) int PVR_AliasGlowPeak(void);
-#endif
-
 /* Zone buffer, allocated lazily (see Frz_EnsureBuf): the freeze paths
    are rare diagnostic commands, so 16 KiB should not sit in BSS forever.
    frz_buf is freed by every synchronous consumer and by the phase-2
@@ -343,63 +333,7 @@ Frz_Build(void)
 		ctx.ent, ctx.dl, ctx.part, ctx.marked);
 	Frz_Emit(line);
 
-#ifdef PLATFORM_DC
-	{
-		pvr_stats_t st;
-		int ok;
-		float regms;
-		float rndms;
-		float framems;
-
-		ok = (pvr_get_stats(&st) == 0);
-		if (ok) {
-			regms = (float)st.reg_last_time / 1000000.0f;
-			rndms = (float)st.rnd_last_time / 1000000.0f;
-			framems = (float)st.frame_last_time / 1000000.0f;
-			Com_sprintf(line, sizeof(line),
-				"FRZ-PVR reg=%.3fms rnd=%.3fms frame=%.3fms fps=%.1f "
-				"vtx=%luKB max=%luKB frames=%lu",
-				regms, rndms, framems, (double)st.frame_rate,
-				(unsigned long)(st.vtx_buffer_used / 1024),
-				(unsigned long)(st.vtx_buffer_used_max / 1024),
-				(unsigned long)st.frame_count);
-			Frz_Emit(line);
-#if defined(RENDERER_PVR)
-			{
-				unsigned long availkb;
-				char line2[128];
-
-				availkb = (unsigned long)(pvr_mem_available() / 1024);
-				if (PVR_VramTrackedBytes)
-					Com_sprintf(line2, sizeof(line2),
-						" avail=%luKB tracked=%luKB\n", availkb,
-						(unsigned long)(PVR_VramTrackedBytes() / 1024));
-				else
-					Com_sprintf(line2, sizeof(line2),
-						" avail=%luKB tracked=?\n", availkb);
-				Frz_Emit(line2);
-				if (PVR_VramAllocCount && PVR_VramAllocPeak && PVR_AliasGlowPeak)
-				{
-					Com_sprintf(line2, sizeof(line2),
-						" allocs=%d (peak %d) glowpeak=%d\n",
-						PVR_VramAllocCount(), PVR_VramAllocPeak(),
-						PVR_AliasGlowPeak());
-					Frz_Emit(line2);
-				}
-			}
-#else
-			Com_sprintf(line, sizeof(line), "\n");
-			Frz_Emit(line);
-#endif
-		} else {
-			Com_sprintf(line, sizeof(line), "FRZ-PVR (no stats)\n");
-			Frz_Emit(line);
-		}
-	}
-#else
-	Com_sprintf(line, sizeof(line), "FRZ-PVR (PC: sin TA)\n");
-	Frz_Emit(line);
-#endif
+	Metrics_PVRFrzEmit(Frz_Emit);
 
 	count = Metrics_GetCount();
 	for (g = 0; g < METRIC_CAT_COUNT; g++) {
@@ -502,7 +436,6 @@ Metrics_SaveLogs_f(void)
 	char work[MAX_OSPATH];
 	char qpath[MAX_OSPATH];
 	char tried[2][64];
-	struct stat st;
 	int len;
 	int sync_rv;
 	int sync_err;
@@ -521,7 +454,6 @@ Metrics_SaveLogs_f(void)
 	size_t ring1_len;
 	size_t ring2_len;
 	diag_report_file_t f;
-	extern FILE *logfile;
 	extern cvar_t *logfile_active;
 
 	Sys_GetWorkDir(work, sizeof(work));
@@ -538,20 +470,18 @@ Metrics_SaveLogs_f(void)
 	Com_Printf("sdlog: basedir=%s gamedir=%s logfile_cvar=%s logfile_open=%s sd=%s\n",
 		work, FS_Gamedir(),
 		logfile_active ? logfile_active->string : "(null)",
-		logfile ? "yes" : "no",
+		Com_LogIsOpen() ? "yes" : "no",
 		sd_ready ? "yes" : "no");
-	q_open_err = logfile ? 0 : errno;
+	q_open_err = Com_LogIsOpen() ? 0 : errno;
 
-	errno = 0;
-	sd_rc = stat("/sd", &st);
-	sd_err = errno;
+	sd_err = 0;
+	sd_rc = FS_SD_ProbePath("/sd", &sd_err);
 	Com_Printf("sdlog: stat /sd -> %s (errno=%d %s)\n",
 		sd_rc == 0 ? "OK" : "FAILED", sd_err,
 		FS_SD_ErrName(sd_err));
 
-	errno = 0;
-	dir_rc = stat("/sd/quake2", &st);
-	dir_err = errno;
+	dir_err = 0;
+	dir_rc = FS_SD_ProbePath("/sd/quake2", &dir_err);
 	Com_Printf("sdlog: stat /sd/quake2 -> %s (errno=%d %s)\n",
 		dir_rc == 0 ? "OK" : "FAILED", dir_err,
 		FS_SD_ErrName(dir_err));
@@ -575,7 +505,7 @@ Metrics_SaveLogs_f(void)
 		"qconsole_sync=%s rc=%d errno=%d %s\n",
 		work, FS_Gamedir(), qpath,
 		logfile_active ? logfile_active->string : "(null)",
-		logfile ? "yes" : "no", q_open_err,
+		Com_LogIsOpen() ? "yes" : "no", q_open_err,
 		(unsigned)(MEM_GetManagedUsed() / 1024),
 		(unsigned)(MEM_GetManagedCapacity() / 1024),
 		(unsigned)(MEM_GetIslandUsed(TAG_GLOBALS) / 1024),

@@ -100,7 +100,6 @@ ifeq ($(PLATFORM), pc)
   PLAT_CFLAGS   += -DYQ2OSTYPE=\"Linux\"
   # unzip/miniz (PK3/ZIP, PC-only) built without legacy ZipCrypto.
   PLAT_CFLAGS   += -DNOUNCRYPT
-  PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
 
 ifeq ($(PC_ARCH), 32)
   PLAT_CFLAGS   += -m32 -DYQ2ARCH=\"i386\"
@@ -169,7 +168,6 @@ else
   # PLATFORM_DREAMCAST is kept for external headers/compat (ramcast); source checks PLATFORM_DC.
   PLAT_CFLAGS   := -DPLATFORM_DC -DPLATFORM_DREAMCAST
   PLAT_CFLAGS   += -DKOS_HEADROOM_KB=$(KOS_HEADROOM_KB)
-  PLAT_LDFLAGS  := -Wl,--allow-multiple-definition
   # Loose-SD directory index: intercept libkosfat's path lookup (fs_dc.c).
   PLAT_LDFLAGS  += -Wl,--wrap=fat_find_dentry
   # kos-ports archives (zlib, sh4zam fallback) live in $(KOS_PORTS)/lib,

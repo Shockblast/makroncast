@@ -259,9 +259,9 @@ static const structdef_t sd_game =
 static void
 sg_fread(void *dest, size_t n, FILE *f)
 {
-	if (fread(dest, n, 1, f) != 1)
+	if (IO_FRead(dest, n, 1, f) != 1)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("Error reading " YQ2_COM_PRIdS " bytes from save file", n);
 	}
 }
@@ -269,9 +269,9 @@ sg_fread(void *dest, size_t n, FILE *f)
 static void
 sg_fwrite(const void *src, size_t n, FILE *f)
 {
-	if (fwrite(src, n, 1, f) != 1)
+	if (IO_FWrite(src, n, 1, f) != 1)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("Error writing " YQ2_COM_PRIdS " bytes to save file", n);
 	}
 }
@@ -713,7 +713,7 @@ WriteField1(FILE *f, const field_t *field, void *base, const fptrList_t *fpl)
 			*(int *)p = GetMmoveLength(*(mmove_t **)p);
 			break;
 		default:
-			fclose(f);
+			IO_FClose(f);
 			GAME_Error("%s: unknown field type", __func__);
 	}
 }
@@ -820,14 +820,14 @@ ReadStringToBuf(FILE *f, int len, char *out, size_t out_sz)
 
 	if (len < 0)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s: string length < 0", __func__);
 		return;
 	}
 
 	if (len >= (int)out_sz)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s: string is too long for buffer: %i > %i ",
 				__func__, len, (int)out_sz);
 		return;
@@ -850,7 +850,7 @@ ReadString(FILE *f, int len, int tag)
 
 	if (len < 0)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s: string length < 0", __func__);
 		return NULL;
 	}
@@ -859,7 +859,7 @@ ReadString(FILE *f, int len, int tag)
 		GAME_TagMalloc(len + 1, tag);
 	if (!s)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s: can't allocate memory for string", __func__);
 		return NULL;
 	}
@@ -969,7 +969,7 @@ ReadField(FILE *f, const field_t *field, void *base, const fptrList_t *fpl)
 			*(mmove_t **)p = ReadMmove(f, *(int *)p);
 			break;
 		default:
-			fclose(f);
+			IO_FClose(f);
 			GAME_Error("%s: unknown field type", __func__);
 	}
 }
@@ -1093,7 +1093,7 @@ WriteGame(const char *filename, qboolean autosave)
 		SaveClientData();
 	}
 
-	f = Q_fopen(filename, "wb");
+	f = IO_FOpen(filename, "wb");
 
 	if (!f)
 	{
@@ -1109,7 +1109,7 @@ WriteGame(const char *filename, qboolean autosave)
 		WriteClient(f, &game.clients[i]);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 }
 
 /*
@@ -1236,7 +1236,7 @@ ReadGame(const char *filename)
 
 	GAME_FreeTags(TAG_GAME);
 
-	f = Q_fopen(filename, "rb");
+	f = IO_FOpen(filename, "rb");
 
 	if (!f)
 	{
@@ -1255,7 +1255,7 @@ ReadGame(const char *filename)
 	errmsg = CheckSaveCompatibility(&sv, save_ver);
 	if (errmsg)
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s", errmsg);
 		return;
 	}
@@ -1271,7 +1271,7 @@ ReadGame(const char *filename)
 		ReadClient(f, &game.clients[i], save_ver);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 }
 
 /* ========================================================== */
@@ -1460,7 +1460,7 @@ WriteLevel(const char *filename)
 	int i;
 	FILE *f;
 
-	f = Q_fopen(filename, "wb");
+	f = IO_FOpen(filename, "wb");
 
 	if (!f)
 	{
@@ -1494,7 +1494,7 @@ WriteLevel(const char *filename)
 	i = -1;
 	sg_fwrite(&i, sizeof(i), f);
 
-	fclose(f);
+	IO_FClose(f);
 }
 
 /* ========================================================== */
@@ -1542,7 +1542,7 @@ ReadLevel(const char *filename)
 	int i;
 	edict_t *ent;
 
-	f = Q_fopen(filename, "rb");
+	f = IO_FOpen(filename, "rb");
 
 	if (!f)
 	{
@@ -1564,7 +1564,7 @@ ReadLevel(const char *filename)
 
 	if (i != sizeof(edict_t))
 	{
-		fclose(f);
+		IO_FClose(f);
 		GAME_Error("%s: mismatched edict size", __func__);
 		return;
 	}
@@ -1579,7 +1579,7 @@ ReadLevel(const char *filename)
 
 		if ((entnum < -1) || (entnum >= game.maxentities))
 		{
-			fclose(f);
+			IO_FClose(f);
 			GAME_Error("%s: entnum out of bounds: %d", __func__, entnum);
 		}
 
@@ -1611,7 +1611,7 @@ ReadLevel(const char *filename)
 		SV_LinkEdict(ent);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 
 	/* mark all clients as unconnected */
 	for (i = 0; i < maxclients->value; i++)

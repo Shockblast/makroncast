@@ -407,11 +407,11 @@ Cbuf_AddLateCommands(void)
 
 	for (i = 1; i < argc; i++)
 	{
-		strcat(text, COM_Argv(i));
+		Q_strlcat(text, COM_Argv(i), s + 1);
 
 		if (i != argc - 1)
 		{
-			strcat(text, " ");
+			Q_strlcat(text, " ", s + 1);
 		}
 	}
 
@@ -559,7 +559,7 @@ Cmd_Alias_f(void)
 		cmd_alias = a;
 	}
 
-	strcpy(a->name, s);
+	Q_strlcpy(a->name, s, sizeof(a->name));
 
 	/* copy the rest of the command line */
 	cmd[0] = 0; /* start out with a null string */
@@ -673,7 +673,8 @@ Cmd_MacroExpandStringSlow(char *text)
 
 		memcpy(temporary, scan, i);
 		memcpy(temporary + i, token, j);
-		strcpy(temporary + i + j, start);
+		Q_strlcpy(temporary + i + j, start,
+			sizeof(temporary) - (size_t)(i + j));
 
 		Q_strlcpy(expanded, temporary, sizeof(expanded));
 		scan = expanded;
@@ -1101,7 +1102,7 @@ Cmd_CompleteCommand(const char *partial)
 				Com_Printf("  %s\n", pmatch[o]);
 			}
 
-			strcpy(retval, "");
+			retval[0] = 0;
 			p = 0;
 
 			while (!diff && p < 256)

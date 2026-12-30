@@ -1822,7 +1822,8 @@ FS_ListMods(int *nummods)
 							modnames[nmods] = malloc(strlen(modname) + 1);
 							YQ2_COM_CHECK_OOM(modnames[nmods], "malloc()", strlen(modname) + 1)
 
-							strcpy(modnames[nmods], modname);
+							memcpy(modnames[nmods], modname,
+								strlen(modname) + 1);
 
 							nmods++;
 						}

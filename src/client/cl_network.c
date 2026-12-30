@@ -333,7 +333,7 @@ CL_Disconnect(void)
 	/* send a disconnect message to the server */
 	final[0] = clc_stringcmd;
 
-	strcpy((char *)final + 1, "disconnect");
+	Q_strlcpy((char *)final + 1, "disconnect", sizeof(final) - 1);
 
 	Netchan_Transmit(&cls.netchan, strlen((const char *)final), final);
 	Netchan_Transmit(&cls.netchan, strlen((const char *)final), final);
@@ -344,7 +344,7 @@ CL_Disconnect(void)
 	/* stop file download */
 	if (cls.download)
 	{
-		fclose(cls.download);
+		IO_FClose(cls.download);
 		cls.download = NULL;
 	}
 

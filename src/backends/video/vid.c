@@ -235,6 +235,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	int i, n;
 	const byte *src = (const byte *)data;
 	byte header[18];
+	byte px[3];
 
 	if (comp != 3)
 	{
@@ -250,7 +251,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	for (i = 0; i <= 9999; i++)
 	{
 		Com_sprintf(path, sizeof(path), "%s/shot%04d.tga", dir, i);
-		f = Q_fopen(path, "rb");
+		f = IO_FOpen(path, "rb");
 
 		if (!f)
 		{
@@ -258,7 +259,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 			break;
 		}
 
-		fclose(f);
+		IO_FClose(f);
 	}
 
 	if (n < 0)
@@ -267,7 +268,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 		return;
 	}
 
-	f = Q_fopen(path, "wb");
+	f = IO_FOpen(path, "wb");
 
 	if (!f)
 	{
@@ -283,7 +284,7 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 	header[15] = (height >> 8) & 0xFF;
 	header[16] = 24;
 	header[17] = 0x20; /* top-left origin (no vertical flip needed) */
-	fwrite(header, 1, sizeof(header), f);
+	IO_FWrite(header, 1, sizeof(header), f);
 
 	for (i = 0; i < height; i++)
 	{
@@ -294,13 +295,14 @@ VID_WriteScreenshot(int width, int height, int comp, const void* data)
 
 		for (x = 0; x < width; x++)
 		{
-			fputc(row[x * 3 + 2], f);
-			fputc(row[x * 3 + 1], f);
-			fputc(row[x * 3], f);
+			px[0] = row[x * 3 + 2];
+			px[1] = row[x * 3 + 1];
+			px[2] = row[x * 3];
+			IO_FWrite(px, 1, sizeof(px), f);
 		}
 	}
 
-	fclose(f);
+	IO_FClose(f);
 	Com_Printf("Wrote %s\n", path);
 }
 

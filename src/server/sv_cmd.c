@@ -203,7 +203,7 @@ SV_GameMap_f(void)
 	Com_DPrintf("%s(%s)\n", __func__, Cmd_Argv(1));
 
 	/* mapvalue must be set before any use (OnGameMap reads it) */
-	strcpy(mapvalue, Cmd_Argv(1));
+	Q_strlcpy(mapvalue, Cmd_Argv(1), sizeof(mapvalue));
 
 #ifdef USE_CLASSIC_SAVES
 	FS_CreatePath(va("%s/save/current/", FS_Gamedir()));
@@ -553,7 +553,7 @@ SV_ConSay_f(void)
 		return;
 	}
 
-	strcpy(text, "console: ");
+	Q_strlcpy(text, "console: ", sizeof(text));
 	p = Cmd_Args();
 
 	if (*p == '"')
@@ -664,7 +664,7 @@ SV_ServerRecord_f(void)
 
 	Com_Printf("recording to %s.\n", name);
 	FS_CreatePath(name);
-	svs.demofile = Q_fopen(name, "wb");
+	svs.demofile = IO_FOpen(name, "wb");
 
 	if (!svs.demofile)
 	{
@@ -707,7 +707,7 @@ SV_ServerRecord_f(void)
 			if (buf.cursize + 67 >= buf.maxsize)
 			{
 				Com_Printf("not enough buffer space available.\n");
-				fclose(svs.demofile);
+				IO_FClose(svs.demofile);
 				svs.demofile = NULL;
 				return;
 			}
@@ -717,8 +717,8 @@ SV_ServerRecord_f(void)
 	/* write it to the demo file */
 	Com_DPrintf("signon message length: %i\n", buf.cursize);
 	len = LittleLong(buf.cursize);
-	fwrite(&len, 4, 1, svs.demofile);
-	fwrite(buf.data, buf.cursize, 1, svs.demofile);
+	IO_FWrite(&len, 4, 1, svs.demofile);
+	IO_FWrite(buf.data, buf.cursize, 1, svs.demofile);
 }
 
 /*
@@ -733,7 +733,7 @@ SV_ServerStop_f(void)
 		return;
 	}
 
-	fclose(svs.demofile);
+	IO_FClose(svs.demofile);
 	svs.demofile = NULL;
 	Com_Printf("Recording completed.\n");
 }

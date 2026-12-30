@@ -51,4 +51,35 @@ static inline void Sys_SQFlush(const void *addr) {
 	/* No-op en PC */
 }
 
+
+/* Vector normalization/length helpers (kept in arch so shared.c has no
+ * platform #ifdefs). */
+static inline float
+MK_VectorLengthSquared3(const float v[3])
+{
+	return (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+}
+
+static inline float
+MK_VectorLength3(const float v[3])
+{
+	return sqrtf((v[0] * v[0]) + (v[1] * v[1]) + (v[2] * v[2]));
+}
+
+static inline float
+MK_VectorNormalize3(float v[3])
+{
+	float len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	float length = (float)sqrt(len2);
+
+	if (length)
+	{
+		float ilength = 1 / length;
+		v[0] *= ilength;
+		v[1] *= ilength;
+		v[2] *= ilength;
+	}
+	return length;
+}
+
 #endif /* ARCH_PC_H */

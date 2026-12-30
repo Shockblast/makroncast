@@ -185,7 +185,7 @@ char *Sys_FloatToString(float value, int precision) {
 	char *buf = buffers[buf_idx];
 	buf_idx = (buf_idx + 1) % 4;
 
-	sprintf(buf, "%.*f", precision, value);
+	snprintf(buf, sizeof(buffers[0]), "%.*f", precision, value);
 	return buf;
 }
 
@@ -233,6 +233,30 @@ Sys_ConsoleInput(void)
 	text[len - 1] = 0; /* rip off the /n and terminate */
 
 	return text;
+}
+
+const char *Sys_GetEnv(const char *name)
+{
+	return name ? getenv(name) : NULL;
+}
+
+int Sys_SetEnv(const char *name, const char *value)
+{
+	if (!name || !value)
+	{
+		return -1;
+	}
+	return setenv(name, value, 1);
+}
+
+time_t Sys_Time(time_t *t)
+{
+	return time(t);
+}
+
+struct tm *Sys_LocalTime(const time_t *t)
+{
+	return t ? localtime(t) : NULL;
 }
 
 void
@@ -349,12 +373,12 @@ Sys_FindFirst(const char *path, unsigned musthave, unsigned canhave)
 	}
 	else
 	{
-		strcpy(findpattern, "*");
+		Q_strlcpy(findpattern, "*", sizeof(findpattern));
 	}
 
 	if (strcmp(findpattern, "*.*") == 0)
 	{
-		strcpy(findpattern, "*");
+		Q_strlcpy(findpattern, "*", sizeof(findpattern));
 	}
 
 	if ((fdir = opendir(findbase)) == NULL)

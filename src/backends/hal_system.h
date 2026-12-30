@@ -12,6 +12,7 @@
 #define BRIDGE_SYSTEM_H
 
 #include <stdarg.h>
+#include <time.h>
 
 /*
  * System Backend Interface (Bridge)
@@ -26,5 +27,11 @@ void OS_ConsoleOutput(const char *string);
 void OS_Error(const char *string);
 void OS_Quit(void);
 void OS_Reboot(void);
+
+/* Environment and wall-clock helpers (platform backend owns the OS calls). */
+const char *Sys_GetEnv(const char *name);
+int Sys_SetEnv(const char *name, const char *value);
+time_t Sys_Time(time_t *t);
+struct tm *Sys_LocalTime(const time_t *t);
 
 #endif /* BRIDGE_SYSTEM_H */

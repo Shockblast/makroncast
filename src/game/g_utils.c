@@ -496,7 +496,7 @@ G_CopyString(const char *in)
 	{
 		GAME_Error("%s: out of memory", __func__);
 	}
-	strcpy(out, in);
+	memcpy(out, in, strlen(in) + 1);
 	return out;
 }
 

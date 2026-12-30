@@ -118,4 +118,41 @@ static inline void Sys_SQFlush(const void *addr) {
 	sq_flush((void *)addr);
 }
 
+
+/* Vector normalization/length helpers (kept in arch so shared.c has no
+ * platform #ifdefs). */
+static inline float
+MK_VectorLengthSquared3(const float v[3])
+{
+	/* FIPR magnitude-squared: exact for squared-distance compares. */
+	return shz_mag_sqr3f(v[0], v[1], v[2]);
+}
+
+static inline float
+MK_VectorLength3(const float v[3])
+{
+	float len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	float ilength = shz_inv_sqrtf(len2);
+	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
+	return len2 * ilength;
+}
+
+static inline float
+MK_VectorNormalize3(float v[3])
+{
+	float len2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	float ilength = shz_inv_sqrtf(len2);
+	float length;
+
+	ilength = ilength * (3.0f - len2 * ilength * ilength) * 0.5f;
+	length = len2 * ilength;
+	if (length)
+	{
+		v[0] *= ilength;
+		v[1] *= ilength;
+		v[2] *= ilength;
+	}
+	return length;
+}
+
 #endif /* ARCH_SH4_H */

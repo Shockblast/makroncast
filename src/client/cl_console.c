@@ -215,7 +215,7 @@ Con_Dump_f(void)
 
 	Com_Printf("Dumped console text to %s.\n", name);
 	FS_CreatePath(name);
-	f = Q_fopen(name, "w");
+	f = IO_FOpen(name, "w");
 
 	if (!f)
 	{
@@ -268,10 +268,10 @@ Con_Dump_f(void)
 			buffer[x] &= 0x7f;
 		}
 
-		fprintf(f, "%s\n", buffer);
+		Q_FWritef(f, "%s\n", buffer);
 	}
 
-	fclose(f);
+	IO_FClose(f);
 }
 
 void
@@ -733,8 +733,8 @@ Con_DrawConsole(float frac)
 			lines - 35 * scale, version, verLen, scale,
 			(int)(8 * scale), 0x80);
 
-	t = time(NULL);
-	today = localtime(&t);
+	t = Sys_Time(NULL);
+	today = Sys_LocalTime(&t);
 	strftime(timebuf, sizeof(timebuf), "%H:%M:%S - %m/%d/%Y", today);
 
 	Com_sprintf(tmpbuf, sizeof(tmpbuf), "%s", timebuf);
@@ -807,14 +807,14 @@ Con_DrawConsole(float frac)
 			y = x - i - 11;
 			CPU_Memcpy32(dlbar, text, i);
 			dlbar[i] = 0;
-			strcat(dlbar, "...");
+			Q_strlcat(dlbar, "...", sizeof(dlbar));
 		}
 		else
 		{
-			strcpy(dlbar, text);
+			Q_strlcpy(dlbar, text, sizeof(dlbar));
 		}
 
-		strcat(dlbar, ": ");
+		Q_strlcat(dlbar, ": ", sizeof(dlbar));
 		i = strlen(dlbar);
 		dlbar[i++] = '\x80';
 
@@ -845,7 +845,9 @@ Con_DrawConsole(float frac)
 		dlbar[i++] = '\x82';
 		dlbar[i] = 0;
 
-		sprintf(dlbar + strlen(dlbar), " %02d%%", cls.downloadpercent);
+		snprintf(dlbar + strlen(dlbar),
+			sizeof(dlbar) - strlen(dlbar), " %02d%%",
+			cls.downloadpercent);
 
 		/* draw it */
 		y = (lines - 12 * scale) / scale;

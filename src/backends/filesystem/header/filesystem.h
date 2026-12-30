@@ -151,6 +151,8 @@ qboolean FS_DC_IsSDOnSCIF(void);
  * FS_SD_Ensure adopts an already-mounted SD / workdir under /sd or calls
  * FS_DC_MountSD. */
 int FS_SD_Ensure(void);
+/* Probe a path for diagnostic reports (stat-like: 0 if it exists). */
+int FS_SD_ProbePath(const char *path, int *err);
 
 /* Writing: /sd/quake2/<name>NN.txt slot (00..99) or a fixed path. */
 int FS_SD_OpenSlot(const char *name, fs_sd_file_t *f);
