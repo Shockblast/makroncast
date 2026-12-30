@@ -2638,7 +2638,12 @@ SCR_BeginLoadingPlaque(void)
 		return;
 	}
 
-	if (cl.cinematictime > 0)
+	/* Clear to black when there is no live world to keep behind the
+	 * plaque (cinematic handoff, connect/menu load): the normal game
+	 * draw path would hit the forced half console (state != active or
+	 * world not prepped yet) and leave it visible for the whole load. */
+	if ((cl.cinematictime > 0) || (cls.state != ca_active) ||
+		!cl.refresh_prepped)
 	{
 		scr_draw_loading = 2; /* clear to black first */
 	}
