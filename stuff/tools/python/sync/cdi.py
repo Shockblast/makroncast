@@ -36,6 +36,32 @@ def _find_mkdcdisc() -> tuple[str | None, str | None]:
     return container_path, host_path
 
 
+def _mkdcdisc_help(path: str, in_container: bool) -> str:
+    """Return mkdcdisc --help text; old builds exit 1 on --help."""
+    try:
+        if in_container:
+            res = container_tools.container_run(
+                [path, "--help"], capture_output=True, text=True, timeout=30)
+        else:
+            res = subprocess.run(
+                [path, "--help"], capture_output=True, text=True, timeout=15)
+    except Exception:
+        return ""
+    return (res.stdout or "") + (res.stderr or "")
+
+
+def _mkdcdisc_supports(path: str, in_container: bool, flags) -> bool:
+    """True when mkdcdisc advertises every CLI flag we are about to pass.
+
+    KOSAIO ships older mkdcdisc builds without --main-elf/--disc-layout;
+    probing --help avoids a doomed container run plus noisy fallback.
+    """
+    text = _mkdcdisc_help(path, in_container)
+    if not text:
+        return False
+    return all(flag in text for flag in flags)
+
+
 def _whitelisted(patterns, rel: str) -> bool:
     """Mirror of the minimum.txt whitelist semantics used everywhere."""
     included = False
@@ -697,7 +723,33 @@ def cmd_cdi(flags: dict = {}):
     boot = f"direct {rend}+{snd} ({type_})"
     print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding}, boot: {boot})")
 
+    required_flags = [
+        "--main-elf", "--directory-contents", "--output",
+        "--allow-overwrite",
+    ] + [a for a in meta_args if a.startswith("--")]
+    if sort_file:
+        required_flags.append("--sort-file")
+    if minimal:
+        required_flags.append("--disable-data-track-padding")
+
     container_mkdcdisc, host_mkdcdisc = _find_mkdcdisc()
+    if container_mkdcdisc and not _mkdcdisc_supports(
+            container_mkdcdisc, True, required_flags):
+        print(f"[CDI] KOSAIO container mkdcdisc is outdated "
+              f"(missing modern CLI flags); skipping "
+              f"{container_mkdcdisc}")
+        container_mkdcdisc = None
+    if host_mkdcdisc and not _mkdcdisc_supports(
+            host_mkdcdisc, False, required_flags):
+        print(f"[CDI] Host mkdcdisc is outdated "
+              f"(missing modern CLI flags); skipping {host_mkdcdisc}")
+        host_mkdcdisc = None
+    if not container_mkdcdisc and not host_mkdcdisc:
+        print("Error: no mkdcdisc supports the required CLI flags: "
+              + " ".join(required_flags))
+        print("  Update KOSAIO (mkdcdisc >= 0.0.5) or keep "
+              "stuff/dreamcast/tools/mkdcdisc")
+        sys.exit(1)
 
     def _mkdcdisc_args(exe: str, in_container: bool) -> list:
         if in_container:
