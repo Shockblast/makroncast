@@ -38,9 +38,10 @@ this repository; the codebase is self-contained and nothing external is compiled
 - **Cooked assets tailored for Dreamcast**:
   - maps as streamed `MCB1` `.mcbsp` (per-section seeking, no whole-file
     buffer; raw `.bsp` only for bench/dev maps);
-  - animated models as MD2 by default, with optional resident `MCMD` `.mcmd2`
-    containers (`--mcmd2`, roughly 65% of MD2 *residency* — see the trade-off
-    warning below);
+  - animated models as MD2 by default, with optional compressed `MCMD2`
+    `.mcmd2` containers (`--mcmd2`) that store animation frames compactly and
+    decode them on demand, cutting model *residency* to roughly 65% of MD2 at
+    a significant CPU cost (see the trade-off warning below);
   - textures as PVR (VQ/raw, `MKOO` original-dims chunk, palette handling);
     duplicate textures are deduplicated into `textures/cmon/`; UI atlas,
     glow masks/lists and flare data are pre-baked;
@@ -70,10 +71,14 @@ this repository; the codebase is self-contained and nothing external is compiled
   (`mcmd2lab`, `mcbsplab`, `vmulab`, `bsplab`, `pvrlab`, `sdlab`) and a
   debugger-friendly PC build.
 
-> **Warning — MCMD2 trade-off:** `.mcmd2` containers reduce model memory
-> residency to roughly 65% of MD2, but frames are decompressed on demand and
-> add CPU cost during animation. MD2 remains the default; use `--mcmd2` when
-> RAM is the constraint, accepting the CPU trade-off.
+> **Warning — MCMD2 trade-off:** MCMD2 (`.mcmd2`) is a compressed model
+> container: animation frames are stored compactly and decoded on demand into
+> a small per-model slot pool instead of keeping full MD2 frames in RAM. It
+> reduces model memory residency to roughly 65% of MD2, but the SH-4 CPU cost
+> of decoding frames during animation outweighs that saving in normal play.
+> **The RAM saving is not worth the CPU cost**: MD2 remains the default and is
+> recommended; treat `--mcmd2` as experimental or for builds genuinely blocked
+> by RAM.
 
 ## Screenshots
 
@@ -285,9 +290,15 @@ and enable the **Homebrew** and **IP.BIN Cut** options.
 > poll-sized reads to avoid a synchronous prefill burst, but that does not fix
 > sustained SD underruns. Music playback on GDEMU has not been tested yet.
 
-### Optional MCMD2 containers
+### Optional MCMD2 containers (experimental, not recommended)
 
-MCMD2 is opt-in and MD2 remains the default:
+MCMD2 (`.mcmd2`) is an alternative cooked format for animated models:
+animation frames are compressed (per-file lossless or quantized profile) and
+decoded on demand into a small per-model LRU slot pool at runtime, trading RAM
+residency (roughly 65% of MD2) for CPU work. **It is not worth it for normal
+Dreamcast builds** — the decode cost during animation costs more than the
+memory saved, so MD2 remains the default and recommended format. The commands
+below are only for experiments or RAM-bound special cases:
 
 ```sh
 ./mkdc cook --mcmd2
