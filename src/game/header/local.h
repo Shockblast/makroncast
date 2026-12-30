@@ -622,6 +622,61 @@ void SelectSpawnPoint(const edict_t *ent, vec3_t origin, vec3_t angles);
 qboolean ClientConnect(edict_t *ent, char *userinfo);
 void ClientThink(edict_t *ent, usercmd_t *cmd);
 
+
+/* Cross-module game functions used by savegame_vmu*.c.
+ * Kept here (included by every game TU) so signatures are checked
+ * against the definitions; do not redeclare them manually in the VMU files. */
+void AngleMove_Calc(edict_t *ent, void (*func)(edict_t *));
+void BossExplode(edict_t *self);
+void Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *));
+void Think_Delay(edict_t *self);
+void Use_Multi(edict_t *ent, edict_t *other, edict_t *activator);
+void barrel_explode(edict_t *self);
+void button_done(edict_t *self);
+void button_return(edict_t *self);
+void button_wait(edict_t *self);
+void commander_body_drop(edict_t *self);
+void commander_body_think(edict_t *self);
+void door_go_down(edict_t *self);
+void door_hit_bottom(edict_t *self);
+void door_hit_top(edict_t *self);
+void door_secret_move4(edict_t *self);
+void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
+void door_use_areaportals(edict_t *self, qboolean open);
+void func_object_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
+void func_timer_think(edict_t *self);
+void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
+void hurt_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
+void light_use(edict_t *self, edict_t *other, edict_t *activator);
+void misc_banner_think(edict_t *ent);
+void misc_easterchick2_think(edict_t *self);
+void misc_easterchick_think(edict_t *self);
+void misc_eastertank_think(edict_t *self);
+void misc_satellite_dish_think(edict_t *self);
+void misc_viper_bomb_prethink(edict_t *self);
+void misc_viper_bomb_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
+void monster_start_go(edict_t *self);
+void monster_use(edict_t *self, edict_t *other, edict_t *activator);
+void plat_go_down(edict_t *self);
+void plat_go_up(edict_t *self);
+void plat_hit_bottom(edict_t *self);
+void plat_hit_top(edict_t *self);
+void rotating_use(edict_t *self, edict_t *other, edict_t *activator);
+void target_earthquake_restore(edict_t *self, float wait_left,
+	float mid_left);
+void target_explosion_explode(edict_t *self);
+void target_laser_off(edict_t *self);
+void target_laser_on(edict_t *self);
+void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
+void target_lightramp_think(edict_t *self);
+void target_lightramp_use(edict_t *self, edict_t *other, edict_t *activator);
+void train_next(edict_t *self);
+void train_use(edict_t *self, edict_t *other, edict_t *activator);
+void train_wait(edict_t *self);
+
 /* g_cmds.c */
 void Cmd_Help_f(edict_t *ent);
 void ClientCommand(edict_t *ent);

@@ -17,9 +17,6 @@
 
 #include "savegame_vmu.h"
 
-extern void target_lightramp_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void target_lightramp_think(edict_t *self);
-extern void light_use(edict_t *self, edict_t *other, edict_t *activator);
 
 /* Bound: worst lump size plus margin. */
 #define VMU_MAX_LUMP 2048

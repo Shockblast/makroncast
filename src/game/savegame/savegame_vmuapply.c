@@ -18,53 +18,6 @@
 #define VMU_STATE_UP 2
 #define VMU_STATE_DOWN 3
 
-extern void target_laser_on(edict_t *self);
-extern void target_laser_off(edict_t *self);
-extern void target_laser_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void rotating_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void Think_Delay(edict_t *self);
-extern void func_wall_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void Use_Multi(edict_t *ent, edict_t *other, edict_t *activator);
-extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void door_secret_move4(edict_t *self);
-extern void button_return(edict_t *self);
-extern void button_wait(edict_t *self);
-extern void button_done(edict_t *self);
-extern void train_next(edict_t *self);
-extern void train_wait(edict_t *self);
-extern void train_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void Move_Calc(edict_t *ent, vec3_t dest, void (*func)(edict_t *));
-extern void AngleMove_Calc(edict_t *ent, void (*func)(edict_t *));
-extern void door_use_areaportals(edict_t *self, qboolean open);
-extern void door_hit_top(edict_t *self);
-extern void door_hit_bottom(edict_t *self);
-extern void plat_hit_top(edict_t *self);
-extern void plat_hit_bottom(edict_t *self);
-extern void SelectSpawnPoint(const edict_t *ent, vec3_t origin,
-	vec3_t angles);
-extern void door_go_down(edict_t *self);
-extern void plat_go_up(edict_t *self);
-extern void plat_go_down(edict_t *self);
-extern void monster_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void monster_start_go(edict_t *self);
-extern void func_object_touch(edict_t *self, edict_t *other,
-	const cplane_t *plane, const csurface_t *surf);
-extern void func_timer_think(edict_t *self);
-extern void hurt_touch(edict_t *self, edict_t *other,
-	const cplane_t *plane, const csurface_t *surf);
-extern void misc_viper_bomb_prethink(edict_t *self);
-extern void misc_viper_bomb_touch(edict_t *self, edict_t *other,
-	const cplane_t *plane, const csurface_t *surf);
-extern void misc_satellite_dish_think(edict_t *self);
-extern void misc_banner_think(edict_t *ent);
-extern void misc_eastertank_think(edict_t *self);
-extern void misc_easterchick_think(edict_t *self);
-extern void misc_easterchick2_think(edict_t *self);
-extern void commander_body_drop(edict_t *self);
-extern void commander_body_think(edict_t *self);
-extern void target_explosion_explode(edict_t *self);
-extern void target_earthquake_restore(edict_t *self, float wait_left,
-	float mid_left);
 
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32

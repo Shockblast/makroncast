@@ -17,14 +17,6 @@
 
 #include "savegame_vmu.h"
 
-extern void barrel_explode(edict_t *self);
-extern void BossExplode(edict_t *self);
-extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
-extern void train_next(edict_t *self);
-extern void Think_Delay(edict_t *self);
-extern void target_lightramp_think(edict_t *self);
-extern void commander_body_drop(edict_t *self);
-extern void commander_body_think(edict_t *self);
 
 /* Build scratch (permanent BSS). It must not live in the managed heap:
    Zone runs near-full on DC during map loads (power2 peak ~2543/2560 KiB),
@@ -324,7 +316,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		return 0;
 	}
 
-	strcpy(s.spawnpoint, game.spawnpoint);
+	Q_strlcpy(s.spawnpoint, game.spawnpoint, sizeof(s.spawnpoint));
 
 	for (i = 0; i < itemcount; i++)
 	{
