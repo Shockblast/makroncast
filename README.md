@@ -72,6 +72,27 @@ reference (headers, upstream sources and game assets) and is never compiled.
 > add CPU cost during animation. MD2 remains the default; use `--mcmd2` when
 > RAM is the constraint, accepting the CPU trade-off.
 
+## Screenshots
+
+Running on real Dreamcast hardware connected to a CRT TV (native PowerVR
+renderer, AICA audio and VMU LCD output):
+
+<p align="center">
+  <img src="screenshots/hardware-controllers-vmu.webp" alt="Dreamcast controllers with VMU LCD icons" width="45%">
+  <img src="screenshots/hardware-tv-gameplay-controller.webp" alt="Quake II gameplay on a CRT TV with a Dreamcast controller" width="45%">
+</p>
+<p align="center">
+  <img src="screenshots/vmu-id-logo.webp" alt="Dreamcast VMU LCD showing the id logo" width="20%">
+  <img src="screenshots/vmu-idle-q2-logo.webp" alt="Dreamcast VMU LCD idle animation" width="20%">
+</p>
+<p align="center">
+  <img src="screenshots/hardware-tv-gameplay-1.webp" alt="Quake II gameplay on a CRT TV" width="45%">
+  <img src="screenshots/hardware-tv-gameplay-2.webp" alt="Quake II gameplay on a CRT TV" width="45%">
+</p>
+<p align="center">
+  <img src="screenshots/hardware-tv-flares.webp" alt="Quake II light flares on a CRT TV" width="60%">
+</p>
+
 ## Requirements
 
 - **Python 3** — required to run `./mkdc` (the wrapper invokes
