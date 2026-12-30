@@ -810,6 +810,37 @@ different/newer (`reference/KallistiOS` `06c34108...`, `reference/sh4zam`
   kernel stack), and post-pool heap growth relies on the audited ~0
   growth (watch `mem_peaks`).
 
+## Backend/HAL Boundary Rules
+
+`src/backends/` is the single source of truth for interaction with the
+operating system, platform APIs and external libraries:
+
+- Outside `src/backends/` do not include platform headers (`<kos.h>`,
+  `<dc/...>`, `<windows.h>`, `<sys/stat.h>`, `<SDL...>`, `<GL/...>`, etc.)
+  and do not call `fopen/fclose/fread/fwrite/fseek/ftell/fflush/fprintf/
+  fputs/fgets`, `stat`, `getenv/setenv`, `time/localtime`, `pvr_*`, `kos_*`,
+  `thd_*` or `mutex_*` directly. Use the HAL/bridge (`IO_*`, `Sys_*`,
+  `MEM_*`, `CPU_*`, `NET_*`, `SND_*`, `Display_*`/`GFX_*`).
+- File I/O in common code goes through `hal_fs.h` (`IO_FOpen`, `IO_FRead`,
+  `IO_FWrite`, `IO_FSeek`, `IO_FTell`, `IO_FClose`, `IO_FFlush`); formatted
+  helpers `Q_FWritef` and `Q_FGets` live in `shared.c`. Do not mix stdio
+  functions with `IO_FOpen` handles (on DC the handle is an encoded fd).
+- `clientserver.c`/`cvar.c`/`frame.c` use the `FS_Log*` and
+  `FS_GetWritePath` backend helpers; platform-specific buffering policy lives
+  in `fs_dc.c`/`fs_pc.c`.
+- Backend capability queries (`SND_PreferCookedAdpcm`, `SND_HasLongSfxStream`,
+  `SND_OverlapVoices`, `SND_NativeAdpcm`, etc.) keep platform branches out of
+  engine sound code.
+- Use `Q_strlcpy`/`Q_strlcat`/`Com_sprintf`/`snprintf`; never raw
+  `strcpy/strcat/sprintf/vsprintf/gets`.
+- `./mkdc lint` enforces these checks via `lint/guardrails.py` (backend
+  boundary + unsafe strings + platform-ifdef report). `./mkdc ci` runs the
+  full local test suite used by GitHub Actions.
+- Platform `#ifdef`s for pure product/UI differences may remain, but they must
+  not contain system/API calls; classify new ones explicitly in review.
+
+---
+
 ## Code Style
 - No anonymous (bare `{}`) blocks to scope locals mid-function or inside
   `case` labels: declare all locals at the top of the function, next to the
@@ -944,9 +975,10 @@ and after touching physics/prediction/message code.
   twiddled at load (`pvr_txr_load_ex`) so REPEAT works; the translucent
   world/water pass uses MODULATEALPHA so vertex alpha (TRANS33=0.33,
   TRANS66=0.66, like GL) drives blending.
-- **Duplicate symbols**: `-Wl,--allow-multiple-definition` lets a stub
-  shadow real code by link order.
-  One definition per symbol; check `objs_*.mk` order when in doubt.
+- **Duplicate symbols**: do NOT use `-Wl,--allow-multiple-definition`; it
+  lets a stub shadow real code by link order. One definition per symbol;
+  check `objs_*.mk` order when in doubt. The link must stay clean without
+  the flag.
 - **Cull-vs-project**: if `r_cull 0` fixes disappearing surfaces, the
   frustum planes (built via `CPU_*` SH-4 paths) disagree with the
   projection — compare against the `cpu_pc.c` reference implementation
