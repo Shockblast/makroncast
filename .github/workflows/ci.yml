@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install Python dependencies
+        run: pip install -r stuff/tools/requirements.txt
+      - name: Run host CI (lints, VMU/ADPCM/model tests)
+        run: ./mkdc ci
+
+  build:
+    # Optional self-hosted runner with Podman + the KOSAIO container
+    # (set repository variable MKDC_SELFHOSTED=1 to enable).
+    if: vars.MKDC_SELFHOSTED == '1'
+    runs-on: [self-hosted, kosaio]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build PC64 and Dreamcast debug
+        run: ./mkdc ci --build

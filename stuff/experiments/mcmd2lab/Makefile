@@ -18,7 +18,7 @@ fanstrip_verify: fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
 	$(CC) $(CFLAGS) -DPLATFORM_PC -DFANSTRIP_DEBUG -I../../.. -I../../../src -I../../../yquake2/src -o $@ fanstrip_verify.c ../../../src/backends/video/models/fanstrip.c
 
 validate_check: validate_check.c ../../../src/backends/video/models/model_validate.c ../../../src/backends/video/models/model_validate.h
-	$(CC) $(CFLAGS) -DPLATFORM_PC -I../../.. -I../../../src -I../../../yquake2/src -o $@ validate_check.c ../../../src/backends/video/models/model_validate.c
+	$(CC) $(CFLAGS) -DPLATFORM_PC -DWITH_MCMD2 -I../../.. -I../../../src -I../../../yquake2/src -o $@ validate_check.c ../../../src/backends/video/models/model_validate.c
 
 # P2 load-validation gate: synthetic corrupt MD2/MCMD cases (--self) plus
 # every model in the live mirror + staging tree must be accepted.

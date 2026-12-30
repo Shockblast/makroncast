@@ -81,6 +81,11 @@ def main():
     if cmd == "lint":
         from lint.vectypes import cmd_lint
         cmd_lint(args)
+        from lint.guardrails import cmd_lint_guardrails
+        cmd_lint_guardrails(args)
+    elif cmd == "lint-guardrails":
+        from lint.guardrails import cmd_lint_guardrails
+        cmd_lint_guardrails(args)
     elif cmd == "lint-menu":
         from lint.menulint import cmd_lint_menu
         cmd_lint_menu(args)
@@ -93,6 +98,9 @@ def main():
     elif cmd == "status":
         from status.engine import cmd_status
         cmd_status(args)
+    elif cmd == "ci":
+        from ci.engine import cmd_ci
+        cmd_ci(args)
 
     # ── Build commands ──
     elif cmd == "dc":
@@ -483,7 +491,7 @@ def show_help():
     print("  dc, pc, clean")
     print()
     print("Check commands:")
-    print("  lint, lint-menu, lint-headers, doctor, status")
+    print("  lint, lint-guardrails, lint-menu, lint-headers, doctor, status, ci")
     print()
     print("Run commands:")
     print("  runpc, rundc, shell")
