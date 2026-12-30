@@ -11,74 +11,61 @@ console's **SH-4 CPU**, **PowerVR2 GPU** and **16 MB of RAM**, while keeping a
 PC build for development.
 
 All engine code lives in `src/`. Upstream Yamagi Quake II is not vendored in
-this repository; the codebase is self-contained and nothing external is compiled.
+this repository.
+
+## Status
+
+- **Single-player campaign:** playable from start to finish on real Dreamcast
+  hardware (16 MB console, CRT output).
+- **Save/load:** works, using the VMU.
+- **Multiplayer:** not working yet.
+- **Known limitations:** music streaming from an SD card can stutter; GDEMU
+  music playback is untested.
+
+<p align="center">
+  <img src="screenshots/hardware-tv-the-end.webp" alt="Quake II 'THE END' screen on a CRT TV next to a Dreamcast console" width="35%">
+</p>
 
 ## Features
 
-- **Native PowerVR renderer (default)**: purpose-built TA submission with
-  strip discipline, near-plane clipping, vertex-buffer pressure handling,
-  multiple per-`r_dynamic` world dlight paths, palette RAM banks/custom
-  palettes, twiddled texture uploads, PVR textures with VQ/raw formats,
-  Q3-style additive dlights, light flares with staggered LOS traces, blob
-  shadows, sky/warp effects and UI atlas rendering.
-- **GLdc fallback + PC OpenGL build**: the GL renderer remains available for
-  Dreamcast (`--rend gldc`) and as a desktop development build (`./mkdc pc`).
-- **SH-4 performance work**: SH4ZAM vector/math paths, Store Queue accelerated
-  memory zero/copy/VRAM uploads, SH-4-aware fast paths (FPU PR=0 discipline,
-  SH-4 safe clipping/math), cache-conscious streaming and culling, and
-  minimal-overhead render paths tuned against hardware metrics.
-- **Memory architecture for 16 MB (and 32 MB upgrades)**: Yamagi's zone
-  allocator is replaced by the **ramcast** allocator with fixed islands
-  (`StaticPool`, `ManagedHeap`, `HunkPool`), tagged allocations and SH-4
-  store-queue operations. RAM is detected at boot and island sizes scale
-  automatically for both 16 MB consoles and 32 MB RAM-upgraded units. Map,
-  model and audio residency are streamed/resident by budget, BSS and
-  game-thread stack were trimmed (32 KB game stack with overflow detector),
-  and debug builds expose memory/VRAM/heap metrics.
-- **Cooked assets tailored for Dreamcast**:
-  - maps as streamed `MCB1` `.mcbsp` (per-section seeking, no whole-file
-    buffer; raw `.bsp` only for bench/dev maps);
-  - animated models as MD2 by default, with optional compressed `MCMD2`
-    `.mcmd2` containers (`--mcmd2`) that store animation frames compactly and
-    decode them on demand, cutting model *residency* to roughly 65% of MD2 at
-    a significant CPU cost (see the trade-off warning below);
-  - textures as PVR (VQ/raw, `MKOO` original-dims chunk, palette handling);
-    duplicate textures are deduplicated into `textures/cmon/`; UI atlas,
-    glow masks/lists and flare data are pre-baked;
-  - audio as IMA ADPCM (4-bit AICA format), video as RoQ, and assets packed
-    for the Dreamcast's PAK-only runtime (no PK3/ZIP overhead).
-- **Audio**: native **AICA** backend (default on DC) using KOS `snd_sfx_*` and
-  hardware ADPCM decoding; gapless music/cinematic streaming through
-  `snd_stream` (music I/O runs on the game thread by default for SD/SCIF
-  safety, with an optional 16 KB I/O thread via `s_music_iothread 1`); shuffle
-  modes pre-open/prefetch the next track incrementally and switch at EOF
-  without stopping the AICA; a long-SFX stream pool for sounds beyond the
-  65534-sample AICA limit; ALDC OpenAL fallback or silent `off`. PC uses
-  desktop OpenAL.
-- **VMU integration**: compact per-map checkpoints (`MKQ2U` / `MKVL` container,
-  ~10 KB per save, one VMU block) instead of multi-MB `.sav` dumps, written
-  asynchronously so the game stays responsive; animated VMS save icon; VMU LCD
-  display support (id logo, scrolling Quake II logo and default idle
-  animation). Classic saves remain opt-in via `--with-q2save`.
-- **Dreamcast platform integration**: native Maple pad/keyboard/mouse input
-  (SDL2 fallback), lazy network initialization (BBA / LAN / W5500 / PPP modem /
-  SCIF, no boot-time DHCP stall), direct-boot CDI packaging, debugging over
-  SD/serial, debug-only reports/metrics/overlays, in-game dev menu and SH-4
-  lint.
-- **Dev tooling and PC support**: `./mkdc` pipeline (`unpack` → `cook` →
-  `sync` → `cdi` → `runpc`/`rundc`), incremental asset views, minimal
-  quick-test tree, in-game flare editor (PC), experiment labs
-  (`mcmd2lab`, `mcbsplab`, `vmulab`, `bsplab`, `pvrlab`, `sdlab`) and a
-  debugger-friendly PC build.
+- **Complete single-player campaign with VMU saves:** compact per-map
+  checkpoints (`MKQ2U` / `MKVL`, ~10 KB each, one VMU block), animated VMS save
+  icon and VMU LCD icons; classic `.sav` saves remain opt-in via
+  `--with-q2save`.
+- **Native PowerVR renderer (default):** purpose-built TA submission with
+  strip discipline, near-plane clipping, lightmaps/dlights, light flares, blob
+  shadows, sky/warp effects and UI atlas rendering; GLdc fallback on Dreamcast
+  and an OpenGL PC build for development.
+- **Native AICA audio:** hardware ADPCM SFX, gapless music/cinematic streaming,
+  a long-SFX stream pool beyond the AICA 65534-sample limit, ALDC OpenAL
+  fallback or silent `off`; desktop OpenAL on PC.
+- **Dreamcast platform integration:** native Maple pad/keyboard/mouse input
+  (optional SDL2 fallback), direct-boot CDI or loose-SD loading, and lazy
+  network-stack initialization (networking code exists, but multiplayer is not
+  playable yet).
+- **16 MB-first memory design:** ramcast allocator with fixed islands and
+  tagged allocations, automatic scaling for 32 MB RAM upgrades, streamed maps
+  and budgeted model/audio residency.
+- **Cooked Dreamcast assets:** streamed `MCB1` maps, MD2 animated models by
+  default (optional experimental `MCMD2` containers — not recommended, see
+  below), PVR textures, IMA ADPCM audio, RoQ video and PAK-only runtime
+  packing.
+- **Dev tooling and PC support:** `./mkdc` pipeline (`unpack` → `cook` →
+  `sync` → `cdi` → `runpc`/`rundc`), in-game flare editor (PC), debug
+  reports/metrics/overlays, SH-4 lint and standalone experiment labs
+  (`mcmd2lab`, `mcbsplab`, `vmulab`, `bsplab`, `pvrlab`, `sdlab`).
 
-> **Warning — MCMD2 trade-off:** MCMD2 (`.mcmd2`) is a compressed model
-> container: animation frames are stored compactly and decoded on demand into
-> a small per-model slot pool instead of keeping full MD2 frames in RAM. It
-> reduces model memory residency to roughly 65% of MD2, but the SH-4 CPU cost
-> of decoding frames during animation outweighs that saving in normal play.
-> **The RAM saving is not worth the CPU cost**: MD2 remains the default and is
-> recommended; treat `--mcmd2` as experimental or for builds genuinely blocked
-> by RAM.
+## Technical highlights
+
+- SH4ZAM vector/math paths, Store Queue accelerated memory zero/copy/VRAM
+  uploads, SH-4-safe clipping/math and cache-conscious streaming/culling.
+- Palette RAM banks/custom palettes, twiddled PVR texture uploads, multiple
+  per-`r_dynamic` world-dlight paths, Q3-style additive dlights and staggered
+  LOS flare traces.
+- Texture deduplication into `textures/cmon/`, pre-baked UI atlas/glow/flare
+  data and SH-4-specific diagnostics: memory/VRAM/PVR/heap metrics overlays,
+  crash/report files to SD, `qconsole.log` and an in-game dev menu.
+- Architecture reference and implementation notes: [`AGENTS.md`](AGENTS.md).
 
 ## Screenshots
 
@@ -103,20 +90,18 @@ renderer, AICA audio and VMU LCD output):
 
 ## Requirements
 
-- **Python 3** — required to run `./mkdc` (the wrapper invokes
-  `stuff/tools/python/makroncast.py`). Install the Python dependencies,
-  including [Pillow](https://python-pillow.org/), with
-  `pip install -r stuff/tools/requirements.txt`.
-- **Linux host** with `podman` installed.
-- A running build container named `KOSAIO` (override with `MKDC_CONTAINER` or
-  `config.local.py`) created by [KOSAIO](https://github.com/Shockblast/kosaio)
-  (**KallistiOS All-In-One**), a container-based toolchain/SDK manager for
-  Dreamcast development. The container provides the KallistiOS toolchain
-  (`sh-elf-gcc`), KOS, kos-ports libraries and Dreamcast utilities;
-  `./mkdc dc`, `./mkdc pc`, `./mkdc cdi` and `./mkdc shell` run inside it via
-  Podman. Known-good container revisions are recorded in `AGENTS.md`
-  under *Known-good DC toolchain snapshot* (KOS `2c95990...`, sh4zam
-  `a177557...`, ramcast `a4bb038...`).
+- **Python 3** with the dependencies in
+  [`stuff/tools/requirements.txt`](stuff/tools/requirements.txt) (`pip install
+  -r stuff/tools/requirements.txt`).
+- **Linux host with Podman.** `./mkdc` runs the build toolchain inside a Podman
+  container and invokes `podman` directly; Docker is not supported.
+- **A running KOSAIO container** named `KOSAIO` (override with
+  `MKDC_CONTAINER` or `config.local.py`). [KOSAIO](https://github.com/Shockblast/kosaio)
+  (**KallistiOS All-In-One**) provides the KallistiOS `sh-elf-gcc` toolchain,
+  KOS, kos-ports libraries and Dreamcast utilities. Provision it once as
+  described in [`docs/setup.md`](docs/setup.md#setting-up-the-kosaio-build-environment);
+  known-good revisions are recorded in [`AGENTS.md`](AGENTS.md) under
+  *Known-good DC toolchain snapshot*.
 - **Quake II game data**: the game is not distributed with Makroncast. Copy the
   **entire `baseq2/` directory** from an original Quake II installation into
   `gamedata/` (so it ends up as `gamedata/baseq2/`); the full tree is required,
@@ -156,108 +141,52 @@ renderer, AICA audio and VMU LCD output):
   pattern, edit/clear `SND_MUSIC_SKIP` in `config.local.py` (the
   cooked/playable format is `.adpcm`; `.ogg` is the source).
 
-- **Helper tools**: provisioned locally under ignored directories or on
-  `PATH`. Their default paths live in `config.py.example`; override them in
-  `config.local.py` or with `MKDC_*` environment variables. Run
-  `./mkdc doctor` to check what is present.
-
-  | Tool | Used for | Obtain / default location |
-  |---|---|---|
-  | **ffmpeg** | Required for cinematics (`CIN → RoQ`) and audio cooking (WAV/OGG → PCM WAV for `wav2adpcm`, optional EBU R128 normalization). **Not** used for PNG conversion. | Standard [FFmpeg](https://ffmpeg.org/) build with `idcin` decoding and `roq`/`roqvideo` encoding — official/static GPL builds include them (the repo's tested binary is FFmpeg 7.0.2-static); a distro FFmpeg 8.x was also verified. No Quake-specific build is required, though older/minimal builds without `idcin`/`roq` need a different one. Auto-detected from `PATH`, falling back to `stuff/tools/bin/ffmpeg` (`FFMPEG_PATH`; override in `config.local.py` or `MKDC_FFMPEG_PATH`). Not needed for PC-only DXT texture cooking or pure compilation. |
-  | **Compressonator CLI** (optional) | PC DDS/DXT1/DXT5 texture compression (`cook --dxt` / `cook --pc`). **Not** required for Dreamcast builds; the PC engine can also run with native WAL/PCX textures without DDS cooking. Not a replacement for `ffmpeg`; not used for PVR or PNG decoding. | [AMD GPUOpen Compressonator](https://github.com/GPUOpen-Tools/compressonator) CLI; default `stuff/pc/tools/compressonatorcli/compressonatorcli-bin` (`CMPCLI_PATH`). Only needed when you explicitly want PC DDS/DXT textures. |
-  | **pvrtex** | PNG → Dreamcast `.pvr`/`.dt` texture encoding (`cook --pvr`). | KallistiOS utility (`utils/pvrtex`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/pvrtex`, `PATH`, or `MKDC_PVRTEX` override. Falls back to raw stride output if unavailable. |
-  | **wav2adpcm** | PCM WAV → AICA 4-bit ADPCM (`cook --adpcm`). | KallistiOS utility (`utils/wav2adpcm`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/wav2adpcm` (`WAV2ADPCM_PATH`) or `PATH`. |
-  | **mkdcdisc** | Dreamcast CDI packaging (`./mkdc cdi`). | [simulant/mkdcdisc](https://gitlab.com/simulant/mkdcdisc): uses the `KOSAIO` container binary when it supports the required modern CLI flags, otherwise skips it and uses `stuff/dreamcast/tools/mkdcdisc`, `stuff/tools/bin/mkdcdisc` or `PATH`. |
-  | **Emulators** (optional) | `./mkdc rundc` launch/debug: Flycast (default; CDI), Nitrocast, nulldc3, Deecy; `dc-tool-ser` for Deecy dcload. | Configure paths in `config.local.py` (see `config.py.example`). Not needed to compile or package a CDI. |
-
-- `gldc` and `aldc` builds additionally need their GLdc/ALDC headers and
-  libraries available to the container; the default `pvr` + `aica` path only
-  needs the standard KOS toolchain.
-
-  > **Warning — GLdc/ALDC RAM overhead:** `gldc` and `aldc` are optional
-  > compatibility/fallback paths and consume more RAM than the default
-  > `pvr` + `aica` build, leaving less memory available for game/map data.
-  > Prefer `pvr` + `aica` (especially on 16 MB consoles).
-
-- **PC builds**: the desktop SDL2, OpenAL, zlib, libcurl and OpenGL
-  development libraries (64-bit and 32-bit multilib) must be installed and
-  compiled **inside the KOSAIO container**, not on the host. The KOSAIO image
-  normally provisions them, so `./mkdc pc` and `./mkdc pc --arch 32` work out
-  of the box; `ramcast`'s Linux PC libraries are built there too by
-  `kosaio install ramcast`. If something is missing, inspect the available
-  tools/libraries with `kosaio list`, then install/refresh them inside KOSAIO
-  (see the setup commands above). Building PC outside KOSAIO requires those
-  development packages in that environment.
+- **Helper tools** (`ffmpeg`, `pvrtex`, `wav2adpcm`, `mkdcdisc`, optional
+  emulators/Compressonator): `./mkdc doctor` reports what is available; paths
+  and fallbacks are listed in [`docs/setup.md`](docs/setup.md#helper-tools).
+- **PC builds**: run inside the KOSAIO container, which normally provides the
+  SDL2, OpenAL, zlib, libcurl and OpenGL development libraries (64-bit and
+  32-bit multilib) plus `ramcast`'s PC libraries. The PC RoQ path compiles the
+  sibling `../reference/libdreamroq` checkout (`DREAMROQ_DIR`); see
+  [`docs/setup.md`](docs/setup.md#pc-builds) for details.
+- **Optional backends**: `gldc` and `aldc` additionally need their GLdc/ALDC
+  headers and libraries in the container; the default `pvr` + `aica` path only
+  needs the standard KOS toolchain. Both optional backends consume more RAM
+  than PVR + AICA — prefer the default on 16 MB consoles.
 
 > **Not included in this project:** no KOS binaries, precompiled libraries,
 > emulators, or console BIOS/firmware are distributed in this repository.
 > The KOS toolchain and prebuilt libraries (for example inside `KOSAIO`) and
 > any emulator/BIOS files must be provisioned separately by the user.
 
-### Setting up the KOSAIO build environment
-
-If you do not already have a `KOSAIO` container, provision it once:
-
-1. Install **Podman** (or Docker) on Linux.
-2. Clone and set up [KOSAIO](https://github.com/Shockblast/kosaio) following
-   the instructions in its README. From the **KOSAIO checkout** (not this
-   repository): copy `kosaio.cfg.template` to `kosaio.cfg`, set
-   `PROJECTS_HOST_DIR` to the directory containing this repository and
-   `CONTAINER_NAME="KOSAIO"` (or override the name with `MKDC_CONTAINER` /
-   `config.local.py`), run `./kosaio-setup.sh` to build the image and create
-   the container, then `./kosaio-shell` to enter it. The `kosaio` host wrapper
-   is also installed on `PATH` by the setup script.
-3. Inside the KOSAIO container, install the toolchain and libraries used by
-   Makroncast:
-
-   ```sh
-   kosaio clone kos
-   # optional: kosaio config kos to pick the KOS branch/config
-   kosaio build kos-chain      # SH-4 toolchain (slow)
-   kosaio build kos            # KallistiOS libraries
-   kosaio clone kos-ports
-   kosaio install sh4zam
-   kosaio install libzip
-   kosaio install libdreamroq
-   kosaio install ramcast
-   ```
-
-   `kosaio build kos-chain` and `kosaio build kos` are the long steps (they
-   build GCC and KOS). `libdreamroq` is needed for Dreamcast RoQ playback; the
-   other libraries are the ones linked by the engine. KOSAIO installs
-   dependencies and builds everything inside the container; use `kosaio list`
-   to see available tools/libraries and their status (`kosaio info <id>` for
-   details). To
-   install or refresh the container's system development packages — including
-   the desktop SDL2/OpenAL/zlib/libcurl/GL libraries used by PC builds — run:
-
-   ```sh
-   kosaio list
-   kosaio install-deps system
-   ```
-
-   KOSAIO also offers source-built SDL2 packages (`kosaio install sdl2` and
-   `kosaio install sdl2-32`), but Makroncast's default Makefile links the
-   system SDL2 via `$(KOSAIO_MK)/sdl2-std*.mk`.
-4. Back on the host, verify the environment with `./mkdc doctor`.
-
 ## Quick Start
+
+### Get the source and prerequisites
+
+```sh
+git clone https://github.com/Shockblast/makroncast.git
+cd makroncast
+pip install -r stuff/tools/requirements.txt
+```
+
+Then:
+
+1. Provision the KOSAIO container once
+   ([`docs/setup.md`](docs/setup.md#setting-up-the-kosaio-build-environment)).
+2. Copy the original Quake II `baseq2/` directory to `gamedata/baseq2/`.
+3. Verify the environment with `./mkdc doctor`.
 
 ### First full Dreamcast build
 
 ```sh
-# 1. Copy the entire original Quake II baseq2/ directory to gamedata/baseq2/
-#    (including optional music/), then verify the setup:
-./mkdc doctor
-
-# 2. Extract PAKs + curated q2stuff into gamedata/assets/ (staging):
+# 1. Extract PAKs + curated q2stuff into gamedata/assets/ (staging):
 ./mkdc unpack
 
-# 3. Cook the DC assets (textures/PVR, UI atlas, ADPCM audio, RoQ, MCBSP,
+# 2. Cook the DC assets (textures/PVR, UI atlas, ADPCM audio, RoQ, MCBSP,
 #    flares, glow data and fanstrip):
 ./mkdc cook --dc
 
-# 4. Compile, populate the run mirror and package the CDI:
+# 3. Compile, populate the run mirror and package the CDI:
 ./mkdc dc --release
 ./mkdc sync
 ./mkdc cdi --release
@@ -290,15 +219,14 @@ and enable the **Homebrew** and **IP.BIN Cut** options.
 > poll-sized reads to avoid a synchronous prefill burst, but that does not fix
 > sustained SD underruns. Music playback on GDEMU has not been tested yet.
 
-### Optional MCMD2 containers (experimental, not recommended)
+### Experimental: MCMD2 containers (not recommended)
 
-MCMD2 (`.mcmd2`) is an alternative cooked format for animated models:
-animation frames are compressed (per-file lossless or quantized profile) and
-decoded on demand into a small per-model LRU slot pool at runtime, trading RAM
-residency (roughly 65% of MD2) for CPU work. **It is not worth it for normal
-Dreamcast builds** — the decode cost during animation costs more than the
-memory saved, so MD2 remains the default and recommended format. The commands
-below are only for experiments or RAM-bound special cases:
+MCMD2 (`.mcmd2`) is an alternative compressed format for animated models:
+frames are stored compactly (per-file lossless or quantized profile) and
+decoded on demand into a small per-model LRU slot pool. It cuts model residency
+to roughly 65% of MD2, but the SH-4 decode cost outweighs the RAM saved in
+normal play. **MD2 remains the default and recommended format**; `--mcmd2` is
+only for experiments or RAM-bound special cases:
 
 ```sh
 ./mkdc cook --mcmd2
@@ -343,24 +271,6 @@ setup is outside the scope of this project.
 Use `--release`, `--arch 32`, `--editor` (in-game flare editor) or `--mcmd2`
 with `./mkdc pc` as needed.
 
-### Incremental recipes
-
-```sh
-# Re-cook audio and re-sync only audio.
-./mkdc cook --adpcm && ./mkdc sync --only audio
-
-# Re-bake one map and sync maps/models.
-./mkdc cook --mcbsp --force --name base1 && ./mkdc sync --only maps,models
-
-# Clean stale files from the DC mirror; also remove PC-only formats.
-./mkdc sync --prune
-./mkdc sync --prune-other
-
-# Inspect what is built / check the environment.
-./mkdc status
-./mkdc doctor
-```
-
 ## Build Variants
 
 | Platform | Renderer | Sound | Command | Binary name |
@@ -375,68 +285,24 @@ with `./mkdc pc` as needed.
   (`<mode>` = `debug`). Pass `--release` to build the `_release` variant (or
   `--debug` to be explicit). `./mkdc cdi` also packages the debug ELF by
   default; pass `--release` for the release CDI.
+- **`aldc` naming:** the `aldc` OpenAL fallback keeps the legacy suffix-less
+  binary name; `aica` and `off` append `_aica` / `_off` so variants coexist.
 
 Other opt-ins:
 
-- `--mcmd2`: compile MCMD2 support and package `.mcmd2` assets.
+- `--mcmd2`: compile experimental MCMD2 support and package `.mcmd2` assets
+  (not recommended; see above).
 - `--with-q2save`: include classic `.sav` save/load support.
 - `--rend`/`--snd` are accepted by `dc` and `cdi`; `pc` is GL-only.
 
-## `./mkdc` Commands
+## Documentation
 
-| Group | Commands | Purpose |
-|---|---|---|
-| Build | `dc`, `pc`, `clean` | Compile engine variants and clean artifacts |
-| Assets | `unpack`, `cook`, `dedup`, `sync`, `cdi`, `strip` | Staging, conversion, mirror sync and CDI packaging |
-| Check | `lint`, `lint-menu`, `lint-headers`, `doctor`, `status` | SH-4/menu/header lint and environment/mirror diagnostics |
-| Run | `runpc`, `rundc`, `shell` | Launch the PC game/emulators or open the build container |
-
-Per-command flags and examples: `./mkdc <command> --help`. A typical pipeline is:
-
-```
-gamedata/baseq2/ --unpack--> gamedata/assets/ --cook--> cooked staging
-    --sync--> gamedata/quake2/ (run mirror)     --cdi--> release/*.cdi
-```
-
-- `gamedata/assets/` is the **staging** directory (cook inputs and outputs).
-- `gamedata/quake2/` is the **single run mirror** shared by DC and PC views;
-  debug and release binaries coexist with `_debug`/`_release` suffixes.
-- `gamedata/minimal/` is the persistent minimal quick-test tree.
-- `release/` holds the generated CDI images; `build/` holds objects/binaries.
-
-## Configuration
-
-- **Makefile build options**: copy `config.mk.example` to `config.mk` (local,
-  gitignored) and edit platform, `SND_BACKEND`, `USE_ROQ`, `USE_CURL`, RAM,
-  serial, ramcast or MCMD2 options. If `config.mk` is absent, the Makefile
-  falls back to `config.mk.example`.
-- **Python toolchain options**: defaults live in `config.py.example`; override
-  locally in `config.local.py` (gitignored), or via `MKDC_*` environment
-  variables (for example `MKDC_CONTAINER`, `MKDC_PROJECT_DIR`). This covers
-  container setup, tool/emulator paths, texture/sound/video conversion
-  defaults and CDI metadata.
-- `config.mk` and `config.local.py` are intentionally not tracked.
-- Source license headers follow upstream provenance (`Id Software` → `Yamagi`
-  → `Makroncast`) and are tracked in
-  `stuff/dreamcast/headers_provenance.json`; check them with
-  `./mkdc lint-headers`.
-
-## Layout
-
-- `src/` — engine: `client/`, `server/`, `game/`, `common/`, `backends/`
-  (HAL: cpu, filesystem, input, net, os, ram, sound, system, video), `editor/`
-  (PC-only flare editor).
-- `stuff/tools/python/` — the `./mkdc` toolchain (build, run, cook, sync, cdi,
-  lint, doctor, status).
-- `stuff/experiments/` — standalone reference labs: `mcmd2lab/`, `mcbsplab/`,
-  `vmulab/`, `bsplab/`, `pvrlab/`, `sdlab/`.
-- `stuff/q2stuff/` — curated assets: menus/cfgs, flare JSONs, blob-shadow
-  model, crosshair, glow inputs, spinner2, quake_sound, VMU icons.
-- `stuff/dreamcast/` + `stuff/pc/` — per-platform manifests and ignored local
-  tool/emulator provisioning.
-- `screenshots/` — hardware photos used by this README.
-
-See `AGENTS.md` for the architecture reference and implementation details.
+- [`docs/setup.md`](docs/setup.md) — KOSAIO provisioning, helper tools, PC
+  build environment and configuration.
+- [`docs/mkdc.md`](docs/mkdc.md) — `./mkdc` command reference, incremental
+  recipes and directory layout.
+- [`AGENTS.md`](AGENTS.md) — architecture, format specs and implementation
+  notes.
 
 ## Credits & Acknowledgments
 
