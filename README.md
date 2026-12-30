@@ -409,3 +409,11 @@ as Yamagi Quake II. See [LICENSE](LICENSE) for the full license text.
 Third-party components, external libraries, reference ports/tools and their
 licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), with
 applicable license texts in [LICENSES/](LICENSES/).
+
+## Issues, corrections, and credits
+
+Found a bug, have a question, or spotted an error or missing attribution in the
+licensing/credits information? Please open an issue at
+[Shockblast/makroncast/issues](https://github.com/Shockblast/makroncast/issues).
+Corrections and missing credits are welcome; for licensing or attribution
+mistakes, please include the file path and details so they can be reviewed.
