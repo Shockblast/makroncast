@@ -9,10 +9,9 @@ asset containers (MCBSP maps, MCMD2 models) that fit the console's 16 MB RAM.
 
 ## Architecture: Standalone Codebase
 
-**All source code lives in `src/`.** No objects are compiled from `yquake2/src/`.
-The yquake2 submodule remains only for:
-- Reference headers (included via `-I` paths for compatibility)
-- Tooling references (documentation, build scripts, game assets)
+**All source code lives in `src/`.** Upstream Yamagi Quake II is not vendored
+in this repository (the old `yquake2/` submodule was removed); nothing is
+compiled from external engine trees.
 
 ### Mirror Layout
 
@@ -686,7 +685,6 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 ---
 
 ## Key Components & Files
-- **`yquake2/`**: Upstream source (submodule, no longer compiled). Kept for reference headers, tooling, and game assets.
 - **`src/`**: All Makroncast source code (`client/`, `server/`, `game/`, `common/`, `backends/`, `editor/` — PC-only flare editor).
 - **`objs_common.mk` / `objs_pc.mk` / `objs_dreamcast.mk`**: Source-to-object mapping (shared / PC / DC).
 - **`config.mk`**: Build configuration (platform, sound backend, ROQ/curl, RAM, serial, ramcast options).

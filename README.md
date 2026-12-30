@@ -10,8 +10,8 @@ formats, saves, networking, diagnostics and tooling were reworked around the
 console's **SH-4 CPU**, **PowerVR2 GPU** and **16 MB of RAM**, while keeping a
 PC build for development.
 
-All engine code lives in `src/`. The `yquake2/` submodule is kept only as a
-reference (headers, upstream sources and game assets) and is never compiled.
+All engine code lives in `src/`. Upstream Yamagi Quake II is not vendored in
+this repository; the codebase is self-contained and nothing external is compiled.
 
 ## Features
 
@@ -424,7 +424,6 @@ gamedata/baseq2/ --unpack--> gamedata/assets/ --cook--> cooked staging
 - `stuff/dreamcast/` + `stuff/pc/` — per-platform manifests and ignored local
   tool/emulator provisioning.
 - `screenshots/` — hardware photos used by this README.
-- `yquake2/` — upstream submodule used only as reference.
 
 See `AGENTS.md` for the architecture reference and implementation details.
 
