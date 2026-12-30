@@ -77,6 +77,7 @@ renderer, AICA audio and VMU LCD output):
   <img src="screenshots/hardware-tv-gameplay-controller.webp" alt="Quake II gameplay on a CRT TV with a Dreamcast controller" width="45%">
 </p>
 <p align="center">
+  <img src="screenshots/hardware-tv-the-end.webp" alt="Quake II 'THE END' screen on a CRT TV next to a Dreamcast console" width="20%">
   <img src="screenshots/vmu-id-logo.webp" alt="Dreamcast VMU LCD showing the id logo" width="20%">
   <img src="screenshots/vmu-idle-q2-logo.webp" alt="Dreamcast VMU LCD idle animation" width="20%">
 </p>
