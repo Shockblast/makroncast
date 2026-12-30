@@ -18,6 +18,12 @@ int      KOS_Stream_Init(void);
 void     KOS_Stream_Shutdown(void);
 
 qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop);
+/* HW-ADPCM shuffle: pre-open/prefetch the next track's first ring chunk
+ * incrementally (spread across polls) so reaching EOF can stream into it
+ * without stopping the AICA or blocking a frame on a synchronous prefill.
+ * Pass NULL/"" to cancel a prepared track. */
+void     KOS_Stream_PrepareNext(const char *filename, qboolean loop);
+qboolean KOS_Stream_TrackSwitched(void); /* one-shot: auto-switch happened */
 qboolean KOS_Stream_TrackEnded(void);
 void     KOS_Stream_Stop(void);
 void     KOS_Stream_Pause(qboolean pause);

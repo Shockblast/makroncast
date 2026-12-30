@@ -99,6 +99,22 @@ static volatile unsigned int stream_gen = 0;
 static volatile unsigned int stream_seq = 0;
 static volatile unsigned int stream_ended_seq = 0;
 static volatile qboolean stream_starting = false;
+static volatile qboolean stream_track_switched = false;
+
+/* Prepared next track for gapless shuffle transitions: opened and its
+ * initial fill chunk (half the SPU ring per channel) is pre-read in small
+ * pieces spread over polls, so reaching EOF in adpcm_hw_cb can feed the
+ * next track directly without stopping the AICA or blocking the frame on
+ * a synchronous prefill. */
+#define HW_PREFETCH_CAP (32 * 1024) /* max ring/ch 32KB => 16KB/ch * 2ch */
+#define HW_PREFETCH_STEP (512)      /* bytes per channel per poll */
+enum hw_next_state {
+	HW_NEXT_NONE = 0,
+	HW_NEXT_OPEN,
+	HW_NEXT_READING,
+	HW_NEXT_READY,
+	HW_NEXT_FAILED
+};
 
 static void stream_mark_eof(int distance_per_ch, int got_per_ch)
 {
@@ -165,11 +181,23 @@ static unsigned int req_seq = 0;
 static qboolean  req_stop = false;
 static qboolean  req_pause_valid = false;
 static qboolean  req_pause = false;
+static qboolean  req_prepare_valid = false;
+static qboolean  req_prepare_loop = false;
+static char      req_prepare_name[MAX_OSPATH];
 static char      req_name[MAX_OSPATH];
 static volatile unsigned int music_epoch = 0;
 
 /* ADPCM music source */
 static adpcm_stream_t hw_stream_obj;
+static adpcm_stream_t hw_next_obj;
+static byte *hw_prefetch_buf = NULL;
+static int hw_prefetch_cap = 0;
+static int hw_prefetch_len = 0;
+static int hw_prefetch_target = 0;
+static qboolean hw_next_open = false;
+static qboolean hw_next_loop = false;
+static enum hw_next_state hw_next_state = HW_NEXT_NONE;
+static char hw_next_name[MAX_OSPATH];
 static adpcm_stream_t *adpcm_stream = NULL;
 
 /* Pending raw samples (cinema): byte ring buffer. Sourced from the hunk
@@ -218,6 +246,143 @@ static int music_bufsize(void)
 }
 
 static qboolean stream_realloc(int bufsize);
+
+/* ------------------------------------------------------------------ */
+/* Prepared next track (HW-ADPCM shuffle gapless transition)           */
+/* ------------------------------------------------------------------ */
+
+/* Caller holds stream_lock. Closes/cancels any prepared next track. */
+static void hw_next_reset_locked(void)
+{
+	if (hw_next_open)
+	{
+		ADPCM_Music_CloseFile(&hw_next_obj);
+		hw_next_open = false;
+	}
+	hw_next_state = HW_NEXT_NONE;
+	hw_next_loop = false;
+	hw_prefetch_len = 0;
+	hw_prefetch_target = 0;
+	hw_next_name[0] = '\0';
+}
+
+/* Caller holds stream_lock. Arms the next-track prefetch (no SD I/O yet;
+ * the open and small reads are spread over subsequent polls). */
+static void hw_next_begin_locked(const char *filename, qboolean loop)
+{
+	hw_next_reset_locked();
+
+	if (!filename || !filename[0])
+	{
+		return;
+	}
+
+	if ((src_mode != SRC_ADPCM_HW) || !active ||
+		!hw_prefetch_buf || (hw_prefetch_cap <= 0))
+	{
+		return;
+	}
+
+	Q_strlcpy(hw_next_name, filename, sizeof(hw_next_name));
+	hw_next_loop = loop;
+	hw_next_state = HW_NEXT_OPEN;
+}
+
+/* Caller holds stream_lock. Advances the next-track prefetch by at most
+ * one small SD read (or the initial open) per poll. */
+static void hw_next_prefetch_locked(void)
+{
+	byte *left, *right;
+	int step, want, got, target;
+
+	if ((hw_next_state != HW_NEXT_OPEN) &&
+	    (hw_next_state != HW_NEXT_READING))
+	{
+		return;
+	}
+
+	if ((src_mode != SRC_ADPCM_HW) || !active || !adpcm_stream)
+	{
+		return;
+	}
+
+	if (!hw_prefetch_buf || (hw_prefetch_cap < 2 * 64))
+	{
+		hw_next_reset_locked();
+		hw_next_state = HW_NEXT_FAILED;
+		return;
+	}
+
+	left = hw_prefetch_buf;
+	right = left + (hw_prefetch_cap / 2);
+
+	if (hw_next_state == HW_NEXT_OPEN)
+	{
+		target = cur_ring_size / 2;
+
+		if (target > (hw_prefetch_cap / 2))
+		{
+			target = hw_prefetch_cap / 2;
+		}
+
+		if (target <= 0)
+		{
+			hw_next_reset_locked();
+			hw_next_state = HW_NEXT_FAILED;
+			return;
+		}
+
+		if (!ADPCM_Music_Init(&hw_next_obj, hw_next_name, 2, 44100))
+		{
+			hw_next_reset_locked();
+			hw_next_state = HW_NEXT_FAILED;
+			return;
+		}
+
+		hw_next_open = true;
+		hw_prefetch_len = 0;
+		hw_prefetch_target = target;
+		hw_next_state = HW_NEXT_READING;
+		return; /* one small step per poll: open now, read next */
+	}
+
+	want = hw_prefetch_target - hw_prefetch_len;
+	if (want <= 0)
+	{
+		hw_next_state = HW_NEXT_READY;
+		return;
+	}
+
+	step = HW_PREFETCH_STEP;
+	if (step > want)
+	{
+		step = want;
+	}
+
+	got = ADPCM_Music_ReadPlanarRaw(&hw_next_obj,
+		left + hw_prefetch_len, right + hw_prefetch_len, step, 0);
+	if (got <= 0)
+	{
+		if (hw_prefetch_len > 0)
+		{
+			/* File shorter than the prefetch target: everything it has
+			 * is already buffered, switch still works (its EOF follows). */
+			hw_next_state = HW_NEXT_READY;
+		}
+		else
+		{
+			hw_next_reset_locked();
+			hw_next_state = HW_NEXT_FAILED;
+		}
+		return;
+	}
+
+	hw_prefetch_len += got;
+	if ((hw_prefetch_len >= hw_prefetch_target) || (got < step))
+	{
+		hw_next_state = HW_NEXT_READY;
+	}
+}
 
 /* ------------------------------------------------------------------ */
 /* Callbacks                                                            */
@@ -351,9 +516,13 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 {
 	int per_ch = (int)(size_req / 2);
 	int got;
+	int need, take;
 	byte *l, *r;
+	byte *pl, *pr;
 
 	(void)hnd;
+	need = take = 0;
+	pl = pr = NULL;
 
 	if (!adpcm_stream || per_ch <= 0)
 		return 0;
@@ -379,16 +548,61 @@ static size_t adpcm_hw_cb(snd_stream_hnd_t hnd, uintptr_t left,
 		stream_loop ? 1 : 0);
 	if (got < per_ch)
 	{
-		/* Read error / short file: silence the uncovered tail so the
-		 * AICA never loops stale scratch audio. With loop disabled this
-		 * is the end of the track: mark it and wait for the queued tail
-		 * to drain before the main thread switches to the next one. */
 		if (got < 0)
 			got = 0;
-		if (!stream_loop)
-			stream_mark_eof(per_ch, got);
-		memset(l + got, 0, per_ch - got);
-		memset(r + got, 0, per_ch - got);
+
+		/* Shuffle mode: if the next track is prepared, use the tail of
+		 * this fill request to start it immediately. The AICA stream
+		 * keeps running (no stop, no silence gap, no ring re-prefill)
+		 * and the prepared file is already open with its first chunk
+		 * in RAM, so this does no big SD read in the frame either. */
+		if (!stream_loop && !stream_starting &&
+			(hw_next_state == HW_NEXT_READY) && hw_next_open &&
+			(hw_prefetch_len > 0))
+		{
+			need = per_ch - got;
+			take = need;
+			if (take > hw_prefetch_len)
+				take = hw_prefetch_len;
+
+			pl = hw_prefetch_buf;
+			pr = pl + (hw_prefetch_cap / 2);
+			memcpy(l + got, pl, take);
+			memcpy(r + got, pr, take);
+
+			ADPCM_Music_CloseFile(&hw_stream_obj);
+			hw_stream_obj = hw_next_obj;
+			Mem_Zero(&hw_next_obj, sizeof(hw_next_obj));
+			hw_next_open = false;
+			adpcm_stream = &hw_stream_obj;
+			if (take < hw_prefetch_len)
+				ADPCM_Music_SeekPos(&hw_stream_obj, take);
+
+			stream_loop = hw_next_loop;
+			stream_eof = false;
+			stream_ended = false;
+			stream_drain_remaining = 0;
+			hw_next_state = HW_NEXT_NONE;
+			hw_next_loop = false;
+			hw_prefetch_len = 0;
+			hw_prefetch_target = 0;
+			hw_next_name[0] = '\0';
+			stream_track_switched = true;
+			got += take;
+		}
+
+		if (got < per_ch)
+		{
+			/* Read error / short file: silence the uncovered tail so the
+			 * AICA never loops stale scratch audio. With loop disabled
+			 * this is the end of the track: mark it and wait for the
+			 * queued tail to drain before the main thread switches to
+			 * the next one. */
+			if (!stream_loop)
+				stream_mark_eof(per_ch, got);
+			memset(l + got, 0, per_ch - got);
+			memset(r + got, 0, per_ch - got);
+		}
 	}
 
 	/* The callback gets P2 (0xA08xxxxx) addresses; spu_memload_sq() wants
@@ -515,6 +729,9 @@ static void music_requests_clear(void)
 	req_seq = 0;
 	req_stop = false;
 	req_pause_valid = false;
+	req_prepare_valid = false;
+	req_prepare_loop = false;
+	req_prepare_name[0] = '\0';
 	mutex_unlock(&req_lock);
 }
 
@@ -541,6 +758,8 @@ static void stream_stop_locked(void)
 	stream_ended = false;
 	stream_drain_remaining = 0;
 	stream_prefill_filled = 0;
+	stream_track_switched = false;
+	hw_next_reset_locked();
 }
 
 /* Start a HW-ADPCM track (open + stream_realloc + prefill); caller holds
@@ -574,11 +793,15 @@ static void music_thread_process_requests(void)
 	qboolean do_stop = false;
 	qboolean do_pause = false;
 	qboolean pause_val = false;
+	qboolean do_prepare = false;
+	qboolean prepare_loop = false;
 	unsigned int epoch;
 	unsigned int seq;
 	char name[MAX_OSPATH];
+	char prepare_name[MAX_OSPATH];
 
 	name[0] = '\0';
+	prepare_name[0] = '\0';
 
 	mutex_lock(&req_lock);
 	epoch = music_epoch;
@@ -593,11 +816,20 @@ static void music_thread_process_requests(void)
 		do_pause = true;
 		pause_val = req_pause;
 	}
+	if (req_prepare_valid) {
+		Q_strlcpy(prepare_name, req_prepare_name,
+			sizeof(prepare_name));
+		prepare_loop = req_prepare_loop;
+		do_prepare = true;
+	}
 	req_play = false;
 	req_loop = false;
 	req_seq = 0;
 	req_stop = false;
 	req_pause_valid = false;
+	req_prepare_valid = false;
+	req_prepare_loop = false;
+	req_prepare_name[0] = '\0';
 	mutex_unlock(&req_lock);
 
 	if (do_play) {
@@ -632,6 +864,13 @@ static void music_thread_process_requests(void)
 		}
 		mutex_unlock(&stream_lock);
 	}
+
+	if (do_prepare) {
+		mutex_lock(&stream_lock);
+		if (epoch == music_epoch)
+			hw_next_begin_locked(prepare_name, prepare_loop);
+		mutex_unlock(&stream_lock);
+	}
 }
 
 /* Music I/O thread: only the AICA hardware-ADPCM path (SRC_ADPCM_HW) is
@@ -658,6 +897,7 @@ static void *music_io_thread(void *param)
 					vol_dirty = false;
 			}
 			snd_stream_poll(stream_hnd);
+			hw_next_prefetch_locked();
 		}
 		mutex_unlock(&stream_lock);
 		thd_sleep(MUSIC_THREAD_SLEEP_MS);
@@ -698,11 +938,23 @@ int KOS_Stream_Init(void)
 		return -1;
 	}
 
+	if (!hw_prefetch_buf)
+	{
+		hw_prefetch_buf = (byte *)Mem_AllocTagged(HW_PREFETCH_CAP,
+			TAG_GLOBALS);
+		if (hw_prefetch_buf)
+			hw_prefetch_cap = HW_PREFETCH_CAP;
+	}
+	hw_next_reset_locked();
+
 	mutex_lock(&req_lock);
 	req_play = false;
 	req_loop = false;
 	req_stop = false;
 	req_pause_valid = false;
+	req_prepare_valid = false;
+	req_prepare_loop = false;
+	req_prepare_name[0] = '\0';
 	req_name[0] = '\0';
 	mutex_unlock(&req_lock);
 	vol_dirty = false;
@@ -767,6 +1019,9 @@ void KOS_Stream_Shutdown(void)
 	req_loop = false;
 	req_stop = false;
 	req_pause_valid = false;
+	req_prepare_valid = false;
+	req_prepare_loop = false;
+	req_prepare_name[0] = '\0';
 	mutex_unlock(&req_lock);
 
 	snd_stream_shutdown();
@@ -779,6 +1034,13 @@ void KOS_Stream_Shutdown(void)
 			Z_Free(cin_ring);
 		cin_ring = NULL;
 		cin_ring_on_hunk = false;
+	}
+
+	if (hw_prefetch_buf && !MEM_IsIslandPtr(hw_prefetch_buf))
+	{
+		Mem_Free(hw_prefetch_buf);
+		hw_prefetch_buf = NULL;
+		hw_prefetch_cap = 0;
 	}
 	mutex_unlock(&stream_lock);
 }
@@ -823,6 +1085,9 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 		req_loop = loop;
 		req_stop = false;
 		req_pause_valid = false;
+		req_prepare_valid = true;
+		req_prepare_loop = false;
+		req_prepare_name[0] = '\0';
 		mutex_unlock(&req_lock);
 		return true;
 	}
@@ -848,11 +1113,27 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 		return false;
 	}
 
-	adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
-	if (!adpcm_stream) {
-		Com_Printf("KOS_Stream: Failed to open ADPCM music %s\n", filename);
-		mutex_unlock(&stream_lock);
-		return false;
+	if (hw)
+	{
+		if (!ADPCM_Music_Init(&hw_stream_obj, filename, 2, 44100))
+		{
+			Com_Printf("KOS_Stream: Failed to open ADPCM music %s\n",
+				filename);
+			mutex_unlock(&stream_lock);
+			return false;
+		}
+		adpcm_stream = &hw_stream_obj;
+	}
+	else
+	{
+		adpcm_stream = ADPCM_Music_Open(filename, 2, 44100);
+		if (!adpcm_stream)
+		{
+			Com_Printf("KOS_Stream: Failed to open ADPCM music %s\n",
+				filename);
+			mutex_unlock(&stream_lock);
+			return false;
+		}
 	}
 
 	stream_loop = loop;
@@ -868,6 +1149,43 @@ qboolean KOS_Stream_PlayAdpcm(const char *filename, qboolean loop)
 qboolean KOS_Stream_TrackEnded(void)
 {
 	return (stream_ended && stream_ended_seq == stream_gen);
+}
+
+qboolean KOS_Stream_TrackSwitched(void)
+{
+	if (!stream_track_switched)
+		return false;
+	stream_track_switched = false;
+	return true;
+}
+
+void KOS_Stream_PrepareNext(const char *filename, qboolean loop)
+{
+	if (!stream_lock_inited)
+		return;
+
+	if (music_thread)
+	{
+		mutex_lock(&req_lock);
+		if (filename && filename[0])
+		{
+			Q_strlcpy(req_prepare_name, filename,
+				sizeof(req_prepare_name));
+			req_prepare_loop = loop;
+		}
+		else
+		{
+			req_prepare_name[0] = '\0';
+			req_prepare_loop = false;
+		}
+		req_prepare_valid = true;
+		mutex_unlock(&req_lock);
+		return;
+	}
+
+	mutex_lock(&stream_lock);
+	hw_next_begin_locked(filename, loop);
+	mutex_unlock(&stream_lock);
 }
 
 void KOS_Stream_Stop(void)
@@ -888,6 +1206,9 @@ void KOS_Stream_Stop(void)
 		req_play = false;
 		req_stop = true;
 		req_pause_valid = false;
+		req_prepare_valid = true;
+		req_prepare_loop = false;
+		req_prepare_name[0] = '\0';
 		mutex_unlock(&req_lock);
 		return;
 	}
@@ -1022,7 +1343,11 @@ void KOS_Stream_Poll(void)
 
 	mutex_lock(&stream_lock);
 	if (stream_hnd != SND_STREAM_INVALID && active)
+	{
 		snd_stream_poll(stream_hnd);
+		if (src_mode == SRC_ADPCM_HW)
+			hw_next_prefetch_locked();
+	}
 	mutex_unlock(&stream_lock);
 }
 

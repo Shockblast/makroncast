@@ -290,10 +290,19 @@ int ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int by
 	return to_read;
 }
 
+void ADPCM_Music_SeekPos(adpcm_stream_t *s, long pos)
+{
+	if (!s || !s->file || pos < 0)
+		return;
+	if (pos > s->half)
+		pos = s->half;
+	IO_FSeek(s->file, pos, SEEK_SET);
+}
+
 void ADPCM_Music_SeekStart(adpcm_stream_t *s)
 {
 	if (!s || !s->file) return;
-	IO_FSeek(s->file, 0, SEEK_SET);
+	ADPCM_Music_SeekPos(s, 0);
 	s->history[0] = 0;
 	s->history[1] = 0;
 	s->step_size[0] = 127;

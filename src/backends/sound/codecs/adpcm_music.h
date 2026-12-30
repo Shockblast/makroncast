@@ -30,6 +30,7 @@ int  ADPCM_Music_Read(adpcm_stream_t *s, short *pcm, int max_samples);
  * the end of each half (the file is a loop); with loop == 0 it stops at EOF
  * and returns the bytes actually read per channel (0 at EOF or on error). */
 int  ADPCM_Music_ReadPlanarRaw(adpcm_stream_t *s, void *left, void *right, int bytes, int loop);
+void ADPCM_Music_SeekPos(adpcm_stream_t *s, long pos);
 void ADPCM_Music_SeekStart(adpcm_stream_t *s);
 void ADPCM_Music_Close(adpcm_stream_t *s);
 

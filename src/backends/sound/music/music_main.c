@@ -56,6 +56,9 @@ static qboolean ogg_loop_current = true;
 static int ogg_applied_shuffle = 0;
 static music_status_t ogg_status = STOP;
 static qboolean ogg_started = false;
+#ifdef PLATFORM_DC
+static int ogg_nextfile = -1;
+#endif
 
 /* Temporary suspension for blocking engine work (VMU I/O, vid/snd restart).
  * Logical status stays PLAY so the pause-with-game/toggle state is untouched;
@@ -346,6 +349,36 @@ void Music_InitTrackList(void)
 	}
 }
 
+#ifdef PLATFORM_DC
+/* Shuffle modes: pick the next track and hand it to the stream backend so
+ * it can pre-open/prefetch while the current track plays. At EOF the
+ * backend switches without stopping the AICA or blocking a frame. */
+static void music_prepare_next(void)
+{
+	int next = 0;
+
+	ogg_nextfile = -1;
+	if ((ogg_status != PLAY) || !ogg_started || ogg_loop_current ||
+	    (music_shuffle_mode() == 0) || (ogg_curfile < 2) ||
+	    (ogg_curfile > ogg_maxfileindex))
+	{
+		KOS_Stream_PrepareNext(NULL, false);
+		return;
+	}
+
+	next = music_pick_random(ogg_curfile);
+	if ((next >= 2) && (next <= ogg_maxfileindex) && ogg_tracks[next])
+	{
+		ogg_nextfile = next;
+		KOS_Stream_PrepareNext(ogg_tracks[next], false);
+	}
+	else
+	{
+		KOS_Stream_PrepareNext(NULL, false);
+	}
+}
+#endif
+
 /* Start the backend stream for ogg_curfile (never call while suspended). */
 static qboolean music_backend_start(void)
 {
@@ -356,6 +389,9 @@ static qboolean music_backend_start(void)
 		return false;
 	Backend_Mus_Play(ogg_tracks[ogg_curfile], ogg_loop_current);
 	Backend_Mus_SetVolume(s_music_volume->value);
+#ifdef PLATFORM_DC
+	music_prepare_next();
+#endif
 	backend_loaded = true;
 	return true;
 }
@@ -467,6 +503,20 @@ void Music_Stream(void)
 	if (!ogg_started || s_music->value != 1) return;
 	if (ogg_status == PLAY && suspend_depth == 0)
 	{
+#ifdef PLATFORM_DC
+		if (KOS_Stream_TrackSwitched())
+		{
+			if (ogg_nextfile >= 2 && ogg_nextfile <= ogg_maxfileindex &&
+			    ogg_tracks[ogg_nextfile])
+			{
+				ogg_curfile = ogg_nextfile;
+				ogg_nextfile = -1;
+				Com_Printf("MUSIC: Playing track %d (%s)\n",
+					ogg_curfile, ogg_tracks[ogg_curfile]);
+				music_prepare_next();
+			}
+		}
+#endif
 		Backend_Mus_Update();
 		if (MUS_TrackEnded())
 		{
@@ -566,6 +616,9 @@ void Music_PlayTrack(const char *track, qboolean cdtrack, qboolean immediate)
 
 void Music_Stop(void)
 {
+#ifdef PLATFORM_DC
+	ogg_nextfile = -1;
+#endif
 	if (ogg_status == STOP)
 	{
 		backend_loaded = false;
