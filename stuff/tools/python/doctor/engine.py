@@ -190,6 +190,20 @@ def _check_tool_path(id_: str, label: str, raw, hint: str) -> Check:
     return _warn(id_, label, f"missing: {s} (not on PATH)", hint)
 
 
+def _check_dc_tool(id_: str, label: str, name: str, container_candidates,
+                   host_candidates, hint: str) -> Check:
+    from lib import container_tools
+
+    # Read-only doctor: inspect a running container, never auto-start it.
+    source, path = container_tools.resolve_tool(
+        name, container_candidates=container_candidates,
+        host_candidates=host_candidates, start=False)
+    if source:
+        return _ok(id_, label, f"{source}: {path}")
+    return _warn(id_, label,
+                 "not found in KOSAIO container or host/stuff", hint)
+
+
 def check_tools() -> list:
     from config import cfg
 
@@ -197,27 +211,25 @@ def check_tools() -> list:
         _check_tool_path("tool.ffmpeg", "FFMPEG_PATH", cfg.FFMPEG_PATH,
                          "Needed for ./mkdc cook --roq (video)"),
         _check_tool_path("tool.compressonator", "CMPCLI_PATH", cfg.CMPCLI_PATH,
-                         "Needed for ./mkdc cook --dxt (PC textures)"),
-        _check_tool_path("tool.pvrtex", "PVRTEX_PATH", cfg.PVRTEX_PATH,
-                         "Needed for ./mkdc cook --pvr (DC textures)"),
-        _check_tool_path("tool.wav2adpcm", "WAV2ADPCM_PATH", cfg.WAV2ADPCM_PATH,
-                         "Needed for ./mkdc cook --adpcm (DC audio)"),
+                         "Optional: only for ./mkdc cook --dxt / --pc (PC DDS textures)"),
+        _check_dc_tool(
+            "tool.pvrtex", "pvrtex", "pvrtex",
+            ("/opt/toolchains/dc/kos/utils/pvrtex/pvrtex",),
+            (cfg.PVRTEX_PATH, cfg.DC_TOOLS_DIR / "pvrtex", "pvrtex"),
+            "Needed for ./mkdc cook --pvr (DC textures)"),
+        _check_dc_tool(
+            "tool.wav2adpcm", "wav2adpcm", "wav2adpcm",
+            ("/opt/toolchains/dc/kos/utils/wav2adpcm/wav2adpcm",),
+            (cfg.WAV2ADPCM_PATH, cfg.DC_TOOLS_DIR / "wav2adpcm",
+             "wav2adpcm"),
+            "Needed for ./mkdc cook --adpcm (DC audio)"),
+        _check_dc_tool(
+            "tool.mkdcdisc", "mkdcdisc", "mkdcdisc",
+            ("/opt/kosaio/data/bin/mkdcdisc",),
+            (cfg.DC_TOOLS_DIR / "mkdcdisc", cfg.BIN_DIR / "mkdcdisc",
+             "mkdcdisc"),
+            "Needed for ./mkdc cdi"),
     ]
-    # mkdcdisc: PATH first, then project dirs (mirrors _find_mkdcdisc).
-    import shutil
-    mkdcdisc = shutil.which("mkdcdisc")
-    if mkdcdisc:
-        out.append(_ok("tool.mkdcdisc", "mkdcdisc", f"-> {mkdcdisc}"))
-    else:
-        found = next((p for p in (cfg.BIN_DIR / "mkdcdisc",
-                                  cfg.DC_TOOLS_DIR / "mkdcdisc")
-                      if p.exists()), None)
-        if found is not None:
-            out.append(_ok("tool.mkdcdisc", "mkdcdisc", str(found)))
-        else:
-            out.append(_warn("tool.mkdcdisc", "mkdcdisc",
-                             "not on PATH nor in stuff/tools/bin",
-                             "Needed for ./mkdc cdi"))
     return out
 
 

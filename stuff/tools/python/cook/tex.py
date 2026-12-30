@@ -1,11 +1,10 @@
 import os
 import sys
-import shutil
 import multiprocessing
 from pathlib import Path
 
 import config
-from lib import wal2png, pcx2png, tga2png, report
+from lib import wal2png, pcx2png, tga2png, report, container_tools
 from lib.pvrconv import batch_convert as pvr_batch_convert
 from model.formats import (
     TEX_COOK_SUBDIRS, BLOB_SHADOW_SUBDIRS, is_flare_sprite, is_blob_shadow,
@@ -14,18 +13,22 @@ from model.formats import (
 
 
 def _to_container_path(host_path: str) -> str:
-    host_root = str(config.cfg.PROJECT_ROOT)
-    if host_path.startswith(host_root):
-        rel = host_path[len(host_root):].lstrip("/")
-        return f"{config.cfg.PROJECT_DIR}/{rel}"
-    return host_path
+    return container_tools.to_container_path(host_path)
+
+
+_PVRTEX_CONTAINER_CANDIDATES = (
+    "/opt/toolchains/dc/kos/utils/pvrtex/pvrtex",
+)
 
 
 def _pvr_batch_convert(start_dir: str, output_fmt: str, force: bool = False, **kw):
     tool = kw.get("tool", "pvrtex")
     if output_fmt == "dds":
         _dds_convert(start_dir, kw, force=force)
-    elif shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK)):
+    elif container_tools.container_which("pvrtex", _PVRTEX_CONTAINER_CANDIDATES):
+        _pvr_convert_in_container(start_dir, output_fmt, kw)
+    elif container_tools.find_host_tool([
+            tool, config.cfg.DC_TOOLS_DIR / "pvrtex", "pvrtex"]):
         pvr_batch_convert(start_dir, output_fmt, force=force, **kw)
     else:
         _pvr_convert_in_container(start_dir, output_fmt, kw)
@@ -133,7 +136,9 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
     from lib.pvrconv import get_png_dimensions, is_power_of_two
     import subprocess
 
-    pvr_tool = kw.get("tool", "pvrtex")
+    pvr_tool = (container_tools.container_which(
+        "pvrtex", _PVRTEX_CONTAINER_CANDIDATES)
+        or kw.get("tool", "pvrtex"))
     workers = kw.get("workers", 4)
 
     if files:
@@ -148,23 +153,12 @@ def _pvr_convert_in_container(start_dir: str, output_fmt: str, kw: dict, files: 
     pad_pot = kw.get("pad_pot", False)
 
     def _run_in_container(cmd: str) -> tuple[bool, str]:
-        if not shutil.which("podman"):
-            return False, "podman not found"
         try:
-            result = subprocess.run(
-                ["podman", "inspect", "-f", "{{.State.Running}}", config.cfg.CONTAINER_NAME],
-                capture_output=True, text=True
-            )
-            if result.returncode != 0:
-                return False, f"Container '{config.cfg.CONTAINER_NAME}' not found"
-            if result.stdout.strip() != "true":
-                subprocess.run(["podman", "start", config.cfg.CONTAINER_NAME], check=True)
-            podman_args = ["podman", "exec", config.cfg.CONTAINER_NAME, "bash", "-c",
-                           f"cd {config.cfg.PROJECT_DIR} && {config.cfg.SOURCE_ENV} && {cmd}"]
-            r = subprocess.run(podman_args, capture_output=True, text=True)
+            r = container_tools.container_shell(
+                cmd, capture_output=True, text=True)
             if r.returncode == 0:
                 return True, ""
-            full = (r.stderr + "\n" + r.stdout).strip()
+            full = ((r.stderr or "") + "\n" + (r.stdout or "")).strip()
             return False, full
         except Exception as e:
             return False, str(e)
@@ -548,6 +542,16 @@ def _convert_png_group(png_list, start_dir, output_fmt, force: bool = False, **k
     tool = kw.get("tool", "pvrtex")
     workers = kw.get("workers", 4)
 
+    container_tool = container_tools.container_which(
+        "pvrtex", _PVRTEX_CONTAINER_CANDIDATES)
+    if not container_tool:
+        host_tool = container_tools.find_host_tool([
+            tool, config.cfg.DC_TOOLS_DIR / "pvrtex", "pvrtex"])
+        if not host_tool:
+            print("  [PVR] Error: pvrtex not found in KOSAIO container or host/stuff")
+            return
+        kw = dict(kw, tool=host_tool)
+
     tasks = []
     skipped = 0
     ext = "." + output_fmt
@@ -564,7 +568,7 @@ def _convert_png_group(png_list, start_dir, output_fmt, force: bool = False, **k
             print(f"  [PVR] All {skipped} PNG → {output_fmt.upper()} up to date")
         return
 
-    if not (shutil.which(tool) or (os.path.exists(tool) and os.access(tool, os.X_OK))):
+    if container_tool:
         container_list = [os.path.join(root, f) for f, root, *_ in tasks]
         _pvr_convert_in_container(start_dir, output_fmt, kw, files=container_list)
         return

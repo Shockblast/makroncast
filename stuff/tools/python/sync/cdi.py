@@ -7,7 +7,7 @@ from pathlib import Path
 import config
 from model.paths import get_resolver
 from lib.manifest import parse_manifest, matches
-from lib import naming
+from lib import naming, container_tools
 from lib.mkconfig import default_snd
 
 
@@ -15,19 +15,24 @@ from lib.mkconfig import default_snd
 # sync/views.py; this is only the cook invocation).
 DC_DISC_COOK_TEX_FLAGS = {"png": True, "pvr": True, "dxt": False, "jobs": None}
 
+_MKDCDISC_CONTAINER_CANDIDATES = ("/opt/kosaio/data/bin/mkdcdisc",)
 
-def _find_mkdcdisc() -> str:
-    path = shutil.which("mkdcdisc")
-    if path:
-        return path
-    for cand in (config.cfg.BIN_DIR / "mkdcdisc",
-                 config.cfg.DC_TOOLS_DIR / "mkdcdisc"):
-        if cand.exists():
-            return str(cand)
-    print("Error: mkdcdisc not found")
-    print("  Tried: PATH, stuff/tools/bin and stuff/dreamcast/tools")
-    print("  If inside container, ensure SOURCE_ENV adds stuff/tools/bin to PATH")
-    sys.exit(1)
+
+def _find_mkdcdisc() -> tuple[str | None, str | None]:
+    """Return (container_path, host_path), preferring the KOSAIO container."""
+    container_path = container_tools.container_which(
+        "mkdcdisc", _MKDCDISC_CONTAINER_CANDIDATES)
+    host_path = container_tools.find_host_tool([
+        config.cfg.DC_TOOLS_DIR / "mkdcdisc",
+        config.cfg.BIN_DIR / "mkdcdisc",
+        "mkdcdisc",
+    ])
+    if not container_path and not host_path:
+        print("Error: mkdcdisc not found")
+        print("  Tried: KOSAIO container, stuff/dreamcast/tools, "
+              "stuff/tools/bin and PATH")
+        sys.exit(1)
+    return container_path, host_path
 
 
 def _whitelisted(patterns, rel: str) -> bool:
@@ -689,31 +694,56 @@ def cmd_cdi(flags: dict = {}):
     boot = f"direct {rend}+{snd} ({type_})"
     print(f"[CDI] Packaging {cdi_name}... (layout={layout}, padding {padding}, boot: {boot})")
 
-    mkdcdisc = _find_mkdcdisc()
+    container_mkdcdisc, host_mkdcdisc = _find_mkdcdisc()
 
-    rel_main_elf = os.path.relpath(str(main_elf), os.getcwd())
-    rel_out_dir = os.path.relpath(str(out_dir), os.getcwd())
-    rel_cdi = os.path.relpath(cdi_name, os.getcwd())
+    def _mkdcdisc_args(exe: str, in_container: bool) -> list:
+        if in_container:
+            def conv(path):
+                return container_tools.to_container_path(
+                    os.path.abspath(str(path)))
+        else:
+            def conv(path):
+                return os.path.relpath(str(path), os.getcwd())
+        argv = [
+            exe,
+            "--main-elf", conv(main_elf),
+            "--directory-contents", conv(out_dir),
+            "--output", conv(cdi_path),
+            "--allow-overwrite",
+        ] + meta_args
+        if sort_file:
+            argv += ["--sort-file", conv(sort_file)]
+        if minimal:
+            # Imagen chica para iterar rápido; el full deja padding ON.
+            argv.append("--disable-data-track-padding")
+        return argv
 
-    args = [
-        mkdcdisc,
-        "--main-elf", rel_main_elf,
-        "--directory-contents", rel_out_dir,
-        "--output", rel_cdi,
-        "--allow-overwrite",
-    ] + meta_args
     if sort_file:
         # Load-order placement (see loadreport.py --sort). Unmatched
         # paths only warn; default weight 0 keeps the rest in place.
-        args += ["--sort-file", os.path.relpath(str(sort_file), os.getcwd())]
         print(f"[CDI] sort file: {sort_file}")
-    if minimal:
-        # Imagen chica para iterar rápido; el full deja padding ON.
-        args.append("--disable-data-track-padding")
 
     try:
-        subprocess.run(args, check=True)
-        print(f"Done: {cdi_name}")
+        if container_mkdcdisc:
+            print(f"[CDI] Using KOSAIO container mkdcdisc: {container_mkdcdisc}")
+            result = container_tools.container_run(
+                _mkdcdisc_args(container_mkdcdisc, True),
+                capture_output=False, text=True)
+            if result.returncode == 0:
+                print(f"Done: {cdi_name}")
+            elif host_mkdcdisc:
+                print(f"[CDI] Container mkdcdisc failed "
+                      f"(rc={result.returncode}); falling back to {host_mkdcdisc}")
+                subprocess.run(_mkdcdisc_args(host_mkdcdisc, False), check=True)
+                print(f"Done: {cdi_name}")
+            else:
+                print(f"Error packaging CDI: container mkdcdisc failed "
+                      f"(rc={result.returncode})")
+                sys.exit(1)
+        else:
+            print(f"[CDI] Using host mkdcdisc: {host_mkdcdisc}")
+            subprocess.run(_mkdcdisc_args(host_mkdcdisc, False), check=True)
+            print(f"Done: {cdi_name}")
     except subprocess.CalledProcessError as e:
         print(f"Error packaging CDI: {e}")
         sys.exit(1)

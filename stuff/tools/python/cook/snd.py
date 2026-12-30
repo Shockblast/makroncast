@@ -6,12 +6,13 @@ import multiprocessing
 import tempfile
 import json
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import config
 from model.formats import SND_COOK_SUBDIRS
-from lib import report
+from lib import report, container_tools
 
 
 # EBU R128 targets for SND_NORMALIZE (music/OST only). linear=true applies a
@@ -100,18 +101,54 @@ def _wav_extract_adpcm(wav_path: str, adpcm_path: str) -> bool:
     return False
 
 
+_WAV2ADPCM_CONTAINER_CANDIDATES = (
+    "/opt/toolchains/dc/kos/utils/wav2adpcm/wav2adpcm",
+)
+
+
+def _run_wav2adpcm(pcm_path: str, adpcm_path: str) -> subprocess.CompletedProcess:
+    """Run wav2adpcm in KOSAIO first, falling back to the local/stuff copy.
+
+    Container paths must live under the project mount so the container can
+    see the temporary WAV files.
+    """
+    container_tool = container_tools.container_which(
+        "wav2adpcm", _WAV2ADPCM_CONTAINER_CANDIDATES)
+    if container_tool:
+        result = container_tools.container_run(
+            [container_tool, "-t",
+             container_tools.to_container_path(pcm_path),
+             container_tools.to_container_path(adpcm_path)],
+            capture_output=True, text=True)
+        if result.returncode == 0:
+            return result
+    host_tool = container_tools.find_host_tool([
+        config.cfg.WAV2ADPCM_PATH,
+        config.cfg.DC_TOOLS_DIR / "wav2adpcm",
+        "wav2adpcm",
+    ])
+    if not host_tool:
+        raise RuntimeError("wav2adpcm not found in KOSAIO container or host/stuff")
+    return subprocess.run(
+        [host_tool, "-t", pcm_path, adpcm_path],
+        capture_output=True, text=True, check=True)
+
+
 def _wav2adpcm_convert(source: str, dst_adpcm: str,
                         rate: int, channels: int, normalize: bool) -> dict:
     ffmpeg = str(config.cfg.FFMPEG_PATH)
-    wav2adpcm = str(config.cfg.WAV2ADPCM_PATH)
     rel = os.path.relpath(source)
 
-    pcm_tmp = None
-    adpcm_tmp = None
+    tmp_dir = None
     try:
         src_size = os.path.getsize(source)
-        pcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        pcm_tmp.close()
+        tmp_root = Path(config.cfg.BUILD_DIR) / ".tmp"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        tmp_dir = tempfile.mkdtemp(prefix="snd-", dir=str(tmp_root))
+        pcm_tmp = os.path.join(tmp_dir, "pcm.wav")
+        adpcm_tmp = os.path.join(tmp_dir, "adpcm.wav")
+        open(pcm_tmp, "wb").close()
+        open(adpcm_tmp, "wb").close()
 
         af_args = []
         if normalize:
@@ -124,18 +161,13 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
              "-acodec", "pcm_s16le",
              "-ar", str(rate),
              "-ac", str(channels),
-             pcm_tmp.name],
+             pcm_tmp],
             capture_output=True, check=True, text=True
         )
 
-        adpcm_tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-        adpcm_tmp.close()
-        subprocess.run(
-            [wav2adpcm, "-t", pcm_tmp.name, adpcm_tmp.name],
-            capture_output=True, check=True, text=True
-        )
+        _run_wav2adpcm(pcm_tmp, adpcm_tmp)
 
-        with open(adpcm_tmp.name, "rb") as f:
+        with open(adpcm_tmp, "rb") as f:
             data = f.read()
         pos = 12
         while pos + 8 <= len(data):
@@ -154,10 +186,11 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
     except subprocess.CalledProcessError as e:
         msg = e.stderr[:120] if e.stderr else str(e)
         return {"ok": False, "rel": rel, "error": msg}
+    except Exception as e:
+        return {"ok": False, "rel": rel, "error": str(e)}
     finally:
-        for tmp in (pcm_tmp, adpcm_tmp):
-            if tmp and os.path.exists(tmp.name):
-                os.unlink(tmp.name)
+        if tmp_dir and os.path.exists(tmp_dir):
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def _convert_sfx_to_adpcm(sound_dir: str, workers: int, force: bool = False):

@@ -183,6 +183,16 @@ def _load_config() -> Config:
     kwargs.setdefault("DC_TOOLS_DIR", stuff / "dreamcast" / "tools")
     kwargs.setdefault("OTHERS_DIR", stuff / "tools" / "extra")
 
+    # FFmpeg: auto-detect the system binary first, fall back to tools/bin.
+    # An explicit FFMPEG_PATH (local config or MKDC_FFMPEG_PATH) wins.
+    if not kwargs.get("FFMPEG_PATH"):
+        system_ffmpeg = shutil.which("ffmpeg")
+        kwargs["FFMPEG_PATH"] = (
+            Path(system_ffmpeg) if system_ffmpeg else kwargs["BIN_DIR"] / "ffmpeg"
+        )
+    else:
+        kwargs["FFMPEG_PATH"] = Path(kwargs["FFMPEG_PATH"])
+
     return Config(**kwargs)
 
 

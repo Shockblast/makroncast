@@ -19,9 +19,13 @@ ASSETS_DIR      = GAMEDATA_DIR / "assets"       # unified staging (cook writes h
 QUAKE2_DIR      = GAMEDATA_DIR / "quake2"       # single mirror (binaries + assets)
 
 # --- Tool paths ---
-FFMPEG_PATH     = STUFF_DIR / "tools/bin/ffmpeg"
+# None = auto-detect `ffmpeg` on PATH, falling back to STUFF_DIR/tools/bin/ffmpeg.
+# Set a Path or command name to force a specific binary.
+FFMPEG_PATH     = None
+# Optional: only needed for PC DDS/DXT cooking (cook --dxt / --pc).
 CMPCLI_PATH     = STUFF_DIR / "pc/tools/compressonatorcli/compressonatorcli-bin"
-PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", "pvrtex")
+# DC utilities prefer the KOSAIO container; these are the local/stuff fallbacks.
+PVRTEX_PATH     = os.environ.get("MKDC_PVRTEX", str(STUFF_DIR / "dreamcast/tools/pvrtex"))
 WAV2ADPCM_PATH  = STUFF_DIR / "dreamcast/tools/wav2adpcm"
 
 # --- Manifests ---
