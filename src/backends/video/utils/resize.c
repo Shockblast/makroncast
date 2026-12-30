@@ -1,3 +1,13 @@
+/*
+ * Makroncast - resize.c
+ *
+ * Copyright (C) 2026 Makroncast
+ *
+ * This file is part of Makroncast, a Dreamcast-focused fork of Yamagi
+ * Quake II. It is distributed under the GNU General Public License,
+ * version 2 or later; see LICENSE for details.
+ */
+
 #include <string.h>
 #include "../refresh/r_shared.h"
 #include "../../../common/header/memory.h"

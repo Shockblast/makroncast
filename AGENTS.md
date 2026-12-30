@@ -751,6 +751,10 @@ different/newer (`reference/KallistiOS` `06c34108...`, `reference/sh4zam`
   does NOT ship the GLdc/ALDC headers/libraries, so `gldc` and `aldc` cannot be
   built there; omit those variants until installed. Still run `./mkdc lint`
   and review DC-only diffs when the toolchain can't cover them.
+- License headers are provenance-tracked in
+  `stuff/dreamcast/headers_provenance.json` (upstream Id/Yamagi header first,
+  Makroncast modifications below). Run `./mkdc lint-headers` after touching
+  `src/`; `--fix` restores lost upstream headers from `MKDC_YQUAKE2_REF`.
 - Dreamcast can boot loose from SD: copy the `gamedata/quake2/` mirror to
   `/sd/quake2/` and launch its `.bin` from DreamShell's **File Manager**;
   `Sys_GetWorkDir` probes `/pc` → `/sd/quake2` → `/sd` → `/cd`. CDI from SD

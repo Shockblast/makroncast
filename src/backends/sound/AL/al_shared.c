@@ -1,4 +1,38 @@
 /*
+ * Copyright (C) 1997-2005 Id Software, Inc.
+ *           (C) 2010 skuller.net
+ *           (C) 2005 Stuart Dalton (badcdev@gmail.com)
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or (at
+ * your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
+ * 02111-1307, USA.
+ *
+ * =======================================================================
+ *
+ * This is the OpenAL backend for the Quake II Soundsystem. Most of these
+ * functions were optained from the Q2Pro project, and some are from zeq2.
+ * We adapted them to work with Yamagi Quake II. The OpenAL backend is
+ * split into two layers. This is the upper layer, doing the actual work.
+ * The lower layer implements the interface between Q2 and the OpenAL
+ * implementation. This backend is overmuch complicated due to the
+ * restrictions of the frontend.
+ *
+ * =======================================================================
+ */
+
+/*
  * Makroncast - al_shared.c 
  *
  */

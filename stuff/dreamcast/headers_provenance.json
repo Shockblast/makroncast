@@ -1,0 +1,2124 @@
+{
+  "src/backends/cpu/arch.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/arch_pc.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/arch_sh4.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/cpu_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/cpu_pc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/limits_dc.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/cpu/limits_pc.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/diag/diag.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/diag/diag.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/diag/diag_report.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/diag/diag_report.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/filesystem/curl/download.c": {
+    "header_sha256": "b087ccb954f62930ea073a67c0ee344bc237580952d2036018a3736ab22eb208",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/curl/download.c"
+    ]
+  },
+  "src/backends/filesystem/curl/header/download.h": {
+    "header_sha256": "1be6ae5995f5e98e3e7052dd89dacc638dfe5a9854dbb1a9e3fd8248f6943c3b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/curl/header/download.h"
+    ]
+  },
+  "src/backends/filesystem/curl/header/qcurl.h": {
+    "header_sha256": "766f9de9f98b85b36b120a7e6985654fe9564fd7b77166d883c1c2c35c35d0f2",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/curl/header/qcurl.h"
+    ]
+  },
+  "src/backends/filesystem/curl/qcurl.c": {
+    "header_sha256": "766f9de9f98b85b36b120a7e6985654fe9564fd7b77166d883c1c2c35c35d0f2",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/curl/qcurl.c"
+    ]
+  },
+  "src/backends/filesystem/files/pak.c": {
+    "header_sha256": "b99f343176778beb3906cd5ee64942f46b2c07be5521d7c62e03807d2cb2fb4f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/common/filesystem.c"
+    ]
+  },
+  "src/backends/filesystem/files/pk3.c": {
+    "header_sha256": "b99f343176778beb3906cd5ee64942f46b2c07be5521d7c62e03807d2cb2fb4f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/common/filesystem.c"
+    ]
+  },
+  "src/backends/filesystem/fs_api.c": {
+    "header_sha256": "7390ccc5fc7b4073a08e156af6dfcac0395f4c2ccc68feba569c69147108a230",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/filesystem.c"
+    ]
+  },
+  "src/backends/filesystem/fs_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/filesystem/fs_pc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/filesystem/fs_sd.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/filesystem/fs_vmu.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/filesystem/header/filesystem.h": {
+    "header_sha256": "b99f343176778beb3906cd5ee64942f46b2c07be5521d7c62e03807d2cb2fb4f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/common/filesystem.c"
+    ]
+  },
+  "src/backends/filesystem/header/local.h": {
+    "header_sha256": "b99f343176778beb3906cd5ee64942f46b2c07be5521d7c62e03807d2cb2fb4f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/common/filesystem.c"
+    ]
+  },
+  "src/backends/filesystem/unzip/ints.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/ioapi.c": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/ioapi.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz.c": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_common.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_export.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_tdef.c": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_tdef.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_tinfl.c": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_tinfl.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/miniz_zip.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/miniz/minizconf.h": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/unzip.c": {
+    "kind": "third_party"
+  },
+  "src/backends/filesystem/unzip/unzip.h": {
+    "kind": "third_party"
+  },
+  "src/backends/hal_cpu.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/hal_fs.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/hal_input.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/hal_ram.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/hal_sound.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/hal_system.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/input/in_main.c": {
+    "header_sha256": "02d2f1ec0011668668150022f0c93e47b39dab80a458fbbcf6c4b12a0c3e4426",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/input/sdl2.c"
+    ]
+  },
+  "src/backends/input/in_maple_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/input/in_pc.c": {
+    "header_sha256": "02d2f1ec0011668668150022f0c93e47b39dab80a458fbbcf6c4b12a0c3e4426",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/input/sdl2.c"
+    ]
+  },
+  "src/backends/input/in_sdl_common.c": {
+    "header_sha256": "02d2f1ec0011668668150022f0c93e47b39dab80a458fbbcf6c4b12a0c3e4426",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/input/sdl2.c"
+    ]
+  },
+  "src/backends/input/in_sdl_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/cvars_stub.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/metrics.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/metrics_common.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/metrics_dispatcher.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/metrics_load.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/metrics/metrics_load.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/net/net_dc.c": {
+    "header_sha256": "5258c34f1dcb4dd2ecad6c810b0104f366ff95ede55a0ad83a327eb11a158981",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/backends/unix/network.c"
+    ]
+  },
+  "src/backends/net/net_pc.c": {
+    "header_sha256": "5258c34f1dcb4dd2ecad6c810b0104f366ff95ede55a0ad83a327eb11a158981",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/backends/unix/network.c"
+    ]
+  },
+  "src/backends/os/main_dc.c": {
+    "header_sha256": "010fe0e17bcc3597e2552b8d4db8fdfa18fcd7a2f10f0c8087f2f3915030f536",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/backends/unix/main.c"
+    ]
+  },
+  "src/backends/os/main_pc.c": {
+    "header_sha256": "010fe0e17bcc3597e2552b8d4db8fdfa18fcd7a2f10f0c8087f2f3915030f536",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/backends/unix/main.c"
+    ]
+  },
+  "src/backends/os/os_misc_dc.c": {
+    "header_sha256": "8033f19ef6745170718532a69e42ef5953896b96b8f2415e1e287c9b8e71f996",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/backends/generic/misc.c"
+    ]
+  },
+  "src/backends/os/os_sig_pc.c": {
+    "header_sha256": "d031faa3288271d6bd7c2e9a1921a20f0003e5a3806f61b6bcb4339599749ea8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/backends/unix/signalhandler.c"
+    ]
+  },
+  "src/backends/ram/metrics_ram.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/ram/ram_main.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/ram/ramcast.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/AL/al_common.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/AL/al_dc.c": {
+    "header_sha256": "a9e5abd5a384646ee55d55f9f1669e1919eca83fd421a986f10d81d7ba4ad51e",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/openal.c"
+    ]
+  },
+  "src/backends/sound/AL/al_pc.c": {
+    "header_sha256": "a9e5abd5a384646ee55d55f9f1669e1919eca83fd421a986f10d81d7ba4ad51e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/sound/openal.c"
+    ]
+  },
+  "src/backends/sound/AL/al_shared.c": {
+    "header_sha256": "a9e5abd5a384646ee55d55f9f1669e1919eca83fd421a986f10d81d7ba4ad51e",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/openal.c"
+    ]
+  },
+  "src/backends/sound/aica/aica_dc.c": {
+    "header_sha256": "a9e5abd5a384646ee55d55f9f1669e1919eca83fd421a986f10d81d7ba4ad51e",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/openal.c"
+    ]
+  },
+  "src/backends/sound/codecs/adpcm_music.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/codecs/adpcm_music.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/codecs/adpcm_sfx.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/codecs/adpcm_sfx.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/files/adpcm.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/files/wav.c": {
+    "header_sha256": "b3f8319f9a9bde3e4be49367a485e630c7ab114fd2ba031add19a979e6559cf8",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/wave.c"
+    ]
+  },
+  "src/backends/sound/kos_stream.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/kos_stream.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/music/music_main.c": {
+    "header_sha256": "12034294525a41d202e7c5fbea0e57a007e620049cc2d783ecb1846879955b20",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/ogg.c"
+    ]
+  },
+  "src/backends/sound/music/music_main.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/music/music_null.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/sfx_stream.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/snd_cvar.c": {
+    "header_sha256": "b68b90188d351c548a650758b27eda575c02ac63e617475466f46852b7ff60f0",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/sound/sound.c"
+    ]
+  },
+  "src/backends/sound/snd_main.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/sound/snd_null.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/system/sys_dc.c": {
+    "header_sha256": "fa14a214cea266a1a02ba6497c68a66ec3bbe522c5f126a1ad65b73c08902f0f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/backends/unix/system.c"
+    ]
+  },
+  "src/backends/system/sys_main.c": {
+    "header_sha256": "fa14a214cea266a1a02ba6497c68a66ec3bbe522c5f126a1ad65b73c08902f0f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/backends/unix/system.c"
+    ]
+  },
+  "src/backends/system/sys_pc.c": {
+    "header_sha256": "fa14a214cea266a1a02ba6497c68a66ec3bbe522c5f126a1ad65b73c08902f0f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/backends/unix/system.c"
+    ]
+  },
+  "src/backends/video/cin/cin.c": {
+    "header_sha256": "1752a4e4fe44cc085034041ed56bec5edfbdbcf81012f8b53e276e4c4361e6c6",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/cl_cin.c"
+    ]
+  },
+  "src/backends/video/cin/header/local.h": {
+    "header_sha256": "1752a4e4fe44cc085034041ed56bec5edfbdbcf81012f8b53e276e4c4361e6c6",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/cl_cin.c"
+    ]
+  },
+  "src/backends/video/cin/player.c": {
+    "header_sha256": "1752a4e4fe44cc085034041ed56bec5edfbdbcf81012f8b53e276e4c4361e6c6",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/cl_cin.c"
+    ]
+  },
+  "src/backends/video/cin/roq_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/cin/roq_null.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/cin/roq_pc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/gfx_gl_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/gfx_gl_pc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/gfx_pvr_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/header/hal_gfx.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/header/hal_video.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/header/qgl.h": {
+    "header_sha256": "218dabbc71f5fed1b1707e0b343b61977e420f8d5214e28fa2820f4123440e5e",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/header/qgl.h"
+    ]
+  },
+  "src/backends/video/display/metrics_perfctr.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/metrics_pvr.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/metrics_vram.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/metrics_vram.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_kos_common.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_kos_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_main.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_pvr_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_sdl_common.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_sdl_dc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/display/vid_sdl_pc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/gl/gl_atlas.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/gl/gl_buffer.c": {
+    "header_sha256": "26663242d1be9a75d577cf62ab36ebae469512054bff31d7162aa424195e25c7",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_buffer.c"
+    ]
+  },
+  "src/backends/video/gl/gl_cvar.c": {
+    "header_sha256": "4daab1ee7897f1590433c6b54ce7bc590dc4ca9a8764dc675e73a1d337b755cd",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_main.c"
+    ]
+  },
+  "src/backends/video/gl/gl_draw.c": {
+    "header_sha256": "2af994721adb7ae04850dddb199945d8a701e76262d0f416839a0ad444e9ce26",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_draw.c"
+    ]
+  },
+  "src/backends/video/gl/gl_flare.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/gl/gl_image.c": {
+    "header_sha256": "3960da28142a7b6624efaf3550e4f51f30f261879f8f164166e6d36a99d797f9",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_image.c"
+    ]
+  },
+  "src/backends/video/gl/gl_light.c": {
+    "header_sha256": "953607adf4e1de3ebe50f423275b440888aa133c8f68779cd7d72503b17b8bdb",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_light.c"
+    ]
+  },
+  "src/backends/video/gl/gl_lightmap.c": {
+    "header_sha256": "365bb4c65b579a6c73238efd18568383ce0b3b5167ae22d32d9b7288c9cdac3d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_lightmap.c"
+    ]
+  },
+  "src/backends/video/gl/gl_main.c": {
+    "header_sha256": "4daab1ee7897f1590433c6b54ce7bc590dc4ca9a8764dc675e73a1d337b755cd",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_main.c"
+    ]
+  },
+  "src/backends/video/gl/gl_mesh.c": {
+    "header_sha256": "5ba3ceeabab4c8912edd3bc87f9217886bdfc7ea445a8da873db4e3b5b8640de",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_mesh.c"
+    ]
+  },
+  "src/backends/video/gl/gl_misc.c": {
+    "header_sha256": "20c5d9e6a65cb9eed0555c127a3b7cc0f8887706f81d01905b71db1a2fd80c7f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_misc.c"
+    ]
+  },
+  "src/backends/video/gl/gl_scrap.c": {
+    "header_sha256": "a190ebbc440054aab3be9cad1859607d239df10ea96d2f92f574bcbdb0c2bcad",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_scrap.c"
+    ]
+  },
+  "src/backends/video/gl/gl_surf.c": {
+    "header_sha256": "b38c71ea672e4935b84088cd63da4ebb5ac975d2f1cde7e3cc2277b5d708108c",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_surf.c"
+    ]
+  },
+  "src/backends/video/gl/gl_warp.c": {
+    "header_sha256": "232fea54856fc7048a94cd7bad6a6e899e31d8069d739ae32a61fcfcc62aa010",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_warp.c"
+    ]
+  },
+  "src/backends/video/gl/header/local.h": {
+    "header_sha256": "f04be1e344ec9ef6a55ed51933eea4ac07f242f5e0a550f2108f70149f7ab919",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/header/local.h"
+    ]
+  },
+  "src/backends/video/models/fanstrip.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/mcmd2.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/mcmd2.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/model_validate.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/model_validate.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/models.c": {
+    "header_sha256": "18e8bf066f61855f6a3aa9dfc8811b0e8b67c48fcd5fe21dfc5e7da22ef44463",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/files/models.c"
+    ]
+  },
+  "src/backends/video/models/particles.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/models/pvs.c": {
+    "header_sha256": "4dff1be5a0cc9ee58885df2510edf32672cbb651ea76a5e34e13dd980685d797",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/files/pvs.c"
+    ]
+  },
+  "src/backends/video/pvr/pvr_alias.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_alloc.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_backend.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_clip.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_context.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_cvar.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_draw.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_flare.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_glstub.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_image.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_light.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_lightmap.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_local.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_main.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_particle.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_rmath.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_shadow.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_sky.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_sprite.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_surf.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/pvr/pvr_warp.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/ref.h": {
+    "header_sha256": "190d93e54cf69b5e2efaa4322f9c3e08cddfe4100b231956ce42079e70d4b222",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/vid/header/ref.h"
+    ]
+  },
+  "src/backends/video/refresh/constants/anorms.h": {
+    "header_sha256": "a86b8c7e43abf8ec1a319efcbabb2416b0b88322639acba0628f349164ff69c4",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/constants/anorms.h"
+    ]
+  },
+  "src/backends/video/refresh/constants/anormtab.h": {
+    "header_sha256": "7a35c72d34ef0fca32c02e0023aaace826bc220ce37e91831a1097d7cbe13fb3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/constants/anormtab.h"
+    ]
+  },
+  "src/backends/video/refresh/constants/warpsin.h": {
+    "header_sha256": "300d89e750928211caf377491dba135291b90554475dadf2a94471f84413035a",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/constants/warpsin.h"
+    ]
+  },
+  "src/backends/video/refresh/r_alias.c": {
+    "header_sha256": "5ba3ceeabab4c8912edd3bc87f9217886bdfc7ea445a8da873db4e3b5b8640de",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_mesh.c"
+    ]
+  },
+  "src/backends/video/refresh/r_bsp.c": {
+    "header_sha256": "425942d892aefac6bf69822505a6b473c0fb56784b741d6bbc1be3a326d6d780",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/gl1/gl1_model.c"
+    ]
+  },
+  "src/backends/video/refresh/r_cull.c": {
+    "header_sha256": "bfd66bf37988a6f50a13aea932303d3eabe78a1398e184a6150f59b4d2aa7c00",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/files/surf.c"
+    ]
+  },
+  "src/backends/video/refresh/r_cvar.c": {
+    "header_sha256": "4daab1ee7897f1590433c6b54ce7bc590dc4ca9a8764dc675e73a1d337b755cd",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_main.c"
+    ]
+  },
+  "src/backends/video/refresh/r_flare.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/refresh/r_flare.h": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/refresh/r_image.c": {
+    "header_sha256": "3960da28142a7b6624efaf3550e4f51f30f261879f8f164166e6d36a99d797f9",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_image.c"
+    ]
+  },
+  "src/backends/video/refresh/r_light.c": {
+    "header_sha256": "953607adf4e1de3ebe50f423275b440888aa133c8f68779cd7d72503b17b8bdb",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_light.c"
+    ]
+  },
+  "src/backends/video/refresh/r_lightmap.c": {
+    "header_sha256": "1650f7f98866bdbf397a1aaeba8de41690ff9203c6b18a9d193eaf0f2ec3aca6",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_lightmap.c"
+    ]
+  },
+  "src/backends/video/refresh/r_lmatlas.c": {
+    "header_sha256": "a190ebbc440054aab3be9cad1859607d239df10ea96d2f92f574bcbdb0c2bcad",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_scrap.c"
+    ]
+  },
+  "src/backends/video/refresh/r_lmdyn.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/refresh/r_local.h": {
+    "header_sha256": "f04be1e344ec9ef6a55ed51933eea4ac07f242f5e0a550f2108f70149f7ab919",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/header/local.h"
+    ]
+  },
+  "src/backends/video/refresh/r_mcbsp.c": {
+    "header_sha256": "425942d892aefac6bf69822505a6b473c0fb56784b741d6bbc1be3a326d6d780",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_model.c"
+    ]
+  },
+  "src/backends/video/refresh/r_misc.c": {
+    "header_sha256": "20c5d9e6a65cb9eed0555c127a3b7cc0f8887706f81d01905b71db1a2fd80c7f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_misc.c"
+    ]
+  },
+  "src/backends/video/refresh/r_model.c": {
+    "header_sha256": "425942d892aefac6bf69822505a6b473c0fb56784b741d6bbc1be3a326d6d780",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_model.c"
+    ]
+  },
+  "src/backends/video/refresh/r_palette.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/refresh/r_particle.c": {
+    "header_sha256": "20c5d9e6a65cb9eed0555c127a3b7cc0f8887706f81d01905b71db1a2fd80c7f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_misc.c"
+    ]
+  },
+  "src/backends/video/refresh/r_shadows.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/refresh/r_shared.h": {
+    "header_sha256": "41c9c0f8a698462b8a4d208f9c37b0f415dfc28e03452bf7d5010f2f60e82135",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/ref_shared.h"
+    ]
+  },
+  "src/backends/video/refresh/r_sky.c": {
+    "header_sha256": "a7a4ace29511af08ec680afcfbbe2003763fe40c8b8d92780575e90c9319193c",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_warp.c"
+    ]
+  },
+  "src/backends/video/refresh/r_warp.c": {
+    "header_sha256": "a7a4ace29511af08ec680afcfbbe2003763fe40c8b8d92780575e90c9319193c",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_warp.c"
+    ]
+  },
+  "src/backends/video/refresh/r_world.c": {
+    "header_sha256": "b38c71ea672e4935b84088cd63da4ebb5ac975d2f1cde7e3cc2277b5d708108c",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/gl1/gl1_surf.c"
+    ]
+  },
+  "src/backends/video/textures/dds.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/textures/loader.c": {
+    "header_sha256": "b7036bfde59f5533567590e43d505123df4cd164912142a3aa70528feedc457b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/files/stb.c"
+    ]
+  },
+  "src/backends/video/textures/pcx.c": {
+    "header_sha256": "7de76398672cb8125fccf282e86b394501ae74d8421c8492dc519fe199eec81c",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/files/pcx.c"
+    ]
+  },
+  "src/backends/video/textures/pvr.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/textures/wal.c": {
+    "header_sha256": "6a963035b450b2426e6b455b5af68b3762cbd150d65eafb804a173a76ecd44c7",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/refresh/files/wal.c"
+    ]
+  },
+  "src/backends/video/utils/common.c": {
+    "header_sha256": "0058b2032aeb0ea225cf6e908903b6978cb4efa462a8544293b90366675abc64",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/refresh/files/common.c"
+    ]
+  },
+  "src/backends/video/utils/resize.c": {
+    "kind": "makroncast"
+  },
+  "src/backends/video/vid.c": {
+    "header_sha256": "9b15cfe886c518515965d2c74075173877382834030cf04be3ca543f2c92337f",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/vid/vid.c"
+    ]
+  },
+  "src/backends/video/vid.h": {
+    "header_sha256": "6f5b261b6ee84a9bb0a0686948403fe1bd61c48f0127c98f993472a203dd0d0b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/vid/header/vid.h"
+    ]
+  },
+  "src/client/cl_console.c": {
+    "header_sha256": "8f912b2ddaaf90bfec7fe83a60b794f2095b4e17946f024d62251dadf484f86e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_console.c"
+    ]
+  },
+  "src/client/cl_cvar.c": {
+    "header_sha256": "997f4f1d468042d249eaa3f8a6d921e73cf92707e51ee71a800627891a0fb42b",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/client/cl_main.c"
+    ]
+  },
+  "src/client/cl_diag.c": {
+    "kind": "makroncast"
+  },
+  "src/client/cl_download.c": {
+    "header_sha256": "294dc9732ed9be06477ea33d4bc3219af257702e60ff77c4a7681d40983c31df",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_download.c"
+    ]
+  },
+  "src/client/cl_effects.c": {
+    "header_sha256": "ac84fe902ac4fafc8e398d6234411594d83e77b649e09d8e467f1337d6d86e33",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_effects.c"
+    ]
+  },
+  "src/client/cl_entities.c": {
+    "header_sha256": "7607597705493455ab52aba5362180d4a32e68ed77c8893842ee56bde9373e25",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_entities.c"
+    ]
+  },
+  "src/client/cl_image.c": {
+    "header_sha256": "239260e6cb437ad44281a16b362083a03b51d07130d92ccbd9c41cc255ee4599",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_image.c"
+    ]
+  },
+  "src/client/cl_input.c": {
+    "header_sha256": "54e60ffd75ba5ef16cf8a8696d0f462609c23bd05f2e3d71c6d0b1dddc2cc0d9",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_input.c"
+    ]
+  },
+  "src/client/cl_inventory.c": {
+    "header_sha256": "f62848c8128b6de30ea348be703c1c0e36b21400b36e03e534f7e3f5d31708ad",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_inventory.c"
+    ]
+  },
+  "src/client/cl_keyboard.c": {
+    "header_sha256": "a0288d626e9f0ca9c9fda152682549949e199688e3a1c149ec34a39071e73114",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_keyboard.c"
+    ]
+  },
+  "src/client/cl_lights.c": {
+    "header_sha256": "0ce7310de93618060ef95806ddea9edb9dccbe0d6c4f40022872486a7a5931fb",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_lights.c"
+    ]
+  },
+  "src/client/cl_main.c": {
+    "header_sha256": "997f4f1d468042d249eaa3f8a6d921e73cf92707e51ee71a800627891a0fb42b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_main.c"
+    ]
+  },
+  "src/client/cl_metrics.c": {
+    "kind": "makroncast"
+  },
+  "src/client/cl_network.c": {
+    "header_sha256": "d5c54afd0a6bf0b34094d6c03c0d391e2b92f20bbda3ca0dfa6c3f0f31397ef3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_network.c"
+    ]
+  },
+  "src/client/cl_parse.c": {
+    "header_sha256": "b1063896e34fdbf2b5f87ab92a948cdb1945228bf7d43616645f697b5c5292e3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_parse.c"
+    ]
+  },
+  "src/client/cl_particles.c": {
+    "header_sha256": "e99ab4feaa3b8cf22092c736cacf1f1d260928d1785bfebb4f1a5b4fe8d793f4",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_particles.c"
+    ]
+  },
+  "src/client/cl_prediction.c": {
+    "header_sha256": "74ab00fd9e913380eaaf85e2dc89b9ecfefbac8b4fcd8c9990199a436032eab3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_prediction.c"
+    ]
+  },
+  "src/client/cl_screen.c": {
+    "header_sha256": "dc5b5acbdd0df7297d9454f52723661756a747f1ada3307ace8b9ff1030b6475",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_screen.c"
+    ]
+  },
+  "src/client/cl_tempentities.c": {
+    "header_sha256": "f7d311d4512b1f90c05b203bb3a4bcfda84f11669315172cfc0a4580579df4c1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_tempentities.c"
+    ]
+  },
+  "src/client/cl_view.c": {
+    "header_sha256": "7b0d392fd1bf0b675a4f1988f8da0ccba171f4e59c6bef8dd26d8e52fb9f3da7",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/cl_view.c"
+    ]
+  },
+  "src/client/header/client.h": {
+    "header_sha256": "7a1173041f40f6ec24da29a76672cec4576690652af0484b56f18baa144c68d4",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/header/client.h"
+    ]
+  },
+  "src/client/header/console.h": {
+    "header_sha256": "4a81f5049cabad3a92ee44de02e385c0364186038071d8cae539ead22bd819da",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/header/console.h"
+    ]
+  },
+  "src/client/header/keyboard.h": {
+    "header_sha256": "13b05d19ef68b943558af8aad3eac56738f6717647a22a026235af1bffdc7408",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/header/keyboard.h"
+    ]
+  },
+  "src/client/header/screen.h": {
+    "header_sha256": "5f7664d3e5554df807279f96da339136ef0daad3b0ddaf5827210edb7931e318",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/header/screen.h"
+    ]
+  },
+  "src/client/input/header/input.h": {
+    "header_sha256": "43afb84f128313c2a656cad5076a71b5bca9c86afafb9fcd21cb002ffab572b2",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/input/header/input.h"
+    ]
+  },
+  "src/client/menu/header/local.h": {
+    "header_sha256": "ad750142b65c34a2d84463766eed1f7ba86512235240c77017e83d5698bb6846",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/menu/menu.c"
+    ]
+  },
+  "src/client/menu/ui_main.c": {
+    "kind": "makroncast"
+  },
+  "src/client/menu/ui_script.c": {
+    "kind": "third_party",
+    "note": "Andrey Nazarov UI script parser; original copyright header retained"
+  },
+  "src/client/sound/header/local.h": {
+    "header_sha256": "c7f737c90504e639dc4e65df8df7323b5fa6c06a70f5c6afc3ea30e31adf3782",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/sound/header/local.h"
+    ]
+  },
+  "src/client/sound/header/sound.h": {
+    "header_sha256": "cab4e60ca97695dcbfb4d06f0d000befd2677ea71e1f6b25a23531eb73b8520b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/sound/header/sound.h"
+    ]
+  },
+  "src/client/sound/sound.c": {
+    "header_sha256": "b68b90188d351c548a650758b27eda575c02ac63e617475466f46852b7ff60f0",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/client/sound/sound.c"
+    ]
+  },
+  "src/common/argproc.c": {
+    "header_sha256": "3f8934eacf6930a78829b83839f09f5243e4c99859ce610ee3be31bb072b0b8a",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/argproc.c"
+    ]
+  },
+  "src/common/clientserver.c": {
+    "header_sha256": "781eb68c9b4d83bb75f244e524a3d78d4778ed864fbf00025bb1ac1606308da6",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/clientserver.c"
+    ]
+  },
+  "src/common/cmdparser.c": {
+    "header_sha256": "a625b4c5e8deb5b2ff8eb9d7039ec687da8ac66bdc2430dc71ca70f09875ecb6",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/cmdparser.c"
+    ]
+  },
+  "src/common/collision.c": {
+    "header_sha256": "3885e9437385eec3b29fdd1370c29a77e63f62ebf7ca8c7fdbf3052eaca57e9f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/collision.c"
+    ]
+  },
+  "src/common/crc.c": {
+    "header_sha256": "98fd39e4a3d1b184e7a4624ccb2e2013662002d52444ffc7a189f6197d95e0a1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/crc.c"
+    ]
+  },
+  "src/common/cvar.c": {
+    "header_sha256": "878345ce7b81fa665c8281ecb87637b13551798a61764a3b3ef6d714bc8a38ff",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/cvar.c"
+    ]
+  },
+  "src/common/engine_cvar.c": {
+    "header_sha256": "435956f5ca54ba3d2525a8c962a24614d411e5dd23afb7742279db2f8dd9b47c",
+    "kind": "upstream",
+    "makroncast_notice_required": true,
+    "sources": [
+      "src/common/frame.c"
+    ]
+  },
+  "src/common/frame.c": {
+    "header_sha256": "435956f5ca54ba3d2525a8c962a24614d411e5dd23afb7742279db2f8dd9b47c",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/frame.c"
+    ]
+  },
+  "src/common/glob.c": {
+    "header_sha256": "8e4d6e514c64bb5c2d81d46601cfa4ddf68204aa7a02d0414dcbda5c7ed09783",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/glob.c"
+    ]
+  },
+  "src/common/header/common.h": {
+    "header_sha256": "6358a69b017bb52b166355937115feae3e4b4da1ee7ed40fa9f308b59bc3ccd3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/common.h"
+    ]
+  },
+  "src/common/header/crc.h": {
+    "header_sha256": "2e4acd0a81f2ecb38e29128ccb0a0079daf382722b02cd3352b2f74f90d1db0b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/crc.h"
+    ]
+  },
+  "src/common/header/files.h": {
+    "header_sha256": "c2257a2a07dd4f8f7e21722c2faaae74e15ae4133da45c26e1fbf7f1f7343ec5",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/files.h"
+    ]
+  },
+  "src/common/header/glob.h": {
+    "header_sha256": "e6ef239e8e3e599202aac1f4f12c60c0445827820ee8cd3abbaaeb88c7ab264b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/glob.h"
+    ]
+  },
+  "src/common/header/mcbsp.h": {
+    "kind": "makroncast"
+  },
+  "src/common/header/mcmd.h": {
+    "kind": "makroncast"
+  },
+  "src/common/header/memory.h": {
+    "kind": "makroncast"
+  },
+  "src/common/header/metrics.h": {
+    "kind": "makroncast"
+  },
+  "src/common/header/shared.h": {
+    "header_sha256": "dd298a4c060b4fd2ce74fe30043458f228f0fa35bf98e2674b27fd34acb553e7",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/shared.h"
+    ]
+  },
+  "src/common/header/vmusave.h": {
+    "kind": "makroncast"
+  },
+  "src/common/header/zone.h": {
+    "header_sha256": "d486ace92a63f87c04fbb63b4b4386ba78530862e2a26cb62e9e1998c994178b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/header/zone.h"
+    ]
+  },
+  "src/common/md4.c": {
+    "kind": "third_party"
+  },
+  "src/common/memory.c": {
+    "kind": "makroncast"
+  },
+  "src/common/movemsg.c": {
+    "header_sha256": "db30404d5a4d4afcbf041bebaa2ba0df279a94721c4b29990b9aa1773252b16b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/movemsg.c"
+    ]
+  },
+  "src/common/netchan.c": {
+    "header_sha256": "0b99c5ba57ae24e79a44de5dc9b013676e291e861e78dde791c63d29a982f7f4",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/netchan.c"
+    ]
+  },
+  "src/common/pmove.c": {
+    "header_sha256": "97f9f9511de67c28ef11c40b75a7dc85ebcc5c0d1b0f4223874953e8df6c82e6",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/pmove.c"
+    ]
+  },
+  "src/common/shared/flash.c": {
+    "header_sha256": "7eaa15d500df11d28fa75a2c514d10056c2e3bf038dbca6a2208f6d5e5953b57",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/shared/flash.c"
+    ]
+  },
+  "src/common/shared/rand.c": {
+    "header_sha256": "77c2fac4b7c8443c1ebdbef40848d0855e8214f0383d4b7dfe983b32087f3607",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/shared/rand.c"
+    ]
+  },
+  "src/common/shared/shared.c": {
+    "header_sha256": "00e6439773f44c630bc3a1d2d3a06929c42d29d366c6c77dcbdaab195f759dfa",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/common/shared/shared.c"
+    ]
+  },
+  "src/common/vmusave.c": {
+    "kind": "makroncast"
+  },
+  "src/common/wrappers.c": {
+    "kind": "makroncast"
+  },
+  "src/editor/ed_cmd.c": {
+    "kind": "makroncast"
+  },
+  "src/editor/ed_json.c": {
+    "kind": "makroncast"
+  },
+  "src/editor/ed_local.h": {
+    "kind": "makroncast"
+  },
+  "src/editor/ed_main.c": {
+    "kind": "makroncast"
+  },
+  "src/editor/ed_pick.c": {
+    "kind": "makroncast"
+  },
+  "src/game/g_ai.c": {
+    "header_sha256": "7466d099337f6b552f63d955d173de5d35a30aecad981bc01a3f68cd4069b40d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_ai.c"
+    ]
+  },
+  "src/game/g_chase.c": {
+    "header_sha256": "13e3ac0aa93265cf14ece05b4649fcf7984de2cdb97658a15f6de67ec259ef5f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_chase.c"
+    ]
+  },
+  "src/game/g_cmds.c": {
+    "header_sha256": "1668b7d0ad500b698e57b87815f83a4b68811d1051cbfd622a609c637f954a50",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_cmds.c"
+    ]
+  },
+  "src/game/g_combat.c": {
+    "header_sha256": "9b908890677d05fbb60eaa77c9cf9232b1b3832ff4ce0d3002573dc2f4044cdf",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_combat.c"
+    ]
+  },
+  "src/game/g_func.c": {
+    "header_sha256": "1c0bee227be8ef384a7a443ec00a7362cdf4e0e0a499d5ca47b994a4abfcbab4",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_func.c"
+    ]
+  },
+  "src/game/g_items.c": {
+    "header_sha256": "cae505298ce96861d6e115cc1a8f73ffd51dd93de947a4dfe2815d405886f582",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_items.c"
+    ]
+  },
+  "src/game/g_main.c": {
+    "header_sha256": "4943f70954e96246b854057f414543c6c7bc51d650df1aeb422f09f4ce867857",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_main.c"
+    ]
+  },
+  "src/game/g_misc.c": {
+    "header_sha256": "c968a70bcc022884c40e32a6cef7f7be533c0831bd86558b9e1f8403fb3eefa1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_misc.c"
+    ]
+  },
+  "src/game/g_monster.c": {
+    "header_sha256": "41c86a5c156ad73c3126fc531f35c7c505826b47b2069b75f2f0c52d000a86cb",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_monster.c"
+    ]
+  },
+  "src/game/g_phys.c": {
+    "header_sha256": "33f4825f017c04b374c96006dbf6b89d41b22fbc31206c9722bef1a0d28624f0",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_phys.c"
+    ]
+  },
+  "src/game/g_spawn.c": {
+    "header_sha256": "521eb855599c4bce40b8808672f07a3636e43dca9e710b474b7338206f451863",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_spawn.c"
+    ]
+  },
+  "src/game/g_svcmds.c": {
+    "header_sha256": "672e1a77e7aff8a2c766481958b540464cc4b631c6a3a638da6ef0389a004ab9",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_svcmds.c"
+    ]
+  },
+  "src/game/g_target.c": {
+    "header_sha256": "1ba80d2bcdbf5d5caab4bd9cd3af6c835d2b04fc6026fd7c4ec9a7adf8ba4f4c",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_target.c"
+    ]
+  },
+  "src/game/g_trigger.c": {
+    "header_sha256": "9bbe9ed69dd1d3284accaebc4d8de11db93d6afea6a4d14544172780eae8fb27",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_trigger.c"
+    ]
+  },
+  "src/game/g_turret.c": {
+    "header_sha256": "0c574a16a479d802acdd07267582514f1318d39aca9c2a2722ac75dad02f4f6c",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_turret.c"
+    ]
+  },
+  "src/game/g_utils.c": {
+    "header_sha256": "7322732d823c9770373087888198093de936cc0c423a1692825b4f0fbdab7677",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_utils.c"
+    ]
+  },
+  "src/game/g_weapon.c": {
+    "header_sha256": "fda1b9c2196d31d747d52baf0e6f2f5201dd47cba9047ff291467947074a29cd",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/g_weapon.c"
+    ]
+  },
+  "src/game/header/game.h": {
+    "header_sha256": "21dc9c3bdb8e9cbcdd416a39e6fb052d9992bf117ed756c4a4cb710e17ba1bf3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/header/game.h"
+    ]
+  },
+  "src/game/header/game_links.h": {
+    "header_sha256": "dbcfa556d752bdb503987c86f57e97ab1d7151c53a39c2c15fc9a54e77c97094",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/header/game.h"
+    ]
+  },
+  "src/game/header/local.h": {
+    "header_sha256": "c20c6970226459db0f15319bd259245534b00f775631741df73e88fbc9b39741",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/header/local.h"
+    ]
+  },
+  "src/game/monster/berserker/berserker.c": {
+    "header_sha256": "ec5ad7264fca7b3490e352c9ae3a9284616ca3628830713a6666b20214f0c2dd",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/berserker/berserker.c"
+    ]
+  },
+  "src/game/monster/berserker/berserker.h": {
+    "header_sha256": "d23ab624744844f2865be5e8bc3fc54907fb0c550fdde0115bd4bd86de5c73be",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/berserker/berserker.h"
+    ]
+  },
+  "src/game/monster/boss2/boss2.c": {
+    "header_sha256": "d8f01dd1ea150395fdb39b447be77f17d77a309670ec7152a9ded3dfb6d148db",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss2/boss2.c"
+    ]
+  },
+  "src/game/monster/boss2/boss2.h": {
+    "header_sha256": "3219d1e1c1b5d4f9e52ace7423df9d23143bbf7f5afb6d3c5ab24bc9e36528cf",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss2/boss2.h"
+    ]
+  },
+  "src/game/monster/boss3/boss3.c": {
+    "header_sha256": "efb98ccdf1d8cd095fb19c363af0fc1b95819ff5d80e75b5c2581c9252b65255",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss3/boss3.c"
+    ]
+  },
+  "src/game/monster/boss3/boss31.c": {
+    "header_sha256": "081c2b3428999f6a1eebfda36f1b59a4d71c8941967062bb3eabf3de5e98170a",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss3/boss31.c"
+    ]
+  },
+  "src/game/monster/boss3/boss31.h": {
+    "header_sha256": "91f1b88f72cfe1f71b1b6d697171264bc411bced22a21118f39b891ed8366e39",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss3/boss31.h"
+    ]
+  },
+  "src/game/monster/boss3/boss32.c": {
+    "header_sha256": "512dd43d2d9d322fb716f1d67940c8ec8bdabac5632ecf96eda775a245bc2ac1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss3/boss32.c"
+    ]
+  },
+  "src/game/monster/boss3/boss32.h": {
+    "header_sha256": "512dd43d2d9d322fb716f1d67940c8ec8bdabac5632ecf96eda775a245bc2ac1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/boss3/boss32.h"
+    ]
+  },
+  "src/game/monster/brain/brain.c": {
+    "header_sha256": "714606817d1bf8a38b40ecb827d9a9b65837a5795a873f952fa9652cdbb41f39",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/brain/brain.c"
+    ]
+  },
+  "src/game/monster/brain/brain.h": {
+    "header_sha256": "f2929fdf7ab19dbd08e5f295090d7b954399a9d661f894641c6d0f8ca3eba32f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/brain/brain.h"
+    ]
+  },
+  "src/game/monster/chick/chick.c": {
+    "header_sha256": "d53277c0eeb1ff8c74cbcecdb528fbb44346f951d35ead3074b7b77f413503eb",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/chick/chick.c"
+    ]
+  },
+  "src/game/monster/chick/chick.h": {
+    "header_sha256": "46e6e1da0b95e469514ca6110b3f256623d5512bab947d76845128af15b93b28",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/chick/chick.h"
+    ]
+  },
+  "src/game/monster/flipper/flipper.c": {
+    "header_sha256": "805d299ff108d7bdfb79ad7a21e549b4fb364a0e75e2ad6562372d6288c48440",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/flipper/flipper.c"
+    ]
+  },
+  "src/game/monster/flipper/flipper.h": {
+    "header_sha256": "8a485db6a9ab12d48f5e2a8baa921c624b59d7c63c33be25cf5d406e1c6adb16",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/flipper/flipper.h"
+    ]
+  },
+  "src/game/monster/float/float.c": {
+    "header_sha256": "f2bc9549499747eb4aac1b1f4fa28e8419cf0086f87e844c62d6cda544d24be2",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/float/float.c"
+    ]
+  },
+  "src/game/monster/float/float.h": {
+    "header_sha256": "645fc02b866fc4b1d9e6e24cf42d82bc3e4360f4d77c1bc3dcc094fc83d58661",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/float/float.h"
+    ]
+  },
+  "src/game/monster/flyer/flyer.c": {
+    "header_sha256": "0b15e3147d683cdde3da04637cf0c975dc4030cfe984fe94e0ff2f1fdcb4b0f8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/flyer/flyer.c"
+    ]
+  },
+  "src/game/monster/flyer/flyer.h": {
+    "header_sha256": "b0e5cc4322d91261a2f3f07ee8e944e905a3c833071781ee854c7bccd5fb17e0",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/flyer/flyer.h"
+    ]
+  },
+  "src/game/monster/gladiator/gladiator.c": {
+    "header_sha256": "c5829707ba7c3c16f7e8cd038fcca892440b26fa328c3e746c01ce4921d47307",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/gladiator/gladiator.c"
+    ]
+  },
+  "src/game/monster/gladiator/gladiator.h": {
+    "header_sha256": "e088e459e33c92ac354a37ef3ebee86372eceb8bab1db5097e8c22e9c748b2cb",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/gladiator/gladiator.h"
+    ]
+  },
+  "src/game/monster/gunner/gunner.c": {
+    "header_sha256": "a4f12df118ed350a8f9f57b58e3d6da9e37d87ba470680f2de739f065cede109",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/gunner/gunner.c"
+    ]
+  },
+  "src/game/monster/gunner/gunner.h": {
+    "header_sha256": "ac13e94889e97df1bb402fa446bae6a624d404fb3ecd83b682a044a7343e5d2d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/gunner/gunner.h"
+    ]
+  },
+  "src/game/monster/hover/hover.c": {
+    "header_sha256": "5b248853d5b096490b78e7948dfca0f39b8282ee85147a9fad6712f96d729be0",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/hover/hover.c"
+    ]
+  },
+  "src/game/monster/hover/hover.h": {
+    "header_sha256": "d68dc87a4982433b5b805abe2e370d0e6dcbd827419118a65ea61c7ea04b7dd3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/hover/hover.h"
+    ]
+  },
+  "src/game/monster/infantry/infantry.c": {
+    "header_sha256": "dcdb63cc51f9b0ad4d6964ce7ea416e40b38b401302195699ebe6bafc771d2a8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/infantry/infantry.c"
+    ]
+  },
+  "src/game/monster/infantry/infantry.h": {
+    "header_sha256": "ae71e100553828255f39cdc97ae9cda596103d269c4714354cbeebdb6b05682d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/infantry/infantry.h"
+    ]
+  },
+  "src/game/monster/insane/insane.c": {
+    "header_sha256": "83e68e8b1da2fa03e1c544f231aa5c41e471e1b81153286c5f126bca2c03475f",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/insane/insane.c"
+    ]
+  },
+  "src/game/monster/insane/insane.h": {
+    "header_sha256": "077850150f6e4c70f3fac372b68ad2905f318888d9138928ee93e02c6efee947",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/insane/insane.h"
+    ]
+  },
+  "src/game/monster/medic/medic.c": {
+    "header_sha256": "97f89e9234f2231b23ac559b1df32017cd052971e239b74f2b2a4c78dc5c778e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/medic/medic.c"
+    ]
+  },
+  "src/game/monster/medic/medic.h": {
+    "header_sha256": "746a614da1267a073b732233d997c81a5bc9904eb78756b83cfcbbcd267d3c0d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/medic/medic.h"
+    ]
+  },
+  "src/game/monster/misc/move.c": {
+    "header_sha256": "30c80b05ea63912318fdde5978daed856355f8c6ee1b5bcde2b0d412c80e9b58",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/misc/move.c"
+    ]
+  },
+  "src/game/monster/misc/player.h": {
+    "header_sha256": "27b701f6086f2ad62ad07b2a19b74d95a10fa1d021f1031b7da8eae864955fb0",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/misc/player.h"
+    ]
+  },
+  "src/game/monster/mutant/mutant.c": {
+    "header_sha256": "effa3ce907d7c9f87d1a023037b164f1ff214d365087ea41a72f24a5048d766d",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/mutant/mutant.c"
+    ]
+  },
+  "src/game/monster/mutant/mutant.h": {
+    "header_sha256": "1de6470359a42651ff15512534efc72215c831c9a5921d7f36ee56af6242a672",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/mutant/mutant.h"
+    ]
+  },
+  "src/game/monster/parasite/parasite.c": {
+    "header_sha256": "c7c080e281cd0e4fcc99b8e770f6c96540bb9cc45cdd7abca18626b83ed429fa",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/parasite/parasite.c"
+    ]
+  },
+  "src/game/monster/parasite/parasite.h": {
+    "header_sha256": "db9d6e317e04ecde4dc657c171d260f6dde44f014bb6023d44c8565e07feb603",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/parasite/parasite.h"
+    ]
+  },
+  "src/game/monster/soldier/soldier.c": {
+    "header_sha256": "abc583aa3c4ddf5c4819afdf6084657c8d36c69030ed34aa0b1f441a71c04cc8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/soldier/soldier.c"
+    ]
+  },
+  "src/game/monster/soldier/soldier.h": {
+    "header_sha256": "ef7756af69a1b961365e8b46dd6f7bd6cbbe978dbed530562536de3a5e17d6f9",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/soldier/soldier.h"
+    ]
+  },
+  "src/game/monster/supertank/supertank.c": {
+    "header_sha256": "483449c1f11cc6fa17a43a0d1c52cd225eeeb63a0fd93e6f4b7037c3ded4b7c7",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/supertank/supertank.c"
+    ]
+  },
+  "src/game/monster/supertank/supertank.h": {
+    "header_sha256": "b8930523868f24eac7c24b179161558f531ac226532747d95ecba231c734f2ae",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/supertank/supertank.h"
+    ]
+  },
+  "src/game/monster/tank/tank.c": {
+    "header_sha256": "f377bf1dd1b488f71444ddd6bb640e8a928b2e5f53c9212a7b95aecbdb859159",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/tank/tank.c"
+    ]
+  },
+  "src/game/monster/tank/tank.h": {
+    "header_sha256": "c291fd44ff36a79845f1b998e73d901cc45284cad8e6fa60a7c2f6e90d253dfd",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/monster/tank/tank.h"
+    ]
+  },
+  "src/game/player/client.c": {
+    "header_sha256": "74ba79e7e5e9f0d48e4be18df8946edecf29ae3cb57123f4c3390a243b45bfe1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/player/client.c"
+    ]
+  },
+  "src/game/player/hud.c": {
+    "header_sha256": "4fcbb31c5d07814552c072b12af819e5f1e3ca855e684117ccda3abefc14b447",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/player/hud.c"
+    ]
+  },
+  "src/game/player/trail.c": {
+    "header_sha256": "a4b52e0b53ed7df40b64b332c7248af46e12cff12b6743f01d08065a93a3b532",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/player/trail.c"
+    ]
+  },
+  "src/game/player/view.c": {
+    "header_sha256": "4956e38fa8c1cfd9bf449c0e8674f8b183bb4a39ab95197aa343bdffffb4ec89",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/player/view.c"
+    ]
+  },
+  "src/game/player/weapon.c": {
+    "header_sha256": "203dae8b8ad9fc332a47367fabde739affb0cdfd0d6ba10f86137da4adcd889e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/player/weapon.c"
+    ]
+  },
+  "src/game/savegame/savegame.c": {
+    "header_sha256": "7bdaed7f9d4207dd8fe36fe74fe7aaca1451540504f3efea4a2f062233ed6ef2",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/savegame.c"
+    ]
+  },
+  "src/game/savegame/savegame.h": {
+    "header_sha256": "539b8d2f15288682a0d77536b32e4b303ccdc5816059c57f3f906fe57376f01b",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/savegame.h"
+    ]
+  },
+  "src/game/savegame/savegame_vmu.c": {
+    "kind": "makroncast"
+  },
+  "src/game/savegame/savegame_vmu.h": {
+    "kind": "makroncast"
+  },
+  "src/game/savegame/savegame_vmuapply.c": {
+    "kind": "makroncast"
+  },
+  "src/game/savegame/savegame_vmubuild.c": {
+    "kind": "makroncast"
+  },
+  "src/game/savegame/tables/clientfields.h": {
+    "header_sha256": "f10ef4ebfba2e638cab0030251f2e133cb6bb2d7f831ca1de441f38bb5dbec49",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/clientfields.h"
+    ]
+  },
+  "src/game/savegame/tables/entfields.h": {
+    "header_sha256": "f59d1ad1455adb33eafc420a36759bf831918356d2b127d6ce0d178a5458074a",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/entfields.h"
+    ]
+  },
+  "src/game/savegame/tables/gamefunc_decs.h": {
+    "header_sha256": "ed22f56788e49217ffe8ce5000249322454a3296d63900a96767c22ebf7d80ce",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/gamefunc_decs.h"
+    ]
+  },
+  "src/game/savegame/tables/gamefunc_list.h": {
+    "header_sha256": "4b9ca9e175a9dce511a0dc998eeb12e5ed2923832c63a63648af189ea8c2deee",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/gamefunc_list.h"
+    ]
+  },
+  "src/game/savegame/tables/gamemmove_decs.h": {
+    "header_sha256": "9d785e429b5bd1c4b9c725e03867ff36e27c7e2b052454f20cdea4c24239395e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/gamemmove_decs.h"
+    ]
+  },
+  "src/game/savegame/tables/gamemmove_list.h": {
+    "header_sha256": "b062254617fc56f32f6b698fc8b660b93e7909dfa6a9bf17ac8867edec761aae",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/gamemmove_list.h"
+    ]
+  },
+  "src/game/savegame/tables/levelfields.h": {
+    "header_sha256": "0c0439b1729b49e941838d9961cb658c532d25b20e3b143450d37c0e5ef3ae79",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/levelfields.h"
+    ]
+  },
+  "src/game/savegame/tables/spawnfunc_decs.h": {
+    "header_sha256": "49b687d6d8a708542ada28898887ac452bd39901402ebde7c2cace10baf43255",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/spawnfunc_decs.h"
+    ]
+  },
+  "src/game/savegame/tables/spawnfunc_list.h": {
+    "header_sha256": "fcea43d3db93669035eb04b635bbe4f8c78a283e4e807b8f35aa88fab864b361",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/spawnfunc_list.h"
+    ]
+  },
+  "src/game/savegame/tables/stfields.h": {
+    "header_sha256": "85fd1d9a7f305c1831b998493667a4d508049ea25f0e7fad4b9253aff14f68d1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/game/savegame/tables/stfields.h"
+    ]
+  },
+  "src/server/header/server.h": {
+    "header_sha256": "dc019c9a47ce61e2fc9a321eed6cfde8d5d0459c7206817afac3a3b6825b49bc",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/header/server.h"
+    ]
+  },
+  "src/server/sv_cmd.c": {
+    "header_sha256": "6aba92110224430f5077fe1880a104c98afbf290c1326758d87ecc5ff65cddda",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_cmd.c"
+    ]
+  },
+  "src/server/sv_conless.c": {
+    "header_sha256": "2c27573fd46c85eca3640b9cea3c54f7afbde135050e42f5f9dff214884ca0d8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_conless.c"
+    ]
+  },
+  "src/server/sv_entities.c": {
+    "header_sha256": "0f5caacdeee91c6b6193f55dc7b5ad56e5d1999288d370ad656410d5b55c4ef3",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_entities.c"
+    ]
+  },
+  "src/server/sv_game.c": {
+    "header_sha256": "cd046703abaa49433b29a3768834ddb85aa2ef82bae2483620d5814e11fca834",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_game.c"
+    ]
+  },
+  "src/server/sv_init.c": {
+    "header_sha256": "619c6670961e40cb1c628545d5505d538c17aaa1fbf9e33d180e4cfde576d9fc",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_init.c"
+    ]
+  },
+  "src/server/sv_main.c": {
+    "header_sha256": "54e8feecbee7ba2a640bfd82875640f7ccd6f9125bab159962da7024305a7d54",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_main.c"
+    ]
+  },
+  "src/server/sv_save.c": {
+    "header_sha256": "7d5a74d5558c510194946b94686c3e36d0c4212dc084a9bdb74d32d4275c57f1",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_save.c"
+    ]
+  },
+  "src/server/sv_savevmu.c": {
+    "kind": "makroncast"
+  },
+  "src/server/sv_send.c": {
+    "header_sha256": "eccb43a90ca9ace76272e0573d38a822f4677ab8e1727ea58538f1542d65536e",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_send.c"
+    ]
+  },
+  "src/server/sv_user.c": {
+    "header_sha256": "4733604f750d03a662290e6186206997f9f1d1319a1fb8ec077ec53afbdaf9ed",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_user.c"
+    ]
+  },
+  "src/server/sv_world.c": {
+    "header_sha256": "2dd00e820f5b185a0f7e7ad7d68565725358f6806636475109ebb5826026eaa8",
+    "kind": "upstream",
+    "makroncast_notice_required": false,
+    "sources": [
+      "src/server/sv_world.c"
+    ]
+  }
+}

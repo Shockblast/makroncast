@@ -1,4 +1,14 @@
 /*
+ * Makroncast - roq_pc.c
+ *
+ * Copyright (C) 2026 Makroncast
+ *
+ * This file is part of Makroncast, a Dreamcast-focused fork of Yamagi
+ * Quake II. It is distributed under the GNU General Public License,
+ * version 2 or later; see LICENSE for details.
+ */
+
+/*
  * PC RoQ cinematic decoder.
  *
  * Thin cin_decoder_t adapter over the libdreamroq pull API: the

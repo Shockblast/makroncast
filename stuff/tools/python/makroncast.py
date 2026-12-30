@@ -84,6 +84,9 @@ def main():
     elif cmd == "lint-menu":
         from lint.menulint import cmd_lint_menu
         cmd_lint_menu(args)
+    elif cmd == "lint-headers":
+        from lint.headers import cmd_lint_headers
+        cmd_lint_headers(args)
     elif cmd == "doctor":
         from doctor.engine import cmd_doctor
         cmd_doctor(args)
@@ -480,7 +483,7 @@ def show_help():
     print("  dc, pc, clean")
     print()
     print("Check commands:")
-    print("  lint, lint-menu, doctor, status")
+    print("  lint, lint-menu, lint-headers, doctor, status")
     print()
     print("Run commands:")
     print("  runpc, rundc, shell")

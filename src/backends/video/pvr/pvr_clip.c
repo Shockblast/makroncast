@@ -1,7 +1,8 @@
 /*
  * Makroncast - pvr_clip.c
  *
- * Near-plane clipping for PVR direct rendering. The PVR has no near-plane
+ * Near-plane clipping for PVR direct rendering (adapted from QuakeSpasm-DC's
+ * Quake/pvr_clip.c, GPL-2.0). The PVR has no near-plane
  * clipper; vertices behind the eye (w <= 0) blow up under the 1/w perspective
  * divide and hang the TA (hard reboot). With shz_xmtrx_perspective the
  * projection gives clip.w = -z_eye and clip.z = near, so a vertex is in front

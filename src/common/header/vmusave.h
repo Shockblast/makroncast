@@ -1,4 +1,14 @@
 /*
+ * Makroncast - vmusave.h
+ *
+ * Copyright (C) 2026 Makroncast
+ *
+ * This file is part of Makroncast, a Dreamcast-focused fork of Yamagi
+ * Quake II. It is distributed under the GNU General Public License,
+ * version 2 or later; see LICENSE for details.
+ */
+
+/*
  * MKVL v1 container codec (from vmulab; libc only, no dependencies).
  * Shared by game, server and tools on every platform. All multibyte
  * fields are little-endian, read/written with the cursor helpers

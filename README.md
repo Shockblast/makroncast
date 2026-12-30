@@ -330,7 +330,7 @@ Other opt-ins:
 |---|---|---|
 | Build | `dc`, `pc`, `clean` | Compile engine variants and clean artifacts |
 | Assets | `unpack`, `cook`, `dedup`, `sync`, `cdi`, `strip` | Staging, conversion, mirror sync and CDI packaging |
-| Check | `lint`, `lint-menu`, `doctor`, `status` | SH-4/menu lint and environment/mirror diagnostics |
+| Check | `lint`, `lint-menu`, `lint-headers`, `doctor`, `status` | SH-4/menu/header lint and environment/mirror diagnostics |
 | Run | `runpc`, `rundc`, `shell` | Launch the PC game/emulators or open the build container |
 
 Per-command flags and examples: `./mkdc <command> --help`. A typical pipeline is:
@@ -358,6 +358,10 @@ gamedata/baseq2/ --unpack--> gamedata/assets/ --cook--> cooked staging
   container setup, tool/emulator paths, texture/sound/video conversion
   defaults and CDI metadata.
 - `config.mk` and `config.local.py` are intentionally not tracked.
+- Source license headers follow upstream provenance (`Id Software` → `Yamagi`
+  → `Makroncast`) and are tracked in
+  `stuff/dreamcast/headers_provenance.json`; check them with
+  `./mkdc lint-headers`.
 
 ## Layout
 

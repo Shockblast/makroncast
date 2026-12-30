@@ -46,7 +46,9 @@ are retained.
   in `src/common/collision.c`, `src/game/g_target.c` and
   `src/game/savegame/`.
 - **QuakeSpasm-DC / QuakeSpasm** — PVR rendering precedents noted in
-  `src/backends/video/pvr/pvr_warp.c` and `pvr/pvr_backend.c` (GPL-2.0):
+  `src/backends/video/pvr/pvr_warp.c` and `pvr/pvr_backend.c`, and the
+  near-plane clipping helper in `src/backends/video/pvr/pvr_clip.c` is adapted
+  from QuakeSpasm-DC's `Quake/pvr_clip.c` (GPL-2.0):
   [maximqaxd/quakespasm](https://github.com/maximqaxd/quakespasm).
 - **r1q2 / Q2Pro** — download retry/protocol patterns noted in
   `src/backends/filesystem/curl/download.c` and `src/client/cl_download.c`.
@@ -61,7 +63,8 @@ are retained.
 - **quake2-q2p** — QuDos Quake II port reference (GPL-2.0):
   [Shockblast/quake2-q2p](https://github.com/Shockblast/quake2-q2p).
 - **quake2-bruceleeto** — Dreamcast Quake II port reference (no standalone
-  license file in the local checkout; reference only):
+  license file in the local checkout; reference only): luxel-prefetch loop
+  pattern noted in `src/backends/video/refresh/r_light.c`:
   [Bruceleeto/Quake2](https://github.com/Bruceleeto/Quake2).
 - **pvr-studio** — PVR texture viewer/converter reference tool (not bundled;
   MIT, see upstream third-party/derived-file notes):
