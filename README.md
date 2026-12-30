@@ -1,11 +1,14 @@
 # Makroncast
 
+<p align="center">
+  <img src="logo.png" alt="Makroncast logo" width="400">
+</p>
+
 **Makroncast** is a heavily Dreamcast-tuned fork of **Yamagi Quake II**
-targeted at the **Sega Dreamcast**. It is not a straight source port:
-rendering, memory management, audio, asset formats, saves, networking,
-diagnostics and tooling were reworked around the console's **SH-4 CPU**,
-**PowerVR2 GPU** and **16 MB of RAM**, while keeping a PC build for
-development.
+targeted at the **Sega Dreamcast**. Rendering, memory management, audio, asset
+formats, saves, networking, diagnostics and tooling were reworked around the
+console's **SH-4 CPU**, **PowerVR2 GPU** and **16 MB of RAM**, while keeping a
+PC build for development.
 
 All engine code lives in `src/`. The `yquake2/` submodule is kept only as a
 reference (headers, upstream sources and game assets) and is never compiled.
@@ -71,13 +74,24 @@ reference (headers, upstream sources and game assets) and is never compiled.
 
 ## Requirements
 
-- **Linux host** with Python 3, [Pillow](https://python-pillow.org/)
-  (`pip install -r stuff/tools/requirements.txt`) and `podman`.
+- **Python 3** — required to run `./mkdc` (the wrapper invokes
+  `stuff/tools/python/makroncast.py`). Install the Python dependencies,
+  including [Pillow](https://python-pillow.org/), with
+  `pip install -r stuff/tools/requirements.txt`.
+- **Linux host** with `podman` installed.
 - A running build container named `KOSAIO` (override with `MKDC_CONTAINER` or
-  `config.local.py`) containing the KallistiOS toolchain and `sh-elf-gcc`.
-  `./mkdc dc`, `./mkdc pc`, `./mkdc cdi` and `./mkdc shell` run inside it.
-- **Quake II game data**: the game is not distributed with Makroncast. Put an
-  original Quake II installation under `gamedata/baseq2/` with this layout:
+  `config.local.py`) created by [KOSAIO](https://github.com/Shockblast/kosaio)
+  (**KallistiOS All-In-One**), a container-based toolchain/SDK manager for
+  Dreamcast development. The container provides the KallistiOS toolchain
+  (`sh-elf-gcc`), KOS, kos-ports libraries and Dreamcast utilities;
+  `./mkdc dc`, `./mkdc pc`, `./mkdc cdi` and `./mkdc shell` run inside it via
+  Podman. Known-good container revisions are recorded in `AGENTS.md`
+  under *Known-good DC toolchain snapshot* (KOS `2c95990...`, sh4zam
+  `a177557...`, ramcast `a4bb038...`).
+- **Quake II game data**: the game is not distributed with Makroncast. Copy the
+  **entire `baseq2/` directory** from an original Quake II installation into
+  `gamedata/` (so it ends up as `gamedata/baseq2/`); the full tree is required,
+  not just `pak0.pak`. Expected layout:
 
   ```text
   gamedata/
@@ -91,11 +105,13 @@ reference (headers, upstream sources and game assets) and is never compiled.
           └── ...
   ```
 
-  The optional `music/` folder can contain Ogg Vorbis tracks from the original
-  Quake II CD or from the **Quake II re-release on Steam**. `cook --adpcm`
-  converts SFX and music to `.adpcm` for the Dreamcast runtime (`cook --adpcm
-  --ogg` converts only the soundtrack); the game works without music if the
-  folder is absent.
+  **Important:** `pak0.pak` (and the base-game `.pak` files) must come from the
+  **original Quake II release**. The optional `music/` folder can contain Ogg
+  Vorbis tracks from the original Quake II CD or from the **Quake II
+  re-release on Steam**; the re-release is only a source for that optional
+  soundtrack, not for the base `.pak` data. `cook --adpcm` converts SFX and
+  music to `.adpcm` for the Dreamcast runtime (`cook --adpcm --ogg` converts
+  only the soundtrack); the game works without music if the folder is absent.
 
 - **Helper tools**: provisioned locally under ignored directories or on
   `PATH`. Their default paths live in `config.py.example`; override them in
@@ -104,11 +120,11 @@ reference (headers, upstream sources and game assets) and is never compiled.
 
   | Tool | Used for | Obtain / default location |
   |---|---|---|
-  | **ffmpeg** | Required for cinematics (`CIN → RoQ`) and audio cooking (WAV/OGG → PCM WAV for `wav2adpcm`, optional EBU R128 normalization). **Not** used for PNG conversion. | Standard [FFmpeg](https://ffmpeg.org/) build with `idcin` decoding and `roq`/`roqvideo` encoding — official/static GPL builds include them (the repo's tested binary is FFmpeg 7.0.2-static); a distro FFmpeg 8.x was also verified. No Quake-specific build is required, though older/minimal builds without `idcin`/`roq` need a different one. Default `stuff/tools/bin/ffmpeg` (`FFMPEG_PATH`). Not needed for PC-only DXT texture cooking or pure compilation. |
-  | **Compressonator CLI** | PC DDS/DXT1/DXT5 texture compression (`cook --dxt` / `cook --pc`). Not a replacement for `ffmpeg`; not used for PVR or PNG decoding. | [AMD GPUOpen Compressonator](https://github.com/GPUOpen-Tools/compressonator) CLI; default `stuff/pc/tools/compressonatorcli/compressonatorcli-bin` (`CMPCLI_PATH`). Only needed for PC DDS textures. |
-  | **pvrtex** | PNG → Dreamcast `.pvr`/`.dt` texture encoding (`cook --pvr`). | KallistiOS utility (`utils/pvrtex`); `pvrtex` on `PATH`/in the container or `MKDC_PVRTEX` override. Falls back to raw stride output if unavailable. |
-  | **wav2adpcm** | PCM WAV → AICA 4-bit ADPCM (`cook --adpcm`). | KallistiOS utility (`utils/wav2adpcm`); default `stuff/dreamcast/tools/wav2adpcm` (`WAV2ADPCM_PATH`). |
-  | **mkdcdisc** | Dreamcast CDI packaging (`./mkdc cdi`). | [simulant/mkdcdisc](https://gitlab.com/simulant/mkdcdisc); detected on `PATH` or in `stuff/dreamcast/tools/mkdcdisc`. |
+  | **ffmpeg** | Required for cinematics (`CIN → RoQ`) and audio cooking (WAV/OGG → PCM WAV for `wav2adpcm`, optional EBU R128 normalization). **Not** used for PNG conversion. | Standard [FFmpeg](https://ffmpeg.org/) build with `idcin` decoding and `roq`/`roqvideo` encoding — official/static GPL builds include them (the repo's tested binary is FFmpeg 7.0.2-static); a distro FFmpeg 8.x was also verified. No Quake-specific build is required, though older/minimal builds without `idcin`/`roq` need a different one. Auto-detected from `PATH`, falling back to `stuff/tools/bin/ffmpeg` (`FFMPEG_PATH`; override in `config.local.py` or `MKDC_FFMPEG_PATH`). Not needed for PC-only DXT texture cooking or pure compilation. |
+  | **Compressonator CLI** (optional) | PC DDS/DXT1/DXT5 texture compression (`cook --dxt` / `cook --pc`). **Not** required for Dreamcast builds; the PC engine can also run with native WAL/PCX textures without DDS cooking. Not a replacement for `ffmpeg`; not used for PVR or PNG decoding. | [AMD GPUOpen Compressonator](https://github.com/GPUOpen-Tools/compressonator) CLI; default `stuff/pc/tools/compressonatorcli/compressonatorcli-bin` (`CMPCLI_PATH`). Only needed when you explicitly want PC DDS/DXT textures. |
+  | **pvrtex** | PNG → Dreamcast `.pvr`/`.dt` texture encoding (`cook --pvr`). | KallistiOS utility (`utils/pvrtex`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/pvrtex`, `PATH`, or `MKDC_PVRTEX` override. Falls back to raw stride output if unavailable. |
+  | **wav2adpcm** | PCM WAV → AICA 4-bit ADPCM (`cook --adpcm`). | KallistiOS utility (`utils/wav2adpcm`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/wav2adpcm` (`WAV2ADPCM_PATH`) or `PATH`. |
+  | **mkdcdisc** | Dreamcast CDI packaging (`./mkdc cdi`). | [simulant/mkdcdisc](https://gitlab.com/simulant/mkdcdisc): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/mkdcdisc`, `stuff/tools/bin/mkdcdisc` or `PATH`. |
   | **Emulators** (optional) | `./mkdc rundc` launch/debug: Flycast (default; CDI), Nitrocast, nulldc3, Deecy; `dc-tool-ser` for Deecy dcload. | Configure paths in `config.local.py` (see `config.py.example`). Not needed to compile or package a CDI. |
 
 - `gldc` and `aldc` builds additionally need their GLdc/ALDC headers and
@@ -120,16 +136,69 @@ reference (headers, upstream sources and game assets) and is never compiled.
   > `pvr` + `aica` build, leaving less memory available for game/map data.
   > Prefer `pvr` + `aica` (especially on 16 MB consoles).
 
-- PC builds also need the desktop SDL2/OpenAL/zlib/libcurl development
-  libraries available in the build environment.
+- **PC builds**: the desktop SDL2, OpenAL, zlib, libcurl and OpenGL
+  development libraries (64-bit and 32-bit multilib) must be installed and
+  compiled **inside the KOSAIO container**, not on the host. The KOSAIO image
+  normally provisions them, so `./mkdc pc` and `./mkdc pc --arch 32` work out
+  of the box; `ramcast`'s Linux PC libraries are built there too by
+  `kosaio install ramcast`. If something is missing, inspect the available
+  tools/libraries with `kosaio list`, then install/refresh them inside KOSAIO
+  (see the setup commands above). Building PC outside KOSAIO requires those
+  development packages in that environment.
+
+> **Not included in this project:** no KOS binaries, precompiled libraries,
+> emulators, or console BIOS/firmware are distributed in this repository.
+> The KOS toolchain and prebuilt libraries (for example inside `KOSAIO`) and
+> any emulator/BIOS files must be provisioned separately by the user.
+
+### Setting up the KOSAIO build environment
+
+If you do not already have a `KOSAIO` container, provision it once:
+
+1. Install **Podman** on Linux.
+2. Clone and set up [KOSAIO](https://github.com/Shockblast/kosaio) following
+   the instructions in its README. In `kosaio.cfg`, set `PROJECTS_HOST_DIR`
+   to the directory containing this repository and `CONTAINER_NAME="KOSAIO"`
+   (or override the name with `MKDC_CONTAINER` / `config.local.py`). Run
+   `./kosaio-setup.sh` to build the image and create the container, then
+   `./kosaio-shell` to enter it.
+3. Inside the KOSAIO container, install the toolchain and libraries used by
+   Makroncast:
+
+   ```sh
+   kosaio install kos          # SH-4 toolchain + KallistiOS (slow)
+   kosaio clone kos-ports
+   kosaio install sh4zam
+   kosaio install libzip
+   kosaio install libdreamroq
+   kosaio install ramcast
+   ```
+
+   `kosaio install kos` is the long step (it builds GCC and KOS).
+   `libdreamroq` is needed for Dreamcast RoQ playback; the other libraries are
+   the ones linked by the engine. KOSAIO installs dependencies and builds
+   everything inside the container; use `kosaio list` to see available
+   tools/libraries and their status (`kosaio info <id>` for details). To
+   install or refresh the container's system development packages — including
+   the desktop SDL2/OpenAL/zlib/libcurl/GL libraries used by PC builds — run:
+
+   ```sh
+   kosaio list
+   kosaio install-deps system
+   ```
+
+   KOSAIO also offers source-built SDL2 packages (`kosaio install sdl2` and
+   `kosaio install sdl2-32`), but Makroncast's default Makefile links the
+   system SDL2 via `$(KOSAIO_MK)/sdl2-std*.mk`.
+4. Back on the host, verify the environment with `./mkdc doctor`.
 
 ## Quick Start
 
 ### First full Dreamcast build
 
 ```sh
-# 1. Put Quake II baseq2 data (and optional music/) in gamedata/baseq2/,
-#    then verify the setup:
+# 1. Copy the entire original Quake II baseq2/ directory to gamedata/baseq2/
+#    (including optional music/), then verify the setup:
 ./mkdc doctor
 
 # 2. Extract PAKs + curated q2stuff into gamedata/assets/ (staging):
@@ -145,6 +214,29 @@ reference (headers, upstream sources and game assets) and is never compiled.
 ./mkdc cdi --release
 #    -> release/makroncast_dc_pvr_aica_release.cdi
 ```
+
+### Running on Dreamcast: CDI or directly from SD
+
+The run mirror `gamedata/quake2/` is self-contained. Besides packaging a
+CDI, the game can be loaded directly from an SD card without a CDI: copy the
+`gamedata/quake2/` folder to the SD root, leaving:
+
+```text
+/sd/quake2/
+├── makroncast_dc_pvr_aica_release.bin   # or the variant you want
+└── baseq2/
+    └── ...
+```
+
+Then launch the desired `.bin` from DreamShell's **File Manager**. The engine
+auto-detects `/sd/quake2` (it probes `/pc` → `/sd/quake2` → `/sd` → `/cd`) and
+uses it as `basedir`. To load a CDI from SD with DreamShell, use **ISO Loader**
+and enable the **Homebrew** and **IP.BIN Cut** options.
+
+> **Known limitation — music stutter on SD:** when the game runs from an SD
+> card over the serial-port SD adapter, music playback can stutter. This
+> affects both loose SD direct loading and a CDI stored on SD (the CDI path
+> is the worst case). Music playback on GDEMU has not been tested yet.
 
 ### Optional MCMD2 containers
 
@@ -170,6 +262,13 @@ MCMD2 is opt-in and MD2 remains the default:
 
 `rundc` defaults to **Flycast** (CDI); use `--emulator nitrocast`, `nulldc3` or
 `deecy` as needed. `--minimal` uses the persistent `gamedata/minimal/` tree.
+The default emulator paths are under `stuff/dreamcast/emu/` — Flycast is
+expected at `stuff/dreamcast/emu/flycast` (likewise `nitrocast`, `nulldc3`
+and `Deecy`); override them in `config.local.py` (`FLYCAST_BIN`, etc.) or with
+`MKDC_*` environment variables. Emulator binaries, BIOS files and each
+emulator's own configuration (plugins, video/audio settings, controller
+mappings, BIOS paths, etc.) are provided and configured by the user; their
+setup is outside the scope of this project.
 
 > **Emulator debug note:** debug builds/debugging in emulators is not fully
 > reliable; prefer real hardware, dcload/Deecy or the PC build for serious
@@ -213,6 +312,11 @@ with `./mkdc pc` as needed.
 | DC | `pvr` / `gldc` | `aldc` | `./mkdc dc --snd aldc` | `makroncast_dc_<rend>_<mode>.{elf,bin}` |
 | DC | `pvr` / `gldc` | `off` | `./mkdc dc --snd off` | `makroncast_dc_<rend>_off_<mode>.{elf,bin}` |
 | PC | `gl` | desktop OpenAL | `./mkdc pc [--arch 32\|64]` | `makroncast_pc{32,64}_gl_<mode>` |
+
+- **Build mode:** **debug is the default** for `./mkdc dc` and `./mkdc pc`
+  (`<mode>` = `debug`). Pass `--release` to build the `_release` variant (or
+  `--debug` to be explicit). `./mkdc cdi` also packages the debug ELF by
+  default; pass `--release` for the release CDI.
 
 Other opt-ins:
 
@@ -292,15 +396,6 @@ Development was supported by the following AI models and tools:
 - **Claude** (Web and Antigravity)
 - **Gemini** (Web and Antigravity)
 - **GitHub Copilot** (Web, from VS Code)
-
-## About Yamagi Quake II
-
-Yamagi Quake II is an enhanced client for id Software's Quake II focused on
-offline and co-op gameplay, with broad bug fixes, high-framerate support and a
-64-bit clean codebase. Makroncast adapts that foundation for the Dreamcast.
-
-Additional Dreamcast libraries, reference ports and tools are credited in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

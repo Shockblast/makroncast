@@ -16,7 +16,7 @@ SND_BACKEND := aica
 # Enable ROQ video playback (PC/DC, highly recommended for DC)
 USE_ROQ := yes
 
-# Enable HTTP downloads via libcurl (PC only, requires libcurl-dev)
+# Enable HTTP downloads via libcurl (PC only; libcurl-dev is included in KOSAIO)
 USE_CURL := yes
 
 # Classic savegames (original PC system: save/load + save/current/*.sav).

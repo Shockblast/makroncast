@@ -13,46 +13,68 @@ libraries/toolchains used to build or run Makroncast, and reference ports/tools
 consulted during development. Applicable license texts are in
 [`LICENSES/`](LICENSES/).
 
-## 1. Code incorporated into this repository
+## 1. Engine sources, adapted logic, and references
 
-### Quake II lineage (GPL-2.0)
+Makroncast's engine and game code is derived from the Quake II source release
+and Yamagi Quake II. The list below records the engines and ports inspected
+during development and what was taken from each: adapted code, logic/patterns
+that influenced Makroncast, or reference-only study. Each project remains
+under its own license; original copyright and license headers in source files
+are retained.
 
-- **Quake II** — id Software (original engine and game code).
-- **Yamagi Quake II** — upstream fork base
-  ([yquake2/yquake2](https://github.com/yquake2/yquake2)).
-- **Q2Pro** and **zeq2** — the OpenAL backend in
-  `src/backends/sound/AL/al_pc.c` is adapted from Q2Pro and zeq2.
-- **Q2REPRO** ([Quake-Backup/q2repro](https://github.com/Quake-Backup/q2repro)) —
-  menu and skin ordering patterns noted in `src/client/menu/`.
-- **Q2DOS** ([maraakate/q2dos](https://github.com/maraakate/q2dos)) —
-  dlight-space transform / light-cutoff ideas noted in
-  `src/backends/video/refresh/r_light.c`, `r_shared.h`, `gl/gl_surf.c` and
-  `pvr/pvr_surf.c`. Q2DOS is GPL-2.0; its `LICENSE` notes that individual
-  files marked by their author may be BSD-2-Clause.
-- **KMQuake2** — `.ent` collision support and target/fact2/savegame ideas noted
-  in `src/common/collision.c`, `src/game/g_target.c` and `src/game/savegame/`.
-- **QuakeSpasm-DC / QuakeSpasm**
-  ([maximqaxd/quakespasm](https://github.com/maximqaxd/quakespasm)) — PVR
-  rendering precedents noted in `src/backends/video/pvr/pvr_warp.c` and
-  `pvr/pvr_backend.c`.
-- **r1q2** / **Q2Pro** — download retry/protocol patterns noted in
-  `src/backends/filesystem/curl/download.c` and `src/client/cl_download.c`.
-
-Additional code inherited through the Yamagi/Quake II lineage is covered by
-GPL-2.0 and keeps its original copyright and license headers in the source
-files.
-
-### Quake III / ioq3 renderer logic (GPL-2.0)
-
-- **ioq3** ([ioquake/ioq3](https://github.com/ioquake/ioq3)) — the Q3-style
-  dynamic-light logic is adapted from ioq3: the projected dlight pass
+- **Quake II** — id Software (original engine and game code; GPL-2.0):
+  [id-Software/Quake-2](https://github.com/id-Software/Quake-2).
+- **Yamagi Quake II** — upstream fork base (GPL-2.0):
+  [yquake2/yquake2](https://github.com/yquake2/yquake2).
+- **ioq3** — Q3-style dynamic-light logic adapted from ioq3 (GPL-2.0):
+  [ioquake/ioq3](https://github.com/ioquake/ioq3). The projected dlight pass
   (`ProjectDlightTexture` in `renderergl1/tr_shade.c`) was ported to Quake II
   polygons in `src/backends/video/gl/gl_surf.c` (`R_RenderDlightsQ3`) and
   mirrored in `src/backends/video/pvr/pvr_surf.c`; the inverse-square dlight
   blob and related helpers follow Q3 (`src/backends/video/refresh/r_light.c`),
   and the blob-shadow approach is inspired by Q3's `cg_shadows`
-  (`src/backends/video/refresh/r_shadows.c`). ioq3 is distributed under
-  GPL-2.0.
+  (`src/backends/video/refresh/r_shadows.c`).
+- **Q2Pro** and **zeq2** — the OpenAL backend in
+  `src/backends/sound/AL/al_pc.c` is adapted from Q2Pro and zeq2.
+- **Q2REPRO** — menu and skin ordering patterns noted in `src/client/menu/`
+  (GPL-2.0): [Quake-Backup/q2repro](https://github.com/Quake-Backup/q2repro).
+- **Q2DOS** — dlight-space transform / light-cutoff ideas noted in
+  `src/backends/video/refresh/r_light.c`, `r_shared.h`, `gl/gl_surf.c` and
+  `pvr/pvr_surf.c` (GPL-2.0; individual author-marked files may be
+  BSD-2-Clause): [maraakate/q2dos](https://github.com/maraakate/q2dos).
+- **KMQuake2** — `.ent` collision support and target/fact2/savegame ideas noted
+  in `src/common/collision.c`, `src/game/g_target.c` and
+  `src/game/savegame/`.
+- **QuakeSpasm-DC / QuakeSpasm** — PVR rendering precedents noted in
+  `src/backends/video/pvr/pvr_warp.c` and `pvr/pvr_backend.c` (GPL-2.0):
+  [maximqaxd/quakespasm](https://github.com/maximqaxd/quakespasm).
+- **r1q2 / Q2Pro** — download retry/protocol patterns noted in
+  `src/backends/filesystem/curl/download.c` and `src/client/cl_download.c`.
+- **yquake2remaster** — upstream Yamagi remaster reference (GPL-2.0):
+  [yquake2/yquake2remaster](https://github.com/yquake2/yquake2remaster).
+- **nuquake_enhanced** — Dreamcast Quake port reference (GPL-2.0):
+  [Quake-Backup/nuquake_enhanced](https://github.com/Quake-Backup/nuquake_enhanced).
+- **q2proto** — Quake II protocol abstraction reference (GPL-2.0):
+  [res2k/q2proto](https://github.com/res2k/q2proto).
+- **quake2-ps2** — PlayStation 2 Quake II port reference (GPL-2.0):
+  [glampert/quake2-ps2](https://github.com/glampert/quake2-ps2).
+- **quake2-q2p** — QuDos Quake II port reference (GPL-2.0):
+  [Shockblast/quake2-q2p](https://github.com/Shockblast/quake2-q2p).
+- **quake2-bruceleeto** — Dreamcast Quake II port reference (no standalone
+  license file in the local checkout; reference only):
+  [Bruceleeto/Quake2](https://github.com/Bruceleeto/Quake2).
+- **pvr-studio** — PVR texture viewer/converter reference tool (not bundled;
+  MIT, see upstream third-party/derived-file notes):
+  [spacestate1/pvr-studio](https://github.com/spacestate1/pvr-studio).
+- **DreamShell** — Dreamcast loader/OS environment for testing/reference (not
+  linked or distributed; PolyForm Noncommercial 1.0.0):
+  [DC-SWAT/DreamShell](https://github.com/DC-SWAT/DreamShell).
+
+Additional code inherited through the Yamagi/Quake II lineage is covered by
+GPL-2.0 and keeps its original copyright and license headers in the source
+files. Reference documentation such as Dreamcast hardware/API notes and the
+KallistiOS Handbook was consulted as documentation only; no code from them is
+incorporated here.
 
 ### Bundled compression and image libraries
 
@@ -95,33 +117,7 @@ and other KOS libraries) are built from the KallistiOS/kos-ports ecosystem;
 each package keeps its own license. See
 [KallistiOS/kos-ports](https://github.com/KallistiOS/kos-ports).
 
-## 3. Reference ports, tools, and documentation
-
-The following projects were consulted during Makroncast development (not
-linked into the build unless listed in section 2). Their own licenses remain
-with them.
-
-| Project | Role / reference | License | Upstream |
-|---|---|---|---|
-| **yquake2** | Upstream fork base | GPL-2.0 | [yquake2/yquake2](https://github.com/yquake2/yquake2) |
-| **yquake2remaster** | Upstream Yamagi remaster reference | GPL-2.0 | [yquake2/yquake2remaster](https://github.com/yquake2/yquake2remaster) |
-| **nuquake_enhanced** | Dreamcast Quake port reference | GPL-2.0 | [Quake-Backup/nuquake_enhanced](https://github.com/Quake-Backup/nuquake_enhanced) |
-| **q2dos** | Quake II DOS port reference | GPL-2.0 (some files BSD-2-Clause) | [maraakate/q2dos](https://github.com/maraakate/q2dos) |
-| **q2proto** | Quake II protocol abstraction reference | GPL-2.0 | [res2k/q2proto](https://github.com/res2k/q2proto) |
-| **q2repro** | Q2PRO-based reference client | GPL-2.0 | [Quake-Backup/q2repro](https://github.com/Quake-Backup/q2repro) |
-| **quake2-og** | Original id Software Quake II source reference | GPL-2.0 | [id-Software/Quake-2](https://github.com/id-Software/Quake-2) |
-| **quake2-ps2** | PlayStation 2 Quake II port reference | GPL-2.0 | [glampert/quake2-ps2](https://github.com/glampert/quake2-ps2) |
-| **quake2-q2p** | QuDos Quake II port reference | GPL-2.0 | [Shockblast/quake2-q2p](https://github.com/Shockblast/quake2-q2p) |
-| **quakespasm-dc** | Dreamcast Quake/PVR reference port | GPL-2.0 | [maximqaxd/quakespasm](https://github.com/maximqaxd/quakespasm) |
-| **quake2-bruceleeto** | Dreamcast Quake II port reference | no standalone license file in the local checkout; reference only | [Bruceleeto/Quake2](https://github.com/Bruceleeto/Quake2) |
-| **pvr-studio** | PVR texture viewer/converter reference tool (not bundled) | MIT (see upstream third-party/derived-file notes) | [spacestate1/pvr-studio](https://github.com/spacestate1/pvr-studio) |
-| **DreamShell** | Dreamcast loader/OS environment for testing/reference (not linked or distributed) | PolyForm Noncommercial 1.0.0 | [DC-SWAT/DreamShell](https://github.com/DC-SWAT/DreamShell) |
-
-Reference documentation: Dreamcast hardware/API notes and the KallistiOS
-Handbook were consulted as documentation only; no code from them is
-incorporated here.
-
-## 4. Curated assets in `stuff/q2stuff/`
+## 3. Curated assets in `stuff/q2stuff/`
 
 `stuff/q2stuff/` contains curated inputs that feed the Makroncast cook/sync
 pipeline. It mixes original Makroncast assets with third-party/community
@@ -146,10 +142,16 @@ directory map and detailed credits.
   `THIRD_PARTY_NOTICES.md`, and the relevant texts in `LICENSES/` with the
   distribution.
 - Quake II game data is not included in this repository and requires a legal
-  copy of the game.
+  copy of the original game. Copy the entire `baseq2/` directory into
+  `gamedata/baseq2/` (not just `pak0.pak`); `pak0.pak` and the base `.pak`
+  files must come from the original Quake II release (the Steam re-release is
+  only an optional source for the `music/` soundtrack).
+- No KOS binaries, precompiled libraries/toolchain artifacts, emulators, or
+  console BIOS/firmware are included in this repository; users must provide
+  and provision them separately.
 - Some curated sources under `stuff/q2stuff/` (notably id Software marks/audio
   and the third-party glow/flare material) are **not** GPL-licensed; review
-  section 4 and the corresponding upstream terms before redistributing them,
+  section 3 and the corresponding upstream terms before redistributing them,
   or replace them with your own assets.
 - Individual source files can carry their own copyright/license notices; in
   case of conflict, the notice in the source file applies to that file.

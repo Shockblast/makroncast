@@ -191,7 +191,9 @@ At compile time, `src/backends/cpu/arch.h` auto-selects between `arch_pc.h`/`lim
 Engine source must test only `PLATFORM_PC` / `PLATFORM_DC` (never `#ifndef PLATFORM_DC` for PC code: a future platform would inherit it). The Makefile also passes `-DPLATFORM_LINUX` / `-DPLATFORM_DREAMCAST`; those are compatibility defines required by external headers (ramcast internal headers), not used by engine source.
 
 ### Build Modes
-Both modes compile into the same `quake2/` mirror with suffixed names:
+Both modes compile into the same `quake2/` mirror with suffixed names.
+**`debug` is the default** (`./mkdc dc`/`./mkdc pc`, and `./mkdc cdi`'s boot
+ELF); pass `--release` (or Make `MODE=release`) to select release:
 - **`debug`** (suffix `_debug`): `-g -DDC_DEBUG -DDEBUG_BUILD -DENABLE_METRICS=1`
 - **`release`** (suffix `_release`): `-O2 -DNDEBUG` (metrics default to 0 via `metrics.h`)
 
@@ -711,14 +713,51 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 ## Environment Constants
 - **OS**: Linux (Development) / KallistiOS (Target)
 - **Compiler**: gcc (PC) / sh-elf-gcc (Dreamcast via KOS)
+- **Host tooling**: Python 3 is required for `./mkdc` (the wrapper runs
+  `stuff/tools/python/makroncast.py`; dependencies in
+  `stuff/tools/requirements.txt`)
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
 
+### Known-good DC toolchain snapshot (2026-12-29)
+Recorded from the working `KOSAIO` container (used to validate the current
+build); update deliberately when upgrading the toolchain:
+
+| Component | Revision / hash |
+|---|---|
+| KOS | `2c959905c17a4185189a65256724426d09e07b33` (`2c95990`, 2026-12-26, version 2.3.0) |
+| sh4zam (kos-ports 1.0.0) | `a17755714930fca95c228ad715873afe9ff50d78` (header API `0.11.0`) |
+| ramcast | `a4bb038c5f91ff93bd095678333fbf852ba56cf5` (2026-12-28) |
+| kos-ports | `eb864debbfdf44b0fbcc14fd2db07247b3bfb6df` |
+| sh-elf-gcc | 15.2.0 |
+| `libkallisti.a` sha256 | `90c1566e1fde65a5400467eb183561bb0c7f9abc78d6e70621247931c33702ce` |
+| `libsh4zam.a` sha256 | `54639d6188c5f769d8126209c622d15419223df07a0c220d763579dd7227b90e` |
+| `libramcast_dc.a` sha256 | `41a8a6b764b653e982cfdda3b3c5eb1263e5315d6affa5bda69b08be2f5d66d0` |
+| `libramcast_wrap_dc.a` sha256 | `0a230e78746a364e057e92d273d89bb6849c10c05779e357606f035d3cb5eb24` |
+| `libramcast_debug_dc.a` sha256 | `72e1e87aa8608d4bab1482b96dc765f2a38cb4bd1c8c934eee88678d86230101` |
+
+Context: the container KOS tree is `2c95990-dirty` only from local kos-chain
+build-config edits (`utils/kos-chain/Makefile.*.cfg`), the untracked generated
+`.kos-manifest/`, and `utils/bincnv/`. Host `reference/` checkouts are
+different/newer (`reference/KallistiOS` `06c34108...`, `reference/sh4zam`
+`1565dfde...`); do not confuse them with the installed container libraries.
+
 ### Development notes
-- The DC toolchain lives in the `KOSAIO` container: `./mkdc dc` compiles
+- The DC toolchain lives in the `KOSAIO` container ([KOSAIO / KallistiOS
+  All-In-One](https://github.com/Shockblast/kosaio), a container-based
+  Dreamcast toolchain/SDK manager; required setup: `kosaio install kos`,
+  `kosaio clone kos-ports`, `kosaio install sh4zam libzip libdreamroq ramcast`):
+  `./mkdc dc` compiles
   Dreamcast (PVR + AICA) and `./mkdc pc` compiles PC. For now that container
   does NOT ship the GLdc/ALDC headers/libraries, so `gldc` and `aldc` cannot be
   built there; omit those variants until installed. Still run `./mkdc lint`
   and review DC-only diffs when the toolchain can't cover them.
+- Dreamcast can boot loose from SD: copy the `gamedata/quake2/` mirror to
+  `/sd/quake2/` and launch its `.bin` from DreamShell's **File Manager**;
+  `Sys_GetWorkDir` probes `/pc` → `/sd/quake2` → `/sd` → `/cd`. CDI from SD
+  uses DreamShell's **ISO Loader** with **Homebrew** and **IP.BIN Cut** enabled.
+  Known limitation: music playback stutters when reading from an SD card over
+  the serial-port adapter for both loose-SD and CDI-on-SD (CDI worst); GDEMU
+  music is untested.
 - Serial logs need a `*_debug` binary + `WITH_SERIAL=yes` in `config.mk`
   (config.mk.example default is `no`; set `yes` for serial capture/Flycast terminal,
   keep `no` for DreamShell/SD, where SCIF traffic can
