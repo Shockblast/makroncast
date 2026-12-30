@@ -115,6 +115,11 @@ full mask + every monster alive.
 Sizes: `VMU_BASE_SIZE` = 79, `VMU_MONREC_SIZE` = 26,
 `VMU_K2REC_SIZE` = 5, `VMU_K5REC_SIZE` = 14, `VMU_K6REC_SIZE` = 22,
 `VMU_K7REC_SIZE` = 16, `VMU_K10REC_SIZE` = 4, `VMU_K11REC_SIZE` = 67,
+`VMU_K12REC_SIZE` = 38, `VMU_K13REC_SIZE` = 44,
+`VMU_K14REC_SIZE` = 10, `VMU_K15REC_SIZE` = 5,
+`VMU_K16REC_SIZE` = 5, `VMU_K17REC_SIZE` = 15,
+`VMU_K18REC_SIZE` = 10, `VMU_K19REC_SIZE` = 34,
+`VMU_K20REC_SIZE` = 8, `VMU_K21REC_SIZE` = 12,
 `VMU_PLAYER_SIZE` = 21.
 `VMU_MAX_PAYLOAD` = 8192 (raised from 4096: the security supertank
 event peaks near 4 KB with a full k9 alone costing 16x198 B; worst
@@ -122,8 +127,15 @@ measured then ~4.5 KB, worst synthetic (81 mons + full k9) ~6.2 KB).
 Table caps (all sized from a static sweep of the 39 maps — absolute
 upper bounds, not tuning): mons 320 (max 81), k2 24 (max 17),
 k5 48 (max 32 monster-dropped + player tosses), k6 48 (max 40),
-k8 32 (max 3), k10 320 (max 259), k11 48 (max 31). k7 (8) falls
-back to the mask bit instead of failing; k9 (16) truncates
+k8 32 (max 11, jail1 killtarget-freed lasers; max 3 in normal
+play before that), k10 512 (max 259 before lights; 466 static upper
+bound with targeted switchable lights in space), k11 48 (max 31),
+k12 96 (security keeps ~60 simple delayed uses live in its laser
+relay loops), k13 16 active viper bombs, k14 16 clocks, k15 64
+target_character frames, k16 16 killboxes, k17 32 lightramps,
+k18 64 animated props, k19 8 commander bodies, k20 96 pending
+target_explosions, k21 32 active earthquakes. k7 (8) falls back to the
+mask bit instead of failing; k9 (16) and k12 (96) truncate
 (transient delays) instead of failing; everything else aborts the
 build loudly with the table name (`VMU build abort`).
 Tail after the player: caps (`6x u16`, tolerant: absent in old saves →
@@ -138,7 +150,25 @@ tolerant: absent → 0) + k10 (`u16` count + `k10` toggle records
 [`kind u8` = 10 + `spawn_idx u16` + `state u8`], tolerant:
 absent → 0) + k11 (`u16` count + `k11` light-style records
 [`kind u8` = 11 + `style u8` + `len u8` + 64 B NUL-padded text],
-tolerant: absent → 0).
+tolerant: absent → 0) + k12 (`u16` count + compact `k12` delayed-use
+records [`kind u8` = 12 + `act u8` + `target[32]` + `waitleft f32`],
+tolerant: absent → 0) + k13 (active viper bombs: `kind u8` = 13 +
+`act u8` + `idx u16` + `origin[3]` + `velocity[3]` + `dir[3]` +
+`phase f32`, tolerant: absent → 0) + k14 (`func_clock`: `kind u8`
+= 14 + `idx u16` + `flags u8` + `health u16` + `waitleft f32`,
+tolerant: absent → 0) + k15 (`target_character` frames: `kind u8`
+= 15 + `idx u16` + `frame u16`, tolerant: absent → 0) + k16
+(`func_killbox` count: `kind u8` = 16 + `idx u16` + `count i16`,
+tolerant: absent → 0) + k17 (`target_lightramp`: `kind u8` = 17 +
+`idx u16` + `movedir[3] f32`, tolerant: absent → 0) + k18 (animated
+props: `kind u8` = 18 + `idx u16` + `flags u8` + `frame u16` +
+`waitleft f32`, tolerant: absent → 0) + k19
+(`monster_commander_body`: `kind u8` = 19 + `idx u16` + `flags u8` +
+`frame u16` + `origin[3]` + `velocity[3]` + `waitleft f32`, tolerant:
+absent → 0) + k20 (pending `target_explosion`: `kind u8` = 20 +
+`idx u16` + `act u8` + `waitleft f32`, tolerant: absent → 0) + k21
+(active `target_earthquake`: `kind u8` = 21 + `idx u16` + `act u8` +
+`waitleft f32` + `midleft f32`, tolerant: absent → 0).
 Totals are recomputed by the fresh
 spawn; only the found counts persist.
 
@@ -158,10 +188,15 @@ Restore: `switch (lump classname at i)`:
   spot and resumes the same leg via `Move_Calc`/`AngleMove_Calc`
   (PC-like), so a half-open door neither snaps nor reopens.
   Backtrack entries leave lifts at rest instead (`VMU_IsLift`:
-  `func_plat*` or vertical `func_door`, except `wait -1` stay-open
-  gates which persist; k7 + mask skipped on
+  `func_plat*` or vertical `func_door` with a `blocked` callback,
+  except `wait -1` stay-open gates and `func_water` which persist;
+  k7 + mask skipped on
   world-only): entries are authored expecting them there, and
   resuming mid-shaft strands the player. Explicit loads keep k7.
+  `func_water` (renamed `func_door`, no `blocked` callback) is a
+  liquid volume, not a lift or passage door: wait != -1 waters
+  (base3 t22, fact2 t275, fact3 t7/t8) keep their state on
+  backtrack.
   Doors already at an end keep the old rule: displaced-from-rest
   sets the bit (snap + relaunch), moving back toward rest sets no
   bit (fresh already matches). Unmarked plain/rotating doors are
@@ -197,12 +232,13 @@ Restore: `switch (lump classname at i)`:
   (the mine4 drill train fell again). Never-engaged
   trains carry nothing (fresh spawns wait the same); missing
   (killtarget-freed) ones free their fresh copy via mask bit.
-  `misc_viper` flybys ride the same k6 once used (their use swaps in
-  `train_use` and they fly `path_corner`s like trains): dormant
-  ones need nothing, engaged ones resume, killtarget-freed ones
-  (e.g. strike t146 cut by its relay) free their fresh copy via
-  mask. The apply unhides them (`SVF_NOCLIENT` off, `use` to
-  `train_use`) since fresh spawns dormant. `misc_viper_bomb`
+  `misc_viper` flybys and `misc_strogg_ship` (base1) ride the same
+  k6 once used (their use swaps in `train_use` and they fly
+  `path_corner`s like trains): dormant ones need nothing, engaged
+  ones resume, killtarget-freed ones (e.g. strike t146 cut by its
+  relay) free their fresh copy via mask. The apply unhides them
+  (`SVF_NOCLIENT` off, `use` to `train_use`) since fresh spawns
+  dormant. `misc_viper_bomb`
   (dropped bomb: use arms it, touch explodes via `BossExplode`-style
   `BecomeExplosion2` which frees it) → bit = missing (exploded),
   apply frees.
@@ -224,7 +260,9 @@ Restore: `switch (lump classname at i)`:
 - `func_button` pressed at save → bit: restore depressed (`pos2`,
   TOP + return relaunch, `wait -1` holds with no think). A spent
   one-shot secret behind it can't be re-earned after load; a
-  missing (killtarget-freed) button frees its fresh copy. Untouched
+  missing (killtarget-freed) button (train `trigbut`) rides k8 and
+  the apply frees its fresh copy (the bit means pressed, not gone).
+  Untouched
   buttons need nothing (fresh spawns out). A button caught
   mid-press/return (state UP/DOWN) takes a k7 record instead and
   finishes the stroke after load.
@@ -264,9 +302,21 @@ Restore: `switch (lump classname at i)`:
   non-plain wall, so bit 0 alone can't tell them apart) and bumps
   the payload to MKVL v2: old payloads are rejected as version
   mismatch, never half-applied.
-- `func_button` (pressed), relays, `target_*`, water → no action
-  (stateless or derived: `crosslevel_target` follows `serverflags`).
-  Exceptions (killed infrastructure that never unspawns itself):
+- `target_laser` toggled on/off → mask bit (differs from spawn);
+  killtarget-freed lasers (boss1 t168/t169/ge1/ge2/la1, jail1
+  t35/t36/t37/t119, mine3 t8/t9) ride k8 and the apply frees the
+  fresh copy. The mask bit can't mean both: applying it to an
+  absent laser toggled the fresh copy (turning jail1/mine3's
+  spawn-OFF lasers ON right after they were disabled).
+- `func_water` is renamed `func_door` by `SP_func_water` (see DOOR
+  rules) and is excluded from B3/lift via its missing `blocked`
+  callback. Water `wait != -1` (base3 t22, fact2 t275, fact3
+  t7/t8) persists on backtrack instead of resetting as a lift.
+- Relays, `target_*` NONE, water → no action beyond the rules
+  above (stateless or derived: `crosslevel_target` follows
+  `serverflags`). `point_combat` killed via pathtarget → mask bit,
+  apply frees. Exceptions (killed infrastructure that never
+  unspawns itself):
   a `func_timer` missing live was `killtarget`-freed
   (e.g. the mine1 t162 ambience timer stopped by the t77 button),
   and a missing `trigger_hurt` was `killtarget`-freed too
@@ -301,11 +351,12 @@ Restore: `switch (lump classname at i)`:
   `use` stays NULL). The mask bit can't express it: missing already
   means picked up. Without the record every load hides the item
   again with the relay already spent (ware2 power cubes).
-  Killtarget-freed movers (doors/plats/spinners cut by relays: fact1
-  t23, biggun t76 x5, city2 trap_gun, power2 t359, strike podkill)
+  Killtarget-freed movers/buttons/lasers (doors/plats/spinners cut
+  by relays: fact1 t23, biggun t76 x5, city2 trap_gun, power2 t359,
+  strike podkill; train trigbut button; boss1/jail1/mine3 lasers)
   ride k8 too (`spawn_idx`; the apply frees the fresh copy): the
-  mask bit already means moved (snap to an end) and fresh always
-  respawns the door, so one bit can't say snap vs free.
+  mask bit already means moved/pressed/toggled and fresh always
+  respawns the entity, so one bit can't say state vs free.
 - One-shot `misc_blackhole` teleporter flashes (freed on first use)
   → bit = missing, apply frees (same fired-gone rule as TRIG1).
 - Pending delayed uses (`G_UseTargets` with `delay`, `DelayedUse`
@@ -317,7 +368,34 @@ Restore: `switch (lump classname at i)`:
   (e.g. the mine4 laser relays at +1/+10s: the laser would stay
   however it was at save time instead of completing the sequence).
   Over-long strings are skipped (best-effort transient, never fail
-  the save); at most 16 ride along.
+  the save); at most 16 ride along. Simple delayed uses with no
+  killtarget and no message (target ≤31 chars) use compact k12
+  records (cap 96) instead: security's intermittent laser relays
+  (t181/t172/t130/t102 loops) keep up to ~60 pending simultaneously,
+  and the 16-slot k9 table truncated them, desynchronizing or
+  freezing the pulse patterns after backtrack/load. Complex k9 keeps
+  priority; k12 overflows are ignored (never abort the build).
+- Active `misc_viper_bomb` (strike): k13 record carries exact
+  origin/velocity/MV dir and the prethink phase (`timestamp -
+  level.time` clamped [-1,0]) plus actplayer; the apply re-arms the
+  fresh copy (visible SOLID_BBOX, MOVETYPE_TOSS, prethink/touch,
+  EF_ROCKET) instead of leaving it dormant. Missing/exploded still
+  ride the mask and free the fresh copy.
+- `func_clock` (biggun/fact3 countdowns): k14 carries current health
+  (counter value), running phase (remaining time to next tick),
+  actplayer and whether `use` is still available (bits 0/1/2);
+  stopped clocks restore `nextthink=0`, running clocks resume the
+  same phase. A clock with `think == G_FreeEdict` (finished
+  one-shot, free already scheduled) or missing marks the mask and
+  frees the fresh copy.
+- `target_string` display: k15 records `target_character` `s.frame`
+  per lump (biggun/fact3 countdown glyphs) and the apply restores
+  them, so the visible countdown matches the restored clock value
+  immediately (even before the next tick).
+- `func_killbox` (biggun): k16 stores its int16 `count` (each use
+  decrements it; 0 schedules free, maps without an explicit count
+  go 0→-1 and persist). Scheduled-free or missing marks the mask and
+  frees the fresh copy.
 - `func_areaportal` opened by `use` (relay/explosive-toggled, never
   door-driven: doors set server state directly without touching
   `count`) → bit when open at save; the apply reopens it. Without
@@ -331,6 +409,9 @@ Restore: `switch (lump classname at i)`:
   a decorative non-AI prop whose health/gib_health stay 0, so it is
   excluded from monster classification: fresh copy stays untouched on
   load (old saves' mask bits/records for it are ignored and heal).
+  `monster_boss3_stand` (boss1's fake Makron: health 0, decorative
+  prop freed by `Use_Boss3`) is excluded too and classified as
+  TRIG1: present = fresh copy stays, freed = absent bit frees it.
   Also except dead
   BossExplode bosses (`monster_supertank`, `monster_boss2`,
   `monster_jorg`): their death move always ends with `BossExplode` →
@@ -424,7 +505,12 @@ Restore: `switch (lump classname at i)`:
   shut, so a marked bit means the mask pass restored them open; B3
   must NOT touch them (rest snap would close them again — power2's
   reactor cylinder *97 is a wait -1 named door opened by a spent
-  one-shot chain).
+  one-shot chain). B3 also skips entities without a `blocked`
+  callback: `func_water` is renamed `func_door` by `SP_func_water`
+  but is a liquid volume, not a passage door. Its one-shot openers
+  are spent by design and its moved pose is gameplay state (power2
+  t175 acid raised by the waste3 crosslevel flag); snapping it back
+  to rest (pos1) drains/hides the acid on VMU load/backtrack.
 - Sleeping monsters (`SVF_NOCLIENT`, trigger-spawn) → no record and
   the cull spares them (on fresh they wait the same; deleting them
   would break the trigger).
@@ -478,6 +564,32 @@ Restore: `switch (lump classname at i)`:
   sets `s.sound` directly. Missing (killtarget-freed, e.g. the
   mine4 drill cut by the rock relay) keeps the mask path. 3452
   looped-on, 191 looped-off, 474 one-shots.
+- Switchable `light` → k10 record for its live START_OFF bit when it
+  differs from spawn; the visible style string lives in k11. Apply
+  restores the bit so the next `light_use` toggle has the right
+  direction (without it the first toggle after load was inverted).
+- `target_lightramp` → k17 stores `movedir[3]` (already swapped for
+  TOGGLE when the ramp was mid-flight and k11 completed it to END).
+  Apply parks `nextthink=0` and resets `enemy`, cancelling any
+  trigger_always restart in the settle frames; k11 then restores the
+  style. Fixes both ramp replay and TOGGLE leg inversion.
+- Animated cosmetic props (`misc_satellite_dish`, `misc_banner`,
+  `misc_eastertank/chick/chick2`) → k18 stores `s.frame`, active
+  flag and remaining tick; apply restores the exact frame and resumes
+  the matching think (or stops satellite dish after completion).
+- `monster_commander_body` (lab) → k19 stores origin/velocity/frame
+  and state bits (drop pending, anim running, MOVETYPE_TOSS) plus
+  remaining tick; apply restores drop/fall/animation state; absent
+  (freed) marks the mask and frees the fresh copy.
+- Pending delayed `target_explosion` → k20 stores remaining delay and
+  actplayer; apply reschedules `target_explosion_explode` (activator
+  player or self), preserving delayed radius-damage/target chains.
+  Missing/killtarget-freed still ride the generic target_* mask.
+- Active `target_earthquake` → k21 stores remaining shake (`wait`)
+  and next mid-loop retrigger (`delay`) plus actplayer; the restore
+  helper reconstructs `last_move_time`, resumes the think timeline
+  and restarts the matching start/mid sound segment. Missing/ended
+  earthquakes need no state.
 - `trigger_relay`, `target_spawner/explosion/...` (any `target_*`
   that stays `VMUCLS_NONE`: lasers/secrets/crosslevels keep their
   own rules) and killtarget-freed `light` banks (e.g. the lab t277

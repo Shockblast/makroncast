@@ -52,7 +52,7 @@ MAP_NAMES = [
 # Same skill filtering as g_spawn.c / vmulab dump.py.
 NOT_SKILL = {0: 0x100, 1: 0x200, 2: 0x400, 3: 0x400}
 
-MKVL_MAX_K10 = 320
+MKVL_MAX_K10 = 512
 MKVL_K10REC_SIZE = 4
 
 
@@ -256,11 +256,19 @@ def parse_mkvl(buf):
     info["k10_end"] = p
     info["k10"] = k10
 
+    # Optional tails after k10: k11 (67), k12 (38), k13 (44),
+    # k14 (10), k15 (5), k16 (5). Old saves may end after any tail.
+    for rec_size in (67, 38, 44, 10, 5, 5, 15, 10, 34, 8, 12):
+        if p == len(buf):
+            break
+        if p + 2 > len(buf):
+            raise ValueError("truncated tail")
+        n = u16(buf, p)
+        p += 2 + n * rec_size
+        if p > len(buf):
+            raise ValueError("truncated tail")
     if p != len(buf):
-        k11n = u16(buf, p)
-        p += 2 + k11n * 67
-        if p != len(buf):
-            raise ValueError("k11/tail mismatch")
+        raise ValueError("tail mismatch")
     return info
 
 

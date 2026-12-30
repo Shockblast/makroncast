@@ -23,6 +23,8 @@ extern void door_secret_use(edict_t *self, edict_t *other, edict_t *activator);
 extern void train_next(edict_t *self);
 extern void Think_Delay(edict_t *self);
 extern void target_lightramp_think(edict_t *self);
+extern void commander_body_drop(edict_t *self);
+extern void commander_body_think(edict_t *self);
 
 /* Build scratch (permanent BSS). It must not live in the managed heap:
    Zone runs near-full on DC during map loads (power2 peak ~2543/2560 KiB),
@@ -40,6 +42,16 @@ typedef struct
 	mkvl_k9_t k9[MKVL_MAX_K9];
 	mkvl_k10_t k10[MKVL_MAX_K10];
 	mkvl_k11_t k11[MKVL_MAX_K11];
+	mkvl_k12_t k12[MKVL_MAX_K12];
+	mkvl_k13_t k13[MKVL_MAX_K13];
+	mkvl_k14_t k14[MKVL_MAX_K14];
+	mkvl_k15_t k15[MKVL_MAX_K15];
+	mkvl_k16_t k16[MKVL_MAX_K16];
+	mkvl_k17_t k17[MKVL_MAX_K17];
+	mkvl_k18_t k18[MKVL_MAX_K18];
+	mkvl_k19_t k19[MKVL_MAX_K19];
+	mkvl_k20_t k20[MKVL_MAX_K20];
+	mkvl_k21_t k21[MKVL_MAX_K21];
 	int16_t seen[2048];	/* lump -> edictnum (-1 = ausente) */
 } vmubuild_t;
 
@@ -221,7 +233,9 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	edict_t *player;
 	edict_t *target;
 	gitem_t *weap;
-	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, itemcount, lumpcount;
+	int i, nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, nk12;
+	int nk13, nk14, nk15, nk16, nk17, nk18, nk19, nk20, nk21;
+	int itemcount, lumpcount;
 	int tidx, waiting, finished, spawn_hp, spawn_flags, is_wall, sflags;
 	size_t need;
 	const char *dbgcn;
@@ -332,6 +346,16 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	nk9 = 0;
 	nk10 = 0;
 	nk11 = 0;
+	nk12 = 0;
+	nk13 = 0;
+	nk14 = 0;
+	nk15 = 0;
+	nk16 = 0;
+	nk17 = 0;
+	nk18 = 0;
+	nk19 = 0;
+	nk20 = 0;
+	nk21 = 0;
 
 	for (i = 1; i < num_edicts; i++)
 	{
@@ -355,10 +379,12 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 			cls = VMU_Classify(ent->classname);
 
-			/* misc_viper rides the train run once used (its use
-			   swaps in train_use and it flies path_corners like
-			   a func_train): the k6 block below handles both. */
-			if (!strcmp(ent->classname, "misc_viper"))
+			/* misc_viper / misc_strogg_ship ride the train run
+			   once used (their use swaps in train_use and they
+			   fly path_corners like a func_train): the k6
+			   block below handles them. */
+			if ((!strcmp(ent->classname, "misc_viper")) ||
+				(!strcmp(ent->classname, "misc_strogg_ship")))
 			{
 				cls = VMUCLS_TRAIN;
 			}
@@ -1010,6 +1036,342 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 					}
 				}
 			}
+			else if (strcmp(ent->classname, "light") == 0)
+			{
+				/* targeted switchable light: restore the
+				   START_OFF bit so the next light_use toggle
+				   isn't inverted (visual style lives in k11). */
+				int live_off = (ent->spawnflags & 1) ? 1 : 0;
+				int spawn_off = (VMU_SpawnFlags(sidx) & 1) ? 1 : 0;
+
+				if (live_off != spawn_off)
+				{
+					if (nk10 >= MKVL_MAX_K10)
+					{
+						VMU_BuildAbort("k10", (size_t)nk10,
+							MKVL_MAX_K10);
+						return 0;
+					}
+
+					vmub.k10[nk10].spawn_idx = (uint16_t)sidx;
+					vmub.k10[nk10].state = (uint8_t)live_off;
+					nk10++;
+
+					if (VMU_Debug())
+					{
+						Com_Printf("VMU dbg build: k10 light lump %d off %d\n",
+							sidx, live_off);
+					}
+				}
+			}
+			else if (strcmp(ent->classname, "target_lightramp") == 0)
+			{
+				/* ramp direction (TOGGLE swaps after a leg);
+				   an active ramp is completed to END by k11,
+				   so store the already-swapped direction.
+				   Parking nextthink=0 on apply also cancels any
+				   trigger_always restart in the settle frames. */
+				int active = ((ent->think == target_lightramp_think) &&
+					(ent->nextthink != 0) && ent->enemy);
+				float mv[3];
+
+				mv[0] = ent->movedir[0];
+				mv[1] = ent->movedir[1];
+				mv[2] = ent->movedir[2];
+
+				if (active && (ent->spawnflags & 1))
+				{
+					float tmp = mv[0];
+
+					mv[0] = mv[1];
+					mv[1] = tmp;
+					mv[2] = -mv[2];
+				}
+
+				if (nk17 >= MKVL_MAX_K17)
+				{
+					VMU_BuildAbort("k17", (size_t)nk17,
+						MKVL_MAX_K17);
+					return 0;
+				}
+
+				vmub.k17[nk17].spawn_idx = (uint16_t)sidx;
+				vmub.k17[nk17].movedir[0] = mv[0];
+				vmub.k17[nk17].movedir[1] = mv[1];
+				vmub.k17[nk17].movedir[2] = mv[2];
+				nk17++;
+			}
+			else if ((strcmp(ent->classname, "misc_satellite_dish") == 0) ||
+				(strcmp(ent->classname, "misc_banner") == 0) ||
+				(strcmp(ent->classname, "misc_eastertank") == 0) ||
+				(strcmp(ent->classname, "misc_easterchick") == 0) ||
+				(strcmp(ent->classname, "misc_easterchick2") == 0))
+			{
+				int active = (ent->nextthink != 0);
+
+				if (nk18 >= MKVL_MAX_K18)
+				{
+					VMU_BuildAbort("k18", (size_t)nk18,
+						MKVL_MAX_K18);
+					return 0;
+				}
+
+				vmub.k18[nk18].spawn_idx = (uint16_t)sidx;
+				vmub.k18[nk18].flags = (uint8_t)(active ? 1 : 0);
+				vmub.k18[nk18].frame =
+					(uint16_t)(ent->s.frame & 0xFFFF);
+				vmub.k18[nk18].waitleft = active ?
+					(float)(ent->nextthink - level.time) : 0.0f;
+				if (vmub.k18[nk18].waitleft < 0.0f)
+				{
+					vmub.k18[nk18].waitleft = 0.0f;
+				}
+				nk18++;
+			}
+			else if (strcmp(ent->classname, "monster_commander_body") == 0)
+			{
+				uint8_t cflags = 0;
+
+				if ((ent->think == commander_body_drop) &&
+					(ent->nextthink != 0))
+				{
+					cflags |= 1;
+				}
+
+				if ((ent->think == commander_body_think) &&
+					(ent->nextthink != 0))
+				{
+					cflags |= 2;
+				}
+
+				if (ent->movetype == MOVETYPE_TOSS)
+				{
+					cflags |= 4;
+				}
+
+				if (nk19 >= MKVL_MAX_K19)
+				{
+					VMU_BuildAbort("k19", (size_t)nk19,
+						MKVL_MAX_K19);
+					return 0;
+				}
+
+				vmub.k19[nk19].spawn_idx = (uint16_t)sidx;
+				vmub.k19[nk19].flags = cflags;
+				vmub.k19[nk19].frame =
+					(uint16_t)(ent->s.frame & 0xFFFF);
+				vmub.k19[nk19].origin[0] = ent->s.origin[0];
+				vmub.k19[nk19].origin[1] = ent->s.origin[1];
+				vmub.k19[nk19].origin[2] = ent->s.origin[2];
+				vmub.k19[nk19].velocity[0] = ent->velocity[0];
+				vmub.k19[nk19].velocity[1] = ent->velocity[1];
+				vmub.k19[nk19].velocity[2] = ent->velocity[2];
+				vmub.k19[nk19].waitleft = (cflags & 3) ?
+					(float)(ent->nextthink - level.time) : 0.0f;
+				if (vmub.k19[nk19].waitleft < 0.0f)
+				{
+					vmub.k19[nk19].waitleft = 0.0f;
+				}
+				nk19++;
+			}
+			else if (strcmp(ent->classname, "target_explosion") == 0)
+			{
+				if ((ent->think != NULL) && (ent->nextthink != 0))
+				{
+					if (nk20 >= MKVL_MAX_K20)
+					{
+						VMU_BuildAbort("k20", (size_t)nk20,
+							MKVL_MAX_K20);
+						return 0;
+					}
+
+					vmub.k20[nk20].spawn_idx = (uint16_t)sidx;
+					vmub.k20[nk20].actplayer =
+						(uint8_t)((ent->activator &&
+						ent->activator->inuse &&
+						ent->activator->client) ? 1 : 0);
+					vmub.k20[nk20].waitleft =
+						(float)(ent->nextthink - level.time);
+					if (vmub.k20[nk20].waitleft < 0.0f)
+					{
+						vmub.k20[nk20].waitleft = 0.0f;
+					}
+					nk20++;
+				}
+			}
+			else if (strcmp(ent->classname, "target_earthquake") == 0)
+			{
+				if ((ent->sounds != 0) && (ent->nextthink != 0))
+				{
+					if (nk21 >= MKVL_MAX_K21)
+					{
+						VMU_BuildAbort("k21", (size_t)nk21,
+							MKVL_MAX_K21);
+						return 0;
+					}
+
+					vmub.k21[nk21].spawn_idx = (uint16_t)sidx;
+					vmub.k21[nk21].actplayer =
+						(uint8_t)((ent->activator &&
+						ent->activator->inuse &&
+						ent->activator->client) ? 1 : 0);
+					vmub.k21[nk21].waitleft =
+						ent->wait - level.time;
+					vmub.k21[nk21].midleft =
+						ent->delay - level.time;
+					nk21++;
+				}
+			}
+			else if (strcmp(ent->classname, "misc_viper_bomb") == 0)
+			{
+				/* armed/in-flight bomb: fresh copy spawns
+				   dormant, so save origin/velocity/dir + launch
+				   phase (prethink animation) to resume it. */
+				if ((ent->use == NULL) &&
+					(ent->solid != SOLID_NOT))
+				{
+					float ph = ent->timestamp - level.time;
+
+					if (ph > 0.0f)
+					{
+						ph = 0.0f;
+					}
+
+					if (ph < -1.0f)
+					{
+						ph = -1.0f;
+					}
+
+					if (nk13 >= MKVL_MAX_K13)
+					{
+						VMU_BuildAbort("k13", (size_t)nk13,
+							MKVL_MAX_K13);
+						return 0;
+					}
+
+					Mem_Zero(&vmub.k13[nk13],
+						sizeof(vmub.k13[nk13]));
+					vmub.k13[nk13].actplayer =
+						(uint8_t)((ent->activator &&
+						ent->activator->inuse &&
+						ent->activator->client) ? 1 : 0);
+					vmub.k13[nk13].spawn_idx = (uint16_t)sidx;
+					vmub.k13[nk13].origin[0] = ent->s.origin[0];
+					vmub.k13[nk13].origin[1] = ent->s.origin[1];
+					vmub.k13[nk13].origin[2] = ent->s.origin[2];
+					vmub.k13[nk13].velocity[0] = ent->velocity[0];
+					vmub.k13[nk13].velocity[1] = ent->velocity[1];
+					vmub.k13[nk13].velocity[2] = ent->velocity[2];
+					if (MV(ent))
+					{
+						vmub.k13[nk13].dir[0] = MV(ent)->dir[0];
+						vmub.k13[nk13].dir[1] = MV(ent)->dir[1];
+						vmub.k13[nk13].dir[2] = MV(ent)->dir[2];
+					}
+					vmub.k13[nk13].phase = ph;
+					nk13++;
+				}
+			}
+			else if (strcmp(ent->classname, "func_clock") == 0)
+			{
+				/* countdown clocks (biggun/fact3): save count,
+				   running phase, activator and use availability;
+				   scheduled-free counts as gone. */
+				if (ent->think == G_FreeEdict)
+				{
+					vmub.mask[sidx / 8] |=
+						(uint8_t)(1u << (sidx % 8));
+				}
+				else
+				{
+					int running = (ent->nextthink != 0);
+					int hp = ent->health;
+
+					if (hp < 0)
+					{
+						hp = 0;
+					}
+					else if (hp > 0xFFFF)
+					{
+						hp = 0xFFFF;
+					}
+
+					if (nk14 >= MKVL_MAX_K14)
+					{
+						VMU_BuildAbort("k14", (size_t)nk14,
+							MKVL_MAX_K14);
+						return 0;
+					}
+
+					Mem_Zero(&vmub.k14[nk14],
+						sizeof(vmub.k14[nk14]));
+					vmub.k14[nk14].spawn_idx = (uint16_t)sidx;
+					vmub.k14[nk14].flags = (uint8_t)(
+						(running ? 1 : 0) |
+						((ent->activator &&
+						ent->activator->inuse &&
+						ent->activator->client) ? 2 : 0) |
+						(ent->use ? 4 : 0));
+					vmub.k14[nk14].health = (uint16_t)hp;
+					vmub.k14[nk14].waitleft = running ?
+						(float)(ent->nextthink - level.time) :
+						0.0f;
+					if (vmub.k14[nk14].waitleft < 0.0f)
+					{
+						vmub.k14[nk14].waitleft = 0.0f;
+					}
+					nk14++;
+				}
+			}
+			else if (strcmp(ent->classname, "target_character") == 0)
+			{
+				/* target_string display frames (clock readout) */
+				if (nk15 >= MKVL_MAX_K15)
+				{
+					VMU_BuildAbort("k15", (size_t)nk15,
+						MKVL_MAX_K15);
+					return 0;
+				}
+
+				vmub.k15[nk15].spawn_idx = (uint16_t)sidx;
+				vmub.k15[nk15].frame =
+					(uint16_t)(ent->s.frame & 0xFFFF);
+				nk15++;
+			}
+			else if (strcmp(ent->classname, "func_killbox") == 0)
+			{
+				/* killbox decrements count per use; when it
+				   reaches 0 its free is already scheduled. */
+				if (ent->think == G_FreeEdict)
+				{
+					vmub.mask[sidx / 8] |=
+						(uint8_t)(1u << (sidx % 8));
+				}
+				else
+				{
+					int cnt = ent->count;
+
+					if (cnt < -32768)
+					{
+						cnt = -32768;
+					}
+					else if (cnt > 32767)
+					{
+						cnt = 32767;
+					}
+
+					if (nk16 >= MKVL_MAX_K16)
+					{
+						VMU_BuildAbort("k16", (size_t)nk16,
+							MKVL_MAX_K16);
+						return 0;
+					}
+
+					vmub.k16[nk16].spawn_idx = (uint16_t)sidx;
+					vmub.k16[nk16].count = (int16_t)cnt;
+					nk16++;
+				}
+			}
 		}
 	}
 
@@ -1034,9 +1396,7 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		{
 		case VMUCLS_ITEM:
 		case VMUCLS_TRIG1:
-		case VMUCLS_LASER:
 		case VMUCLS_BODY:
-		case VMUCLS_BUTTON:
 		case VMUCLS_OBJECT:
 		case VMUCLS_TRIG:
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
@@ -1136,24 +1496,47 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
-		if (strcmp(cn, "misc_viper") == 0)
+		if ((strcmp(cn, "misc_viper") == 0) ||
+			(strcmp(cn, "misc_strogg_ship") == 0))
 		{
 			/* killtarget-freed flyby (e.g. strike t146 cut by
-			   its relay): vipers never unspawn themselves, so
-			   missing means removed. Live engaged ones ride k6
-			   (shared train path via the cls override above). */
+			   its relay): vipers/ships never unspawn themselves,
+			   so missing means removed. Live engaged ones ride
+			   k6 (shared train path via the cls override above). */
 			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
 		}
 
-		if (VMU_Classify(cn) == VMUCLS_DOOR)
+		if (strcmp(cn, "point_combat") == 0)
 		{
-			/* killtarget-freed mover (e.g. fact1 t23 cut by its
-			   relay, biggun t76 x5, city2 trap_gun, power2 t359,
-			   strike podkill): movers never unspawn themselves,
-			   so missing means removed. k8, not mask: the mask
-			   bit already means moved (the apply snaps to an
-			   end), and fresh always respawns the door, so one
-			   bit can't say snap vs free. */
+			/* pathtarget killtarget-freed point (G_UseTargets
+			   from point_combat_touch): never unspawns itself
+			   otherwise, so missing means removed. */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if ((strcmp(cn, "func_clock") == 0) ||
+			(strcmp(cn, "func_killbox") == 0) ||
+			(strcmp(cn, "monster_commander_body") == 0))
+		{
+			/* finished one-shot clock / spent killbox / freed
+			   commander body (stateful live ones ride
+			   k14/k16/k19). */
+			vmub.mask[i / 8] |= (uint8_t)(1u << (i % 8));
+		}
+
+		if ((VMU_Classify(cn) == VMUCLS_DOOR) ||
+			(VMU_Classify(cn) == VMUCLS_BUTTON) ||
+			(VMU_Classify(cn) == VMUCLS_LASER))
+		{
+			/* killtarget-freed mover/button/laser (e.g. fact1
+			   t23 cut by its relay, biggun t76 x5, city2
+			   trap_gun, power2 t359, strike podkill; train
+			   trigbut; boss1/jail1/mine3 lasers): none of them
+			   unspawn themselves otherwise, so missing means
+			   removed. k8, not mask: the mask bit already
+			   means moved/pressed/toggled (the apply snaps or
+			   flips), and fresh always respawns the entity, so
+			   one bit can't say state vs free. */
 			if (nk8 >= MKVL_MAX_K8)
 			{
 				VMU_BuildAbort("k8", (size_t)nk8, MKVL_MAX_K8);
@@ -1227,9 +1610,12 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 		nk5++;
 	}
 
-	/* --- pending delayed uses (k9): in-flight relay/timer delays.
+	/* --- pending delayed uses: in-flight relay/timer delays.
 	   Without records their fire time is lost on load (a pressed
-	   button whose toggles fire at +1/+10s would never toggle). */
+	   button whose toggles fire at +1/+10s would never toggle).
+	   Simple ones (only target + delay: security's laser relay
+	   loops keep ~60 pending) take compact k12 records (cap 96);
+	   killtarget/message ones stay in full k9 (cap 16). */
 	for (i = 1; i < num_edicts; i++)
 	{
 		edict_t *ent = &g_edicts[i];
@@ -1261,14 +1647,34 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 			continue;
 		}
 
+		wl = (float)(ent->nextthink - level.time);
+
+		if ((kl == 0) && (ml == 0))
+		{
+			if (nk12 >= MKVL_MAX_K12)
+			{
+				Com_DPrintf("%s: k12 lleno, se ignora el resto\n",
+					__func__);
+				continue;
+			}
+
+			Mem_Zero(&vmub.k12[nk12], sizeof(vmub.k12[nk12]));
+			vmub.k12[nk12].actplayer = (uint8_t)((ent->activator &&
+				ent->activator->inuse && ent->activator->client) ?
+				1 : 0);
+			Q_strlcpy(vmub.k12[nk12].target, ent->target,
+				sizeof(vmub.k12[nk12].target));
+			vmub.k12[nk12].waitleft = wl > 0.0f ? wl : 0.0f;
+			nk12++;
+			continue;
+		}
+
 		if (nk9 >= MKVL_MAX_K9)
 		{
 			Com_DPrintf("%s: k9 lleno, se ignora el resto\n",
 				__func__);
 			break;
 		}
-
-		wl = (float)(ent->nextthink - level.time);
 
 		Mem_Zero(&vmub.k9[nk9], sizeof(vmub.k9[nk9]));
 		vmub.k9[nk9].actplayer = (uint8_t)((ent->activator &&
@@ -1401,6 +1807,26 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 	s.k10 = vmub.k10;
 	s.k11count = (uint16_t)nk11;
 	s.k11 = vmub.k11;
+	s.k12count = (uint16_t)nk12;
+	s.k12 = vmub.k12;
+	s.k13count = (uint16_t)nk13;
+	s.k13 = vmub.k13;
+	s.k14count = (uint16_t)nk14;
+	s.k14 = vmub.k14;
+	s.k15count = (uint16_t)nk15;
+	s.k15 = vmub.k15;
+	s.k16count = (uint16_t)nk16;
+	s.k16 = vmub.k16;
+	s.k17count = (uint16_t)nk17;
+	s.k17 = vmub.k17;
+	s.k18count = (uint16_t)nk18;
+	s.k18 = vmub.k18;
+	s.k19count = (uint16_t)nk19;
+	s.k19 = vmub.k19;
+	s.k20count = (uint16_t)nk20;
+	s.k20 = vmub.k20;
+	s.k21count = (uint16_t)nk21;
+	s.k21 = vmub.k21;
 
 	/* --- player --- */
 	s.porigin[0] = player->s.origin[0];
@@ -1437,10 +1863,11 @@ VMU_BuildInner(uint8_t *buf, size_t cap)
 
 	if ((need == 0) || (need > cap))
 	{
-		Com_Printf("VMU build abort: payload %u > cap %u on %s (mons %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d k11 %d)\n",
+		Com_Printf("VMU build abort: payload %u > cap %u on %s (mons %d k2 %d k5 %d k6 %d k7 %d k8 %d k9 %d k10 %d k11 %d k12 %d k13 %d k14 %d k15 %d k16 %d k17 %d k18 %d k19 %d k20 %d k21 %d)\n",
 			(unsigned)need, (unsigned)cap,
 			level.mapname[0] ? level.mapname : "?",
-			nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11);
+			nmon, nk2, nk5, nk6, nk7, nk8, nk9, nk10, nk11, nk12,
+			nk13, nk14, nk15, nk16, nk17, nk18, nk19, nk20, nk21);
 		return 0;
 	}
 

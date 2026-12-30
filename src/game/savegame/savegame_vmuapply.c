@@ -52,6 +52,19 @@ extern void func_object_touch(edict_t *self, edict_t *other,
 extern void func_timer_think(edict_t *self);
 extern void hurt_touch(edict_t *self, edict_t *other,
 	const cplane_t *plane, const csurface_t *surf);
+extern void misc_viper_bomb_prethink(edict_t *self);
+extern void misc_viper_bomb_touch(edict_t *self, edict_t *other,
+	const cplane_t *plane, const csurface_t *surf);
+extern void misc_satellite_dish_think(edict_t *self);
+extern void misc_banner_think(edict_t *ent);
+extern void misc_eastertank_think(edict_t *self);
+extern void misc_easterchick_think(edict_t *self);
+extern void misc_easterchick2_think(edict_t *self);
+extern void commander_body_drop(edict_t *self);
+extern void commander_body_think(edict_t *self);
+extern void target_explosion_explode(edict_t *self);
+extern void target_earthquake_restore(edict_t *self, float wait_left,
+	float mid_left);
 
 /* spawnflags bit: door waits in both states for a trigger (no auto) */
 #define VMU_DOOR_TOGGLE 32
@@ -1386,11 +1399,31 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			maskfreed++;
 		}
 
-		if (strcmp(cn, "misc_viper") == 0)
+		if ((strcmp(cn, "misc_viper") == 0) ||
+			(strcmp(cn, "misc_strogg_ship") == 0))
 		{
 			/* killtarget-freed flyby (build marks missing
 			   ones): keep it gone instead of resurrecting it.
 			   Engaged ones ride k6 (below), never the mask. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if (strcmp(cn, "point_combat") == 0)
+		{
+			/* pathtarget killtarget-freed point (build marks
+			   missing ones): keep it gone. */
+			G_FreeEdict(ent);
+			maskfreed++;
+		}
+
+		if ((strcmp(cn, "func_clock") == 0) ||
+			(strcmp(cn, "func_killbox") == 0) ||
+			(strcmp(cn, "monster_commander_body") == 0))
+		{
+			/* finished one-shot clock / spent killbox / freed
+			   commander body (stateful live ones ride
+			   k14/k16/k19): keep gone. */
 			G_FreeEdict(ent);
 			maskfreed++;
 		}
@@ -1623,18 +1656,20 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 
 		if (!ent->inuse || !cent->inuse || !ent->classname ||
 			((VMU_Classify(ent->classname) != VMUCLS_TRAIN) &&
-			(strcmp(ent->classname, "misc_viper") != 0)))
+			(strcmp(ent->classname, "misc_viper") != 0) &&
+			(strcmp(ent->classname, "misc_strogg_ship") != 0)))
 		{
 			continue;
 		}
 
-		/* START_ON is train-only state (vipers never read it);
-		   keep it off them so nobody mistakes it for meaning. */
+		/* START_ON is train-only state (vipers/ships never read
+		   it); keep it off them so nobody mistakes it for
+		   meaning. */
 		is_train = (VMU_Classify(ent->classname) == VMUCLS_TRAIN);
 
-		/* engaged viper (fresh spawns dormant): unhide it and hand
-		   it the train use, or the k6 resume below parks a ghost
-		   the player never sees while the run silently dies. */
+		/* engaged viper/ship (fresh spawns dormant): unhide it and
+		   hand it the train use, or the k6 resume below parks a
+		   ghost the player never sees while the run silently dies. */
 		if (!is_train)
 		{
 			ent->svflags &= ~SVF_NOCLIENT;
@@ -1882,6 +1917,17 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
+		/* func_water is renamed func_door by SP_func_water but has
+		   no blocked callback: it is a liquid volume, not a passage
+		   door. Its openers may be spent by design (crosslevel
+		   targets, counters) and its moved pose is gameplay state
+		   (power2 t175 acid raised after the waste3 flag); B3 must
+		   not snap it back to rest, which drains/hides the acid. */
+		if (!ent->blocked)
+		{
+			continue;
+		}
+
 		if (world_only && VMU_IsLift(ent))
 		{
 			continue;
@@ -1950,10 +1996,13 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			continue;
 		}
 
-		if (VMU_Classify(ent->classname) == VMUCLS_DOOR)
+		if ((VMU_Classify(ent->classname) == VMUCLS_DOOR) ||
+			(VMU_Classify(ent->classname) == VMUCLS_BUTTON) ||
+			(VMU_Classify(ent->classname) == VMUCLS_LASER))
 		{
-			/* killtarget-freed mover (the build files absent
-			   ones here, never in the mask): keep it gone
+			/* killtarget-freed mover/button/laser (the build
+			   files absent ones here, never in the mask: the
+			   bit means moved/pressed/toggled): keep it gone
 			   instead of resurrecting it. */
 			G_FreeEdict(ent);
 			maskfreed++;
@@ -2027,6 +2076,534 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			Com_Printf("VMU dbg apply: k9 '%s' in %.1f\n",
 				m.target, m.waitleft);
 		}
+	}
+
+	/* --- k12: compact simple delayed uses (target + delay only:
+	   security's laser relay loops) --- */
+	for (i = 0; i < s.k12count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k12 +
+			(size_t)i * MKVL_K12REC_SIZE;
+		mkvl_k12_t m;
+		edict_t *delayed;
+
+		mkvl_decode_k12(base, &m);
+
+		if (!m.target[0])
+		{
+			continue;
+		}
+
+		delayed = G_Spawn();
+
+		if (!delayed)
+		{
+			continue;
+		}
+
+		delayed->classname = "DelayedUse";
+		delayed->think = Think_Delay;
+		delayed->nextthink = level.time + m.waitleft;
+		delayed->activator = m.actplayer ? &g_edicts[1] : NULL;
+		delayed->message = NULL;
+		delayed->target = G_CopyString(m.target);
+		delayed->killtarget = NULL;
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k12 '%s' in %.1f\n",
+				m.target, m.waitleft);
+		}
+	}
+
+	/* --- k13: active misc_viper_bomb (armed/in-flight) --- */
+	for (i = 0; i < s.k13count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k13 +
+			(size_t)i * MKVL_K13REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int act, idx, k;
+		float org[3], vel[3], dir[3], phase;
+		edict_t *ent;
+
+		if (base[0] != 13)
+		{
+			continue;
+		}
+
+		act = (int)mkvl_get_u8(base, &q, MKVL_K13REC_SIZE, &isok);
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K13REC_SIZE, &isok);
+
+		for (k = 0; k < 3; k++)
+		{
+			org[k] = mkvl_get_f32(base, &q, MKVL_K13REC_SIZE, &isok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			vel[k] = mkvl_get_f32(base, &q, MKVL_K13REC_SIZE, &isok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			dir[k] = mkvl_get_f32(base, &q, MKVL_K13REC_SIZE, &isok);
+		}
+
+		phase = mkvl_get_f32(base, &q, MKVL_K13REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname || !MV(ent) ||
+			(strcmp(ent->classname, "misc_viper_bomb") != 0))
+		{
+			continue;
+		}
+
+		ent->solid = SOLID_BBOX;
+		ent->svflags &= ~SVF_NOCLIENT;
+		ent->s.effects |= EF_ROCKET;
+		ent->use = NULL;
+		ent->movetype = MOVETYPE_TOSS;
+		ent->prethink = misc_viper_bomb_prethink;
+		ent->touch = misc_viper_bomb_touch;
+		ent->activator = act ? &g_edicts[1] : NULL;
+		ent->s.origin[0] = org[0];
+		ent->s.origin[1] = org[1];
+		ent->s.origin[2] = org[2];
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+		ent->velocity[0] = vel[0];
+		ent->velocity[1] = vel[1];
+		ent->velocity[2] = vel[2];
+		MV(ent)->dir[0] = dir[0];
+		MV(ent)->dir[1] = dir[1];
+		MV(ent)->dir[2] = dir[2];
+		ent->timestamp = level.time + phase;
+		SV_LinkEdict(ent);
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k13 viper bomb lump %d pos %.0f %.0f %.0f\n",
+				idx, org[0], org[1], org[2]);
+		}
+	}
+
+	/* --- k14: func_clock state (countdown running/stopped) --- */
+	for (i = 0; i < s.k14count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k14 +
+			(size_t)i * MKVL_K14REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, flags, health;
+		float wl;
+		edict_t *ent;
+
+		if (base[0] != 14)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K14REC_SIZE, &isok);
+		flags = (int)mkvl_get_u8(base, &q, MKVL_K14REC_SIZE, &isok);
+		health = (int)mkvl_get_u16(base, &q, MKVL_K14REC_SIZE, &isok);
+		wl = mkvl_get_f32(base, &q, MKVL_K14REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "func_clock") != 0))
+		{
+			continue;
+		}
+
+		ent->health = health;
+		ent->activator = (flags & 2) ? &g_edicts[1] : NULL;
+
+		if (flags & 1)
+		{
+			ent->nextthink = level.time + wl;
+		}
+		else
+		{
+			ent->nextthink = 0.0f;
+		}
+
+		if (!(flags & 4))
+		{
+			ent->use = NULL;
+		}
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k14 clock lump %d hp %d %s\n",
+				idx, health, (flags & 1) ? "running" : "stopped");
+		}
+	}
+
+	/* --- k15: target_character display frames --- */
+	for (i = 0; i < s.k15count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k15 +
+			(size_t)i * MKVL_K15REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, frame;
+		edict_t *ent;
+
+		if (base[0] != 15)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K15REC_SIZE, &isok);
+		frame = (int)mkvl_get_u16(base, &q, MKVL_K15REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "target_character") != 0))
+		{
+			continue;
+		}
+
+		ent->s.frame = frame;
+	}
+
+	/* --- k16: func_killbox remaining count --- */
+	for (i = 0; i < s.k16count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k16 +
+			(size_t)i * MKVL_K16REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, cnt;
+		edict_t *ent;
+
+		if (base[0] != 16)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K16REC_SIZE, &isok);
+		cnt = (int)(int16_t)mkvl_get_u16(base, &q,
+			MKVL_K16REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "func_killbox") != 0))
+		{
+			continue;
+		}
+
+		ent->count = cnt;
+
+		if (VMU_Debug())
+		{
+			Com_Printf("VMU dbg apply: k16 killbox lump %d count %d\n",
+				idx, cnt);
+		}
+	}
+
+	/* --- k17: target_lightramp direction/state --- */
+	for (i = 0; i < s.k17count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k17 +
+			(size_t)i * MKVL_K17REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, k;
+		float mv[3];
+		edict_t *ent;
+
+		if (base[0] != 17)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K17REC_SIZE, &isok);
+
+		for (k = 0; k < 3; k++)
+		{
+			mv[k] = mkvl_get_f32(base, &q, MKVL_K17REC_SIZE, &isok);
+		}
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "target_lightramp") != 0))
+		{
+			continue;
+		}
+
+		ent->movedir[0] = mv[0];
+		ent->movedir[1] = mv[1];
+		ent->movedir[2] = mv[2];
+		ent->enemy = NULL;
+		ent->timestamp = 0.0f;
+		ent->nextthink = 0.0f;
+	}
+
+	/* --- k18: animated props (satellite/banner/easter) --- */
+	for (i = 0; i < s.k18count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k18 +
+			(size_t)i * MKVL_K18REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, flags, frame;
+		float wl;
+		edict_t *ent;
+
+		if (base[0] != 18)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K18REC_SIZE, &isok);
+		flags = (int)mkvl_get_u8(base, &q, MKVL_K18REC_SIZE, &isok);
+		frame = (int)mkvl_get_u16(base, &q, MKVL_K18REC_SIZE, &isok);
+		wl = mkvl_get_f32(base, &q, MKVL_K18REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname)
+		{
+			continue;
+		}
+
+		if ((strcmp(ent->classname, "misc_satellite_dish") != 0) &&
+			(strcmp(ent->classname, "misc_banner") != 0) &&
+			(strcmp(ent->classname, "misc_eastertank") != 0) &&
+			(strcmp(ent->classname, "misc_easterchick") != 0) &&
+			(strcmp(ent->classname, "misc_easterchick2") != 0))
+		{
+			continue;
+		}
+
+		ent->s.frame = frame;
+
+		if (flags & 1)
+		{
+			ent->nextthink = level.time + wl;
+
+			if (strcmp(ent->classname, "misc_satellite_dish") == 0)
+			{
+				ent->think = misc_satellite_dish_think;
+			}
+			else if (strcmp(ent->classname, "misc_banner") == 0)
+			{
+				ent->think = misc_banner_think;
+			}
+			else if (strcmp(ent->classname, "misc_eastertank") == 0)
+			{
+				ent->think = misc_eastertank_think;
+			}
+			else if (strcmp(ent->classname, "misc_easterchick") == 0)
+			{
+				ent->think = misc_easterchick_think;
+			}
+			else if (strcmp(ent->classname, "misc_easterchick2") == 0)
+			{
+				ent->think = misc_easterchick2_think;
+			}
+		}
+		else
+		{
+			ent->nextthink = 0.0f;
+			ent->think = NULL;
+		}
+	}
+
+	/* --- k19: monster_commander_body (drop/fall/anim) --- */
+	for (i = 0; i < s.k19count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k19 +
+			(size_t)i * MKVL_K19REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, flags, frame, k;
+		float org[3], vel[3], wl;
+		edict_t *ent;
+
+		if (base[0] != 19)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K19REC_SIZE, &isok);
+		flags = (int)mkvl_get_u8(base, &q, MKVL_K19REC_SIZE, &isok);
+		frame = (int)mkvl_get_u16(base, &q, MKVL_K19REC_SIZE, &isok);
+
+		for (k = 0; k < 3; k++)
+		{
+			org[k] = mkvl_get_f32(base, &q, MKVL_K19REC_SIZE, &isok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			vel[k] = mkvl_get_f32(base, &q, MKVL_K19REC_SIZE, &isok);
+		}
+
+		wl = mkvl_get_f32(base, &q, MKVL_K19REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "monster_commander_body") != 0))
+		{
+			continue;
+		}
+
+		ent->s.frame = frame;
+		ent->s.origin[0] = org[0];
+		ent->s.origin[1] = org[1];
+		ent->s.origin[2] = org[2];
+		VectorCopy(ent->s.origin, ent->s.old_origin);
+		ent->velocity[0] = vel[0];
+		ent->velocity[1] = vel[1];
+		ent->velocity[2] = vel[2];
+		ent->movetype = (flags & 4) ? MOVETYPE_TOSS : MOVETYPE_NONE;
+		ent->groundentity = NULL;
+
+		if (flags & 1)
+		{
+			ent->think = commander_body_drop;
+			ent->nextthink = level.time + wl;
+		}
+		else if (flags & 2)
+		{
+			ent->think = commander_body_think;
+			ent->nextthink = level.time + wl;
+		}
+		else
+		{
+			ent->think = NULL;
+			ent->nextthink = 0.0f;
+		}
+
+		SV_LinkEdict(ent);
+	}
+
+	/* --- k20: pending delayed target_explosion --- */
+	for (i = 0; i < s.k20count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k20 +
+			(size_t)i * MKVL_K20REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, act;
+		float wl;
+		edict_t *ent;
+
+		if (base[0] != 20)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K20REC_SIZE, &isok);
+		act = (int)mkvl_get_u8(base, &q, MKVL_K20REC_SIZE, &isok);
+		wl = mkvl_get_f32(base, &q, MKVL_K20REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "target_explosion") != 0))
+		{
+			continue;
+		}
+
+		ent->activator = act ? &g_edicts[1] : ent;
+		ent->think = target_explosion_explode;
+		ent->nextthink = level.time + wl;
+	}
+
+	/* --- k21: active target_earthquake --- */
+	for (i = 0; i < s.k21count; i++)
+	{
+		const uint8_t *base = (const uint8_t *)s.k21 +
+			(size_t)i * MKVL_K21REC_SIZE;
+		size_t q = 1;
+		int isok = 1;
+		int idx, act;
+		float wl, ml;
+		edict_t *ent;
+
+		if (base[0] != 21)
+		{
+			continue;
+		}
+
+		idx = (int)mkvl_get_u16(base, &q, MKVL_K21REC_SIZE, &isok);
+		act = (int)mkvl_get_u8(base, &q, MKVL_K21REC_SIZE, &isok);
+		wl = mkvl_get_f32(base, &q, MKVL_K21REC_SIZE, &isok);
+		ml = mkvl_get_f32(base, &q, MKVL_K21REC_SIZE, &isok);
+
+		if (!isok || (idx < 0) || (idx >= lumpcount) ||
+			(byspawn[idx] < 0))
+		{
+			continue;
+		}
+
+		ent = &g_edicts[byspawn[idx]];
+
+		if (!ent->inuse || !ent->classname ||
+			(strcmp(ent->classname, "target_earthquake") != 0))
+		{
+			continue;
+		}
+
+		ent->activator = act ? &g_edicts[1] : ent;
+		target_earthquake_restore(ent, wl, ml);
 	}
 
 	/* --- k10: toggles (explicit on/off state) --- */
@@ -2161,6 +2738,26 @@ G_ApplyVMUSave(const uint8_t *buf, size_t len, int world_only,
 			if (VMU_Debug())
 			{
 				Com_Printf("VMU dbg apply: k10 counter lump %d left %d\n",
+					idx, on);
+			}
+		}
+		else if (strcmp(ent->classname, "light") == 0)
+		{
+			/* state = live START_OFF bit; the style string is
+			   restored later by k11. Without this the next
+			   light_use toggle after load is inverted. */
+			if (on)
+			{
+				ent->spawnflags |= 1;
+			}
+			else
+			{
+				ent->spawnflags &= ~1;
+			}
+
+			if (VMU_Debug())
+			{
+				Com_Printf("VMU dbg apply: k10 light lump %d off %d\n",
 					idx, on);
 			}
 		}

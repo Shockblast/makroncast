@@ -42,7 +42,7 @@
 
 /* Engine implementation tag (bump on behavior changes; printed by
    vmu_stat and vmu_check so saves/reports trace back to a binary). */
-#define VMU_IMPL_VERSION 22
+#define VMU_IMPL_VERSION 26
 
 /* Fixed header: 4 + 1 + 2 + 1 + 1 + 1 + 2 + 1 + 2 + 64 */
 #define MKVL_BASE_SIZE 79
@@ -64,7 +64,8 @@
 #define MKVL_K7REC_SIZE 16	/* kind u8 + idx u16 + dest u8 + org 12 */
 #define MKVL_MAX_K7 8
 #define MKVL_K8REC_SIZE 3	/* kind u8 + idx u16 */
-/* Cap 32: absolute static max is 3 revealed trigger-spawn items. */
+/* Cap 32: static max is 11 absent killtarget-freed lasers (jail1)
+   plus revealed trigger-spawn items / killtarget-freed movers. */
 #define MKVL_MAX_K8 32
 /* k9 (pending DelayedUse): kind u8 + act u8 + target[32] +
    killtarget[32] + message[128] + waitleft f32. Fixed-size strings,
@@ -72,10 +73,10 @@
 #define MKVL_K9REC_SIZE 198
 #define MKVL_MAX_K9 16
 #define MKVL_K10REC_SIZE 4	/* kind u8 + idx u16 + state u8 (toggles) */
-/* Cap 320: absolute static max is 259 flippables (power2); every timer,
-   looped speaker, armed trigger and toggle-hurt fits with headroom.
-   Each record is 4 B, worst +768 B. */
-#define MKVL_MAX_K10 320
+/* Cap 512: absolute static max with switchable light states is 466
+   (space; 267 targeted lights + timers/speakers/triggers). Each
+   record is 4 B, worst +2048 B but real maps stay far below. */
+#define MKVL_MAX_K10 512
 /* k11 light-style record: kind u8 + style u8 + len u8 + text[64]
    (NUL-padded; fixed stride like every other tail). Cap 48: absolute
    static max is 31 dirtyable styles (hangar2); each record is 67 B,
@@ -83,6 +84,46 @@
 #define MKVL_K11REC_SIZE 67
 #define MKVL_K11_TEXT 64	/* text cap (incl. NUL) */
 #define MKVL_MAX_K11 48
+/* k12 compact delayed use (no killtarget/message): kind u8 + act u8 +
+   target[32] + waitleft f32. Cap 96: security's laser relay loops
+   (t181/t172/t130/t102) keep up to ~60 pending at once, far beyond
+   the 16 complex k9 slots; simple ones ride here. */
+#define MKVL_K12REC_SIZE 38
+#define MKVL_MAX_K12 96
+/* k13 active misc_viper_bomb: kind u8 + act u8 + idx u16 +
+   origin[3] + velocity[3] + dir[3] + timestamp phase f32. */
+#define MKVL_K13REC_SIZE 44
+#define MKVL_MAX_K13 16
+/* k14 func_clock state: kind u8 + idx u16 + flags u8 + health u16 +
+   waitleft f32. flags: bit0 running, bit1 actplayer, bit2 use set. */
+#define MKVL_K14REC_SIZE 10
+#define MKVL_MAX_K14 16
+/* k15 target_character frame: kind u8 + idx u16 + frame u16. */
+#define MKVL_K15REC_SIZE 5
+#define MKVL_MAX_K15 64
+/* k16 func_killbox count: kind u8 + idx u16 + count i16. */
+#define MKVL_K16REC_SIZE 5
+#define MKVL_MAX_K16 16
+/* k17 target_lightramp movedir: kind u8 + idx u16 + movedir[3] f32. */
+#define MKVL_K17REC_SIZE 15
+#define MKVL_MAX_K17 32
+/* k18 animated prop (satellite/banner/easter): kind u8 + idx u16 +
+   flags u8 (bit0 active) + frame u16 + waitleft f32. */
+#define MKVL_K18REC_SIZE 10
+#define MKVL_MAX_K18 64
+/* k19 monster_commander_body: kind u8 + idx u16 + flags u8 +
+   frame u16 + origin[3] + velocity[3] + waitleft f32.
+   flags: bit0 drop pending, bit1 anim running, bit2 MOVETYPE_TOSS. */
+#define MKVL_K19REC_SIZE 34
+#define MKVL_MAX_K19 8
+/* k20 pending delayed target_explosion: kind u8 + idx u16 + act u8 +
+   waitleft f32. */
+#define MKVL_K20REC_SIZE 8
+#define MKVL_MAX_K20 96
+/* k21 active target_earthquake: kind u8 + idx u16 + act u8 +
+   waitleft f32 + midleft f32. */
+#define MKVL_K21REC_SIZE 12
+#define MKVL_MAX_K21 32
 #define MKVL_PLAYER_SIZE 21	/* org 12 + pitch,yaw 8 + flags 1 */
 
 /* pflags bits (player tail): zero size cost. */
@@ -182,6 +223,72 @@ typedef struct {
 } mkvl_k11_t;
 
 typedef struct {
+	uint8_t actplayer;	/* 1 = activator was a client */
+	char target[32];
+	float waitleft;		/* remaining delay */
+} mkvl_k12_t;
+
+typedef struct {
+	uint8_t actplayer;
+	uint16_t spawn_idx;
+	float origin[3];
+	float velocity[3];
+	float dir[3];
+	float phase;		/* timestamp - level.time, clamped [-1,0] */
+} mkvl_k13_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t flags;		/* bit0 running, bit1 actplayer, bit2 use set */
+	uint16_t health;
+	float waitleft;
+} mkvl_k14_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint16_t frame;
+} mkvl_k15_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	int16_t count;
+} mkvl_k16_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	float movedir[3];
+} mkvl_k17_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t flags;
+	uint16_t frame;
+	float waitleft;
+} mkvl_k18_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t flags;
+	uint16_t frame;
+	float origin[3];
+	float velocity[3];
+	float waitleft;
+} mkvl_k19_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t actplayer;
+	float waitleft;
+} mkvl_k20_t;
+
+typedef struct {
+	uint16_t spawn_idx;
+	uint8_t actplayer;
+	float waitleft;
+	float midleft;
+} mkvl_k21_t;
+
+typedef struct {
 	uint8_t skill;
 	uint8_t map_id;
 	uint8_t serverflags;
@@ -221,6 +328,26 @@ typedef struct {
 	const mkvl_k10_t *k10;
 	uint16_t k11count;
 	const mkvl_k11_t *k11;
+	uint16_t k12count;
+	const mkvl_k12_t *k12;
+	uint16_t k13count;
+	const mkvl_k13_t *k13;
+	uint16_t k14count;
+	const mkvl_k14_t *k14;
+	uint16_t k15count;
+	const mkvl_k15_t *k15;
+	uint16_t k16count;
+	const mkvl_k16_t *k16;
+	uint16_t k17count;
+	const mkvl_k17_t *k17;
+	uint16_t k18count;
+	const mkvl_k18_t *k18;
+	uint16_t k19count;
+	const mkvl_k19_t *k19;
+	uint16_t k20count;
+	const mkvl_k20_t *k20;
+	uint16_t k21count;
+	const mkvl_k21_t *k21;
 } mkvl_save_t;
 
 /* ---------------------------------------------------------------- */
@@ -297,6 +424,7 @@ void mkvl_decode_mon(const uint8_t *rec, mkvl_mon_t *m);
    struct. Zeroes the struct when the kind byte or any string
    misses its nul terminator inside the field. */
 void mkvl_decode_k9(const uint8_t *rec, mkvl_k9_t *m);
+void mkvl_decode_k12(const uint8_t *rec, mkvl_k12_t *m);
 
 /* LE cursors (alignment-safe). */
 void mkvl_put_u8(uint8_t *b, size_t *p, size_t cap, uint8_t v, int *ok);

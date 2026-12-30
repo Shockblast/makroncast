@@ -1371,6 +1371,33 @@ target_earthquake_use(edict_t *self, edict_t *other /* unused */, edict_t *activ
 	target_earthquake_play(self, quake_start_index);
 }
 
+/* VMU apply: resume an in-flight quake (wait_left = remaining shake,
+   mid_left = remaining until the next mid-loop retrigger). Sound
+   restarts at the segment matching elapsed time; think finishes the
+   original timeline from the reconstructed last_move_time. */
+void
+target_earthquake_restore(edict_t *self, float wait_left, float mid_left)
+{
+	float now;
+	float elapsed;
+
+	if (!self)
+	{
+		return;
+	}
+
+	now = level.time;
+	self->wait = now + wait_left;
+	self->last_move_time = self->wait - (float)self->count;
+	self->delay = now + mid_left;
+	self->sounds = QUAKE_PHASE_ACTIVE;
+	self->nextthink = now + FRAMETIME;
+
+	elapsed = now - self->last_move_time;
+	target_earthquake_play(self, (elapsed < QUAKE_SEGMENT_SEC) ?
+		quake_start_index : quake_mid_index);
+}
+
 void
 SP_target_earthquake(edict_t *self)
 {

@@ -343,6 +343,34 @@ mkvl_payload_len(const mkvl_save_t *s)
 		}
 	}
 
+	if ((s->k12count > MKVL_MAX_K12) ||
+		((s->k12count > 0) && !s->k12))
+	{
+		return 0;
+	}
+
+	for (i = 0; i < s->k12count; i++)
+	{
+		if (!memchr(s->k12[i].target, 0, sizeof(s->k12[i].target)) ||
+			(s->k12[i].target[0] == 0))
+		{
+			return 0;
+		}
+	}
+
+	if (((s->k13count > MKVL_MAX_K13) || ((s->k13count > 0) && !s->k13)) ||
+		((s->k14count > MKVL_MAX_K14) || ((s->k14count > 0) && !s->k14)) ||
+		((s->k15count > MKVL_MAX_K15) || ((s->k15count > 0) && !s->k15)) ||
+		((s->k16count > MKVL_MAX_K16) || ((s->k16count > 0) && !s->k16)) ||
+		((s->k17count > MKVL_MAX_K17) || ((s->k17count > 0) && !s->k17)) ||
+		((s->k18count > MKVL_MAX_K18) || ((s->k18count > 0) && !s->k18)) ||
+		((s->k19count > MKVL_MAX_K19) || ((s->k19count > 0) && !s->k19)) ||
+		((s->k20count > MKVL_MAX_K20) || ((s->k20count > 0) && !s->k20)) ||
+		((s->k21count > MKVL_MAX_K21) || ((s->k21count > 0) && !s->k21)))
+	{
+		return 0;
+	}
+
 	return MKVL_BASE_SIZE + (size_t)s->itemcount * 2 + 2 +
 		(size_t)s->moncount * MKVL_MONREC_SIZE + 2 + maskbytes + 2 +
 		(size_t)s->k2count * MKVL_K2REC_SIZE + 2 +
@@ -353,7 +381,17 @@ mkvl_payload_len(const mkvl_save_t *s)
 		2 + (size_t)s->k8count * MKVL_K8REC_SIZE + 2 +
 		(size_t)s->k9count * MKVL_K9REC_SIZE + 2 +
 		(size_t)s->k10count * MKVL_K10REC_SIZE + 2 +
-		(size_t)s->k11count * MKVL_K11REC_SIZE;
+		(size_t)s->k11count * MKVL_K11REC_SIZE + 2 +
+		(size_t)s->k12count * MKVL_K12REC_SIZE + 2 +
+		(size_t)s->k13count * MKVL_K13REC_SIZE + 2 +
+		(size_t)s->k14count * MKVL_K14REC_SIZE + 2 +
+		(size_t)s->k15count * MKVL_K15REC_SIZE + 2 +
+		(size_t)s->k16count * MKVL_K16REC_SIZE + 2 +
+		(size_t)s->k17count * MKVL_K17REC_SIZE + 2 +
+		(size_t)s->k18count * MKVL_K18REC_SIZE + 2 +
+		(size_t)s->k19count * MKVL_K19REC_SIZE + 2 +
+		(size_t)s->k20count * MKVL_K20REC_SIZE + 2 +
+		(size_t)s->k21count * MKVL_K21REC_SIZE;
 }
 
 size_t
@@ -531,6 +569,168 @@ mkvl_build(uint8_t *buf, size_t cap, const mkvl_save_t *s)
 		mkvl_put_u8(buf, &pos, cap, s->k11[i].len, &ok);
 		mkvl_put_bytes(buf, &pos, cap, s->k11[i].text,
 			MKVL_K11_TEXT, &ok);
+	}
+
+	/* k12 compact delayed uses (optional tail: old saves end at k11) */
+	mkvl_put_u16(buf, &pos, cap, s->k12count, &ok);
+
+	for (i = 0; i < s->k12count; i++)
+	{
+		const mkvl_k12_t *m = &s->k12[i];
+
+		mkvl_put_u8(buf, &pos, cap, 12, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->actplayer, &ok);
+		mkvl_put_bytes(buf, &pos, cap, m->target,
+			sizeof(m->target), &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k13 active viper bombs (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k13count, &ok);
+
+	for (i = 0; i < s->k13count; i++)
+	{
+		const mkvl_k13_t *m = &s->k13[i];
+		int k;
+
+		mkvl_put_u8(buf, &pos, cap, 13, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->actplayer, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->origin[k], &ok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->velocity[k], &ok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->dir[k], &ok);
+		}
+
+		mkvl_put_f32(buf, &pos, cap, m->phase, &ok);
+	}
+
+	/* k14 func_clock state (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k14count, &ok);
+
+	for (i = 0; i < s->k14count; i++)
+	{
+		const mkvl_k14_t *m = &s->k14[i];
+
+		mkvl_put_u8(buf, &pos, cap, 14, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->flags, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->health, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k15 target_character frames (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k15count, &ok);
+
+	for (i = 0; i < s->k15count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 15, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k15[i].spawn_idx, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k15[i].frame, &ok);
+	}
+
+	/* k16 func_killbox count (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k16count, &ok);
+
+	for (i = 0; i < s->k16count; i++)
+	{
+		mkvl_put_u8(buf, &pos, cap, 16, &ok);
+		mkvl_put_u16(buf, &pos, cap, s->k16[i].spawn_idx, &ok);
+		mkvl_put_u16(buf, &pos, cap, (uint16_t)s->k16[i].count, &ok);
+	}
+
+	/* k17 target_lightramp movedir (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k17count, &ok);
+
+	for (i = 0; i < s->k17count; i++)
+	{
+		const mkvl_k17_t *m = &s->k17[i];
+		int k;
+
+		mkvl_put_u8(buf, &pos, cap, 17, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->movedir[k], &ok);
+		}
+	}
+
+	/* k18 animated props (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k18count, &ok);
+
+	for (i = 0; i < s->k18count; i++)
+	{
+		const mkvl_k18_t *m = &s->k18[i];
+
+		mkvl_put_u8(buf, &pos, cap, 18, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->flags, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->frame, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k19 monster_commander_body (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k19count, &ok);
+
+	for (i = 0; i < s->k19count; i++)
+	{
+		const mkvl_k19_t *m = &s->k19[i];
+		int k;
+
+		mkvl_put_u8(buf, &pos, cap, 19, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->flags, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->frame, &ok);
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->origin[k], &ok);
+		}
+
+		for (k = 0; k < 3; k++)
+		{
+			mkvl_put_f32(buf, &pos, cap, m->velocity[k], &ok);
+		}
+
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k20 pending target_explosion (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k20count, &ok);
+
+	for (i = 0; i < s->k20count; i++)
+	{
+		const mkvl_k20_t *m = &s->k20[i];
+
+		mkvl_put_u8(buf, &pos, cap, 20, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->actplayer, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+	}
+
+	/* k21 active target_earthquake (optional tail) */
+	mkvl_put_u16(buf, &pos, cap, s->k21count, &ok);
+
+	for (i = 0; i < s->k21count; i++)
+	{
+		const mkvl_k21_t *m = &s->k21[i];
+
+		mkvl_put_u8(buf, &pos, cap, 21, &ok);
+		mkvl_put_u16(buf, &pos, cap, m->spawn_idx, &ok);
+		mkvl_put_u8(buf, &pos, cap, m->actplayer, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->waitleft, &ok);
+		mkvl_put_f32(buf, &pos, cap, m->midleft, &ok);
 	}
 
 	if (!ok)
@@ -911,9 +1111,259 @@ mkvl_parse(const uint8_t *buf, size_t len, mkvl_save_t *s)
 	s->k11 = (const mkvl_k11_t *)(const void *)(buf + pos);
 	pos += (size_t)s->k11count * MKVL_K11REC_SIZE;
 
+	/* k12 compact delayed uses (optional tail: missing in old saves) */
+	s->k12count = 0;
+	s->k12 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -28;
+	}
+
+	s->k12count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k12count > MKVL_MAX_K12) ||
+		pos + (size_t)s->k12count * MKVL_K12REC_SIZE > len)
+	{
+		return -28;
+	}
+
+	s->k12 = (const mkvl_k12_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k12count * MKVL_K12REC_SIZE;
+
+	/* k13 active viper bombs (optional tail: missing in old saves) */
+	s->k13count = 0;
+	s->k13 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -29;
+	}
+
+	s->k13count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k13count > MKVL_MAX_K13) ||
+		pos + (size_t)s->k13count * MKVL_K13REC_SIZE > len)
+	{
+		return -29;
+	}
+
+	s->k13 = (const mkvl_k13_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k13count * MKVL_K13REC_SIZE;
+
+	/* k14 func_clock (optional tail: missing in old saves) */
+	s->k14count = 0;
+	s->k14 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -30;
+	}
+
+	s->k14count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k14count > MKVL_MAX_K14) ||
+		pos + (size_t)s->k14count * MKVL_K14REC_SIZE > len)
+	{
+		return -30;
+	}
+
+	s->k14 = (const mkvl_k14_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k14count * MKVL_K14REC_SIZE;
+
+	/* k15 target_character frames (optional tail: missing in old saves) */
+	s->k15count = 0;
+	s->k15 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -31;
+	}
+
+	s->k15count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k15count > MKVL_MAX_K15) ||
+		pos + (size_t)s->k15count * MKVL_K15REC_SIZE > len)
+	{
+		return -31;
+	}
+
+	s->k15 = (const mkvl_k15_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k15count * MKVL_K15REC_SIZE;
+
+	/* k16 func_killbox count (optional tail: missing in old saves) */
+	s->k16count = 0;
+	s->k16 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -32;
+	}
+
+	s->k16count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k16count > MKVL_MAX_K16) ||
+		pos + (size_t)s->k16count * MKVL_K16REC_SIZE > len)
+	{
+		return -32;
+	}
+
+	s->k16 = (const mkvl_k16_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k16count * MKVL_K16REC_SIZE;
+
+	/* k17 target_lightramp movedir (optional tail) */
+	s->k17count = 0;
+	s->k17 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -33;
+	}
+
+	s->k17count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k17count > MKVL_MAX_K17) ||
+		pos + (size_t)s->k17count * MKVL_K17REC_SIZE > len)
+	{
+		return -33;
+	}
+
+	s->k17 = (const mkvl_k17_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k17count * MKVL_K17REC_SIZE;
+
+	/* k18 animated props (optional tail) */
+	s->k18count = 0;
+	s->k18 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -34;
+	}
+
+	s->k18count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k18count > MKVL_MAX_K18) ||
+		pos + (size_t)s->k18count * MKVL_K18REC_SIZE > len)
+	{
+		return -34;
+	}
+
+	s->k18 = (const mkvl_k18_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k18count * MKVL_K18REC_SIZE;
+
+	/* k19 monster_commander_body (optional tail) */
+	s->k19count = 0;
+	s->k19 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -35;
+	}
+
+	s->k19count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k19count > MKVL_MAX_K19) ||
+		pos + (size_t)s->k19count * MKVL_K19REC_SIZE > len)
+	{
+		return -35;
+	}
+
+	s->k19 = (const mkvl_k19_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k19count * MKVL_K19REC_SIZE;
+
+	/* k20 pending target_explosion (optional tail) */
+	s->k20count = 0;
+	s->k20 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -36;
+	}
+
+	s->k20count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k20count > MKVL_MAX_K20) ||
+		pos + (size_t)s->k20count * MKVL_K20REC_SIZE > len)
+	{
+		return -36;
+	}
+
+	s->k20 = (const mkvl_k20_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k20count * MKVL_K20REC_SIZE;
+
+	/* k21 active target_earthquake (optional tail) */
+	s->k21count = 0;
+	s->k21 = NULL;
+
+	if (pos == len)
+	{
+		return 0;
+	}
+
+	if (pos + 2 > len)
+	{
+		return -37;
+	}
+
+	s->k21count = mkvl_get_u16(buf, &pos, len, &ok);
+
+	if (!ok || (s->k21count > MKVL_MAX_K21) ||
+		pos + (size_t)s->k21count * MKVL_K21REC_SIZE > len)
+	{
+		return -37;
+	}
+
+	s->k21 = (const mkvl_k21_t *)(const void *)(buf + pos);
+	pos += (size_t)s->k21count * MKVL_K21REC_SIZE;
+
 	if (pos != len)
 	{
-		return -27;
+		return -37;
 	}
 
 	return 0;
@@ -994,6 +1444,36 @@ mkvl_decode_k9(const uint8_t *rec, mkvl_k9_t *m)
 	m->waitleft = mkvl_get_f32(rec, &pos, MKVL_K9REC_SIZE, &ok);
 
 	if (!ok || (pos != MKVL_K9REC_SIZE) || (m->target[0] == 0))
+	{
+		memset(m, 0, sizeof(*m));
+	}
+}
+
+void
+mkvl_decode_k12(const uint8_t *rec, mkvl_k12_t *m)
+{
+	size_t pos = 34;
+	int ok = 1;
+
+	if (!rec || !m)
+	{
+		return;
+	}
+
+	memset(m, 0, sizeof(*m));
+
+	if ((rec[0] != 12) || !memchr(rec + 2, 0, 32) ||
+		(rec[2] == 0))
+	{
+		return;
+	}
+
+	m->actplayer = rec[1];
+	memcpy(m->target, rec + 2, sizeof(m->target));
+	m->target[31] = 0;
+	m->waitleft = mkvl_get_f32(rec, &pos, MKVL_K12REC_SIZE, &ok);
+
+	if (!ok || (pos != MKVL_K12REC_SIZE) || (m->target[0] == 0))
 	{
 		memset(m, 0, sizeof(*m));
 	}

@@ -112,7 +112,12 @@ VMU_Classify(const char *classname)
 		strcmp(classname, "trigger_key") == 0 ||
 		strcmp(classname, "target_crosslevel_target") == 0 ||
 		strcmp(classname, "target_crosslevel_trigger") == 0 ||
-		strcmp(classname, "target_secret") == 0)
+		strcmp(classname, "target_secret") == 0 ||
+		/* boss1's fake Makron: decorative prop whose Use_Boss3
+		   frees it on trigger; health is 0, so it must stay out
+		   of the monster path (see VMU_IsMonsterClass). Present
+		   = no record (fresh copy stays); absent = freed. */
+		strcmp(classname, "monster_boss3_stand") == 0)
 	{
 		/* one-shot (fired = gone): secrets free themselves
 		   on fire (use_target_secret), so missing counts
@@ -197,6 +202,16 @@ VMU_IsMonsterClass(const char *classname)
 		return false;
 	}
 
+	/* Decorative prop, not an AI monster: boss1's fake Makron has
+	   health/gib_health 0 and just cycles frames until Use_Boss3
+	   frees it. As a monster the build would mark it gibbed and
+	   the apply would free the fresh copy on every load (it must
+	   stay until its trigger fires). Treated as TRIG1 instead. */
+	if (strcmp(classname, "monster_boss3_stand") == 0)
+	{
+		return false;
+	}
+
 	return (qboolean)(mkvl_monster_id(classname) >= 0);
 }
 
@@ -232,6 +247,15 @@ VMU_IsLift(const edict_t *ent)
 	}
 
 	if (ent->wait == -1)
+	{
+		return false;
+	}
+
+	/* func_water is renamed func_door by SP_func_water but has no
+	   blocked callback: it is a liquid volume, not a lift (base3
+	   t22, fact2 t275, fact3 t7/t8 carry wait != -1 and must keep
+	   their moved state on backtrack instead of resetting). */
+	if (!ent->blocked)
 	{
 		return false;
 	}
@@ -655,9 +679,12 @@ G_VMU_Audit(void)
 			continue;
 		}
 
-		/* killtarget-freed mover without a k8 record (the build
-		   files absent doors in k8, never in the mask). */
-		if (VMU_Classify(cn) == VMUCLS_DOOR)
+		/* killtarget-freed mover/button/laser without a k8
+		   record (the build files absent ones in k8, never in
+		   the mask: its bit means moved/pressed/toggled). */
+		if ((VMU_Classify(cn) == VMUCLS_DOOR) ||
+			(VMU_Classify(cn) == VMUCLS_BUTTON) ||
+			(VMU_Classify(cn) == VMUCLS_LASER))
 		{
 			if (!(k8have[i >> 3] & (uint8_t)(1 << (i & 7))))
 			{
@@ -752,6 +779,20 @@ G_VMU_Audit(void)
 				}
 			}
 		}
+		else if (strcmp(ent->classname, "light") == 0)
+		{
+			int live_off = (ent->spawnflags & 1) ? 1 : 0;
+			int spawn_off = (vmu_spawn_flags[sidx] & 1) ? 1 : 0;
+
+			if ((live_off != spawn_off) &&
+				!(k10have[sidx >> 3] &
+				(uint8_t)(1 << (sidx & 7))))
+			{
+				Com_Printf("VMU audit UNSAVED-TOGGLE lump %d light off %d\n",
+					sidx, live_off);
+				dirty++;
+			}
+		}
 	}
 
 	/* C. scheduled NONE-class edicts (transients the format skips:
@@ -780,8 +821,18 @@ G_VMU_Audit(void)
 		if ((ent->nextthink == 0) ||
 			(VMU_Classify(ent->classname) != VMUCLS_NONE) ||
 			(strcmp(ent->classname, "func_timer") == 0) ||
+			(strcmp(ent->classname, "func_clock") == 0) ||
 			(strcmp(ent->classname, "target_lightramp") == 0) ||
-			((strcmp(ent->classname, "misc_viper") == 0) &&
+			(strcmp(ent->classname, "target_explosion") == 0) ||
+			(strcmp(ent->classname, "target_earthquake") == 0) ||
+			(strcmp(ent->classname, "misc_satellite_dish") == 0) ||
+			(strcmp(ent->classname, "misc_banner") == 0) ||
+			(strcmp(ent->classname, "misc_eastertank") == 0) ||
+			(strcmp(ent->classname, "misc_easterchick") == 0) ||
+			(strcmp(ent->classname, "misc_easterchick2") == 0) ||
+			(strcmp(ent->classname, "monster_commander_body") == 0) ||
+			(((strcmp(ent->classname, "misc_viper") == 0) ||
+			(strcmp(ent->classname, "misc_strogg_ship") == 0)) &&
 			(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7)))))
 		{
 			continue;
@@ -820,7 +871,8 @@ G_VMU_Audit(void)
 		}
 
 		if ((strcmp(ent->classname, "func_train") == 0) ||
-			(strcmp(ent->classname, "misc_viper") == 0))
+			(strcmp(ent->classname, "misc_viper") == 0) ||
+			(strcmp(ent->classname, "misc_strogg_ship") == 0))
 		{
 			if (ent->target_ent &&
 				!(k6have[sidx >> 3] & (uint8_t)(1 << (sidx & 7))))
