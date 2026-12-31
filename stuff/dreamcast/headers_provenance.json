@@ -465,6 +465,9 @@
   "src/backends/video/display/metrics_pvr.c": {
     "kind": "makroncast"
   },
+  "src/backends/video/display/metrics_pvr.h": {
+    "kind": "makroncast"
+  },
   "src/backends/video/display/metrics_vram.c": {
     "kind": "makroncast"
   },
