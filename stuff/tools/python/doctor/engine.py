@@ -204,12 +204,27 @@ def _check_dc_tool(id_: str, label: str, name: str, container_candidates,
                  "not found in KOSAIO container or host/stuff", hint)
 
 
+def _check_ffmpeg() -> Check:
+    """Read-only ffmpeg probe: container first, host fallback (no auto-start)."""
+    from config import cfg
+    from lib import container_tools
+
+    source, path = container_tools.resolve_ffmpeg(start=False)
+    hint = "Needed for ./mkdc cook --roq (video) and --adpcm (audio)"
+    if source:
+        detail = f"{source}: {path}"
+        if cfg.FFMPEG_EXPLICIT:
+            detail += " (explicit FFMPEG_PATH)"
+        return _ok("tool.ffmpeg", "ffmpeg", detail)
+    return _warn("tool.ffmpeg", "ffmpeg",
+                 "not found in KOSAIO container or host", hint)
+
+
 def check_tools() -> list:
     from config import cfg
 
     out = [
-        _check_tool_path("tool.ffmpeg", "FFMPEG_PATH", cfg.FFMPEG_PATH,
-                         "Needed for ./mkdc cook --roq (video)"),
+        _check_ffmpeg(),
         _check_tool_path("tool.compressonator", "CMPCLI_PATH", cfg.CMPCLI_PATH,
                          "Optional: only for ./mkdc cook --dxt / --pc (PC DDS textures)"),
         _check_dc_tool(

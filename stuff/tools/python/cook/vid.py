@@ -5,21 +5,23 @@ import multiprocessing
 from pathlib import Path
 
 import config
-from lib import report
+from lib import report, container_tools
 
 
 def _convert_cin_to_roq(cin_path: str, roq_path: str) -> dict:
     rel = os.path.relpath(cin_path)
     try:
         src_size = os.path.getsize(cin_path)
-        cmd = [str(config.cfg.FFMPEG_PATH)]
+        cmd = []
         gpu = getattr(config.cfg, "VID_GPU", "") or ""
         if gpu:
             cmd += ["-hwaccel", gpu]
         cmd += ["-i", cin_path,
                 "-vf", f"eq=brightness={config.cfg.VID_BRIGHTNESS}:contrast={config.cfg.VID_CONTRAST}:gamma={config.cfg.VID_GAMMA}",
                 "-r", "14", "-ar", "22050", "-y", roq_path]
-        subprocess.run(cmd, check=True, capture_output=False)
+        container_tools.run_ffmpeg(
+            cmd, host_paths=(cin_path, roq_path),
+            check=True, capture_output=False)
         dst_size = os.path.getsize(roq_path) if os.path.exists(roq_path) else 0
         return {"ok": True, "rel": rel, "src_size": src_size, "dst_size": dst_size,
                 "src_ext": "CIN", "dst_ext": "ROQ"}

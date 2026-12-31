@@ -131,3 +131,63 @@ def resolve_tool(name: str, *, container_candidates=(),
     if host_path:
         return "host", host_path
     return None, None
+
+
+_FFMPEG_CONTAINER_CANDIDATES = (
+    "/usr/bin/ffmpeg",
+    "/usr/local/bin/ffmpeg",
+    "/opt/kosaio/data/bin/ffmpeg",
+)
+
+
+def _ffmpeg_host_candidates():
+    return (config.cfg.FFMPEG_PATH, "ffmpeg",
+            config.cfg.BIN_DIR / "ffmpeg")
+
+
+def resolve_ffmpeg(*, start: bool = True):
+    """Resolve ffmpeg as (source, path): KOSAIO container first, host fallback.
+
+    An explicit FFMPEG_PATH (config.local.py / MKDC_FFMPEG_PATH) forces that
+    host binary and skips the container probe.
+    """
+    if getattr(config.cfg, "FFMPEG_EXPLICIT", False):
+        host_path = find_host_tool((config.cfg.FFMPEG_PATH,))
+        return ("host", host_path) if host_path else (None, None)
+    return resolve_tool(
+        "ffmpeg",
+        container_candidates=_FFMPEG_CONTAINER_CANDIDATES,
+        host_candidates=_ffmpeg_host_candidates(),
+        start=start)
+
+
+def _under_project_root(path) -> bool:
+    root = os.path.abspath(str(config.cfg.PROJECT_ROOT))
+    candidate = os.path.abspath(str(path))
+    return candidate == root or candidate.startswith(root + os.sep)
+
+
+def run_ffmpeg(args, *, host_paths=(), **kwargs):
+    """Run ffmpeg with `args` (binary excluded), preferring the container.
+
+    `host_paths` lists the filesystem paths contained in `args`; they are
+    translated to container paths when ffmpeg runs inside KOSAIO. If any path
+    lies outside the project mount the call falls back to the host binary.
+    """
+    args = [str(a) for a in args]
+    source, path = resolve_ffmpeg(start=True)
+    if source == "container":
+        if all(_under_project_root(p) for p in host_paths):
+            translated = {str(p): to_container_path(p) for p in host_paths}
+            mapped = [translated.get(a, a) for a in args]
+            return container_run([path, *mapped], **kwargs)
+        host_path = find_host_tool(_ffmpeg_host_candidates())
+        if host_path:
+            return subprocess.run([host_path, *args], **kwargs)
+        raise RuntimeError(
+            "ffmpeg is only available in the KOSAIO container, but the "
+            "input/output paths are outside the project mount "
+            f"({config.cfg.PROJECT_ROOT})")
+    if source == "host":
+        return subprocess.run([path, *args], **kwargs)
+    raise RuntimeError("ffmpeg not found in KOSAIO container or host")

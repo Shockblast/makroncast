@@ -29,12 +29,12 @@ _LOUDNORM_JSON = re.compile(r"\{[^{}]*\"input_i\"[^{}]*\}", re.S)
 def _loudnorm_filter(source: str):
     """Two-pass EBU R128: measure, then return a linear-gain loudnorm filter.
     Returns None if measurement fails (cook then runs unnormalized)."""
-    ffmpeg = str(config.cfg.FFMPEG_PATH)
     base = f"loudnorm=I={SND_NORM_I}:TP={SND_NORM_TP}:LRA={SND_NORM_LRA}"
     try:
-        res = subprocess.run(
-            [ffmpeg, "-hide_banner", "-nostats", "-i", source,
+        res = container_tools.run_ffmpeg(
+            ["-hide_banner", "-nostats", "-i", source,
              "-af", f"{base}:print_format=json", "-f", "null", "-"],
+            host_paths=(source,),
             capture_output=True, text=True, check=True)
     except subprocess.CalledProcessError:
         return None
@@ -137,7 +137,6 @@ def _run_wav2adpcm(pcm_path: str, adpcm_path: str) -> subprocess.CompletedProces
 
 def _wav2adpcm_convert(source: str, dst_adpcm: str,
                         rate: int, channels: int, normalize: bool) -> dict:
-    ffmpeg = str(config.cfg.FFMPEG_PATH)
     rel = os.path.relpath(source)
 
     tmp_dir = None
@@ -157,12 +156,13 @@ def _wav2adpcm_convert(source: str, dst_adpcm: str,
             if norm:
                 af_args = ["-af", norm]
 
-        subprocess.run(
-            [ffmpeg, "-y", "-i", source, *af_args,
+        container_tools.run_ffmpeg(
+            ["-y", "-i", source, *af_args,
              "-acodec", "pcm_s16le",
              "-ar", str(rate),
              "-ac", str(channels),
              pcm_tmp],
+            host_paths=(source, pcm_tmp),
             capture_output=True, check=True, text=True
         )
 

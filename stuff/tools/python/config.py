@@ -34,6 +34,7 @@ class Config:
 
     # ── Tool paths ──
     FFMPEG_PATH: Path
+    FFMPEG_EXPLICIT: bool
     CMPCLI_PATH: Path
     PVRTEX_PATH: str
     WAV2ADPCM_PATH: Path
@@ -184,15 +185,19 @@ def _load_config() -> Config:
     kwargs.setdefault("DC_TOOLS_DIR", stuff / "dreamcast" / "tools")
     kwargs.setdefault("OTHERS_DIR", stuff / "tools" / "extra")
 
-    # FFmpeg: auto-detect the system binary first, fall back to tools/bin.
-    # An explicit FFMPEG_PATH (local config or MKDC_FFMPEG_PATH) wins.
-    if not kwargs.get("FFMPEG_PATH"):
+    # FFmpeg: an explicit FFMPEG_PATH (local config or MKDC_FFMPEG_PATH)
+    # forces that host binary. Otherwise lib.container_tools probes the
+    # KOSAIO container first; FFMPEG_PATH is the host fallback (system PATH,
+    # then tools/bin).
+    explicit_ffmpeg = bool(kwargs.get("FFMPEG_PATH"))
+    if not explicit_ffmpeg:
         system_ffmpeg = shutil.which("ffmpeg")
         kwargs["FFMPEG_PATH"] = (
             Path(system_ffmpeg) if system_ffmpeg else kwargs["BIN_DIR"] / "ffmpeg"
         )
     else:
         kwargs["FFMPEG_PATH"] = Path(kwargs["FFMPEG_PATH"])
+    kwargs["FFMPEG_EXPLICIT"] = explicit_ffmpeg
 
     return Config(**kwargs)
 
