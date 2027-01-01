@@ -545,6 +545,10 @@ SV_CalcBlend(edict_t *ent)
 	}
 
 	/* add for powerups */
+	/* Makroncast: independent ifs (not vanilla's else-if chain) so
+	   simultaneous powerups blend their tints instead of only the
+	   highest-priority one showing. SV_AddBlend does the alpha-weighted
+	   mix. */
 	if (ent->client->quad_framenum > level.framenum)
 	{
 		remaining = ent->client->quad_framenum - level.framenum;
@@ -560,7 +564,8 @@ SV_CalcBlend(edict_t *ent)
 			SV_AddBlend(0, 0, 1, 0.08f, ent->client->ps.blend);
 		}
 	}
-	else if (ent->client->invincible_framenum > level.framenum)
+
+	if (ent->client->invincible_framenum > level.framenum)
 	{
 		remaining = ent->client->invincible_framenum - level.framenum;
 
@@ -575,7 +580,8 @@ SV_CalcBlend(edict_t *ent)
 			SV_AddBlend(1, 1, 0, 0.08f, ent->client->ps.blend);
 		}
 	}
-	else if (ent->client->enviro_framenum > level.framenum)
+
+	if (ent->client->enviro_framenum > level.framenum)
 	{
 		remaining = ent->client->enviro_framenum - level.framenum;
 
@@ -590,7 +596,8 @@ SV_CalcBlend(edict_t *ent)
 			SV_AddBlend(0, 1, 0, 0.08f, ent->client->ps.blend);
 		}
 	}
-	else if (ent->client->breather_framenum > level.framenum)
+
+	if (ent->client->breather_framenum > level.framenum)
 	{
 		remaining = ent->client->breather_framenum - level.framenum;
 
