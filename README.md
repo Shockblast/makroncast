@@ -311,7 +311,7 @@ Makroncast stands on the shoulders of giants:
 
 - **id Software**: creators of Quake II.
 - **Yamagi Quake II**: [Website](https://www.yamagi.org/quake2/) | [GitHub](https://github.com/yquake2/yquake2)
-- **KallistiOS**: the Dreamcast SDK. [Website](https://gamedev.allusion.net/softprj/kos/) | [GitHub](https://github.com/KallistiOS/KallistiOS)
+- **KallistiOS**: the Dreamcast SDK. [Docs](https://kos-docs.dreamcast.wiki) | [GitHub](https://github.com/KallistiOS/KallistiOS)
 - **SH4ZAM**: SH-4 math and vector library created by **Falco Girgis** and contributors, powering the Dreamcast math paths. [Website](https://sh4zam.com) | [GitHub](https://github.com/gyrovorbis/sh4zam)
 - **Flycast**: Dreamcast emulator used for testing and debugging. [GitHub](https://github.com/flyinghead/flycast)
 
