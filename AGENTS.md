@@ -150,7 +150,7 @@ is a run/dev dir, not the disc source. Mirror-only survivors carried
 explicitly: `config.cfg` (runtime state), `pics/pop.lmp`, recorded `.dm2` demos
 — see `_MIRROR_CARRY`/`_MIRROR_CARRY_DIRS` in `sync/cdi.py`.
 
-All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper calls the Python dispatcher directly.
+All commands implemented in Python (`stuff/tools/python/`). The `mkdc` wrapper prefers the KOSAIO container's `python3` (host `python3` is the fallback after `MKDC_PYTHON=host`); container paths/env are translated (`MKDC_IN_CONTAINER=1`, `MKDC_PROJECT_DIR`). Host-only commands (`runpc`, `rundc`, `shell`) stay on host Python.
 
 ### Object Lists (per objs_common.mk)
 
@@ -690,7 +690,7 @@ The palette system (in `src/backends/video/refresh/r_palette.c` / `r_shared.h`) 
 - **`config.mk`**: Build configuration (platform, sound backend, ROQ/curl, RAM, serial, ramcast options).
 - **`config.py.example`**: Python defaults for tooling (paths, texture formats, container, sound, video).
 - **`config.local.py`**: Local overrides (gitignored).
-- **`mkdc`**: Thin bash wrapper that calls the Python toolchain (`./mkdc <cmd> --help`).
+- **`mkdc`**: Thin bash wrapper that calls the Python toolchain (`./mkdc <cmd> --help`); runs it inside KOSAIO by default, host fallback (`MKDC_PYTHON=host` forces host; `runpc`/`rundc`/`shell` host-only).
 - **`stuff/tools/python/`**: Python toolchain (CLI dispatcher, build, run, cook, sync, CDI, lint, doctor, status).
 - **`stuff/experiments/`**: Reference labs outside the engine: `mcmd2lab/` (MCMD2 encoder/decoder/verify), `mcbsplab/` (MCB1 viewer + face-fusion review), `vmulab/` (VMU save codec/simulators).
 - **`stuff/q2stuff/`**: Curated assets: `configs/` (`mkdc.menu` prod, `mkdc_dev.menu` dev, `mkq2.cfg`), `flares/maps/` (curated flare JSONs), blob-shadow model.
@@ -711,9 +711,10 @@ The build uses `WRAP_LDFLAGS` (`--wrap=malloc --wrap=free --wrap=calloc --wrap=r
 ## Environment Constants
 - **OS**: Linux (Development) / KallistiOS (Target)
 - **Compiler**: gcc (PC) / sh-elf-gcc (Dreamcast via KOS)
-- **Host tooling**: Python 3 is required for `./mkdc` (the wrapper runs
-  `stuff/tools/python/makroncast.py`; dependencies in
-  `stuff/tools/requirements.txt`)
+- **Tooling**: Python 3 + Pillow (`stuff/tools/requirements.txt`) for
+  `./mkdc`; preferred inside the KOSAIO container (`python3-pil`), host
+  Python only as fallback and for `runpc`/`rundc`/`shell` (`MKDC_PYTHON=host`
+  forces host).
 - **External Libraries**: ramcast, SDL2, zlib, OpenGL, OpenAL, sh4zam, dreamroq
 
 ### Known-good DC toolchain snapshot (2026-12-29)

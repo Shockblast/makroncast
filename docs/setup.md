@@ -40,6 +40,20 @@ If you do not already have a `KOSAIO` container, provision it once:
    to see available tools/libraries and their status (`kosaio info <id>` for
    details). Known-good container revisions are recorded in
    [`AGENTS.md`](../AGENTS.md) under *Known-good DC toolchain snapshot*.
+
+   Install the Python dependency used by the `./mkdc` tooling inside the
+   container as well (the wrapper runs its Python inside KOSAIO by default):
+
+   ```sh
+   apt-get install -y python3-pil
+   # or: pip install -r stuff/tools/requirements.txt
+   ```
+
+   The `./mkdc` wrapper runs its Python tooling inside the KOSAIO container
+   (translated to the project's container mount) and falls back to the host
+   `python3` only when Podman or the container is unavailable. `runpc`,
+   `rundc` and `shell` always use host Python because they need the host
+   session/emulators; `MKDC_PYTHON=host` forces host Python for any command.
 4. Back on the host, verify the environment with `./mkdc doctor`.
 
 To install or refresh the container's system development packages — including
@@ -89,7 +103,7 @@ to check what is present.
 
 | Tool | Used for | Obtain / default location |
 |---|---|---|
-| **ffmpeg** | Required for cinematics (`CIN → RoQ`) and audio cooking (WAV/OGG → PCM WAV for `wav2adpcm`, optional EBU R128 normalization). **Not** used for PNG conversion. | Standard [FFmpeg](https://ffmpeg.org/) build with `idcin` decoding and `roq`/`roqvideo` encoding — official/static GPL builds include them (the repo's tested binary is FFmpeg 7.0.2-static); a distro FFmpeg 8.x was also verified. No Quake-specific build is required, though older/minimal builds without `idcin`/`roq` need a different one. Preferred from the running KOSAIO container (`podman exec`, paths translated to the project mount), falling back to the host `PATH` and then `stuff/tools/bin/ffmpeg`. An explicit `FFMPEG_PATH` (override in `config.local.py` or `MKDC_FFMPEG_PATH`) forces that host binary and skips the container. Not needed for PC-only DXT texture cooking or pure compilation. |
+| **ffmpeg** | Required for cinematics (`CIN → RoQ`) and audio cooking (WAV/OGG → PCM WAV for `wav2adpcm`, optional EBU R128 normalization). **Not** used for PNG conversion. | Standard [FFmpeg](https://ffmpeg.org/) build with `idcin` decoding and `roq`/`roqvideo` encoding — official/static GPL builds include them (the repo's tested binary is FFmpeg 7.0.2-static); a distro FFmpeg 8.x was also verified. No Quake-specific build is required, though older/minimal builds without `idcin`/`roq` need a different one. Preferred from the KOSAIO container (running directly inside it or via `podman exec` from the host, paths translated to the project mount), falling back to the host `PATH` and then `stuff/tools/bin/ffmpeg`. An explicit `FFMPEG_PATH` (override in `config.local.py` or `MKDC_FFMPEG_PATH`) forces that host binary and skips the container. Not needed for PC-only DXT texture cooking or pure compilation. |
 | **Compressonator CLI** (optional) | PC DDS/DXT1/DXT5 texture compression (`cook --dxt` / `cook --pc`). **Not** required for Dreamcast builds; the PC engine can also run with native WAL/PCX textures without DDS cooking. Not a replacement for `ffmpeg`; not used for PVR or PNG decoding. | [AMD GPUOpen Compressonator](https://github.com/GPUOpen-Tools/compressonator) CLI; default `stuff/pc/tools/compressonatorcli/compressonatorcli-bin` (`CMPCLI_PATH`). Only needed when you explicitly want PC DDS/DXT textures. |
 | **pvrtex** | PNG → Dreamcast `.pvr`/`.dt` texture encoding (`cook --pvr`). | KallistiOS utility (`utils/pvrtex`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/pvrtex`, `PATH`, or `MKDC_PVRTEX` override. Falls back to raw stride output if unavailable. |
 | **wav2adpcm** | PCM WAV → AICA 4-bit ADPCM (`cook --adpcm`). | KallistiOS utility (`utils/wav2adpcm`): prefers the `KOSAIO` container binary, falling back to `stuff/dreamcast/tools/wav2adpcm` (`WAV2ADPCM_PATH`) or `PATH`. |

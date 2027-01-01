@@ -34,6 +34,8 @@ def _container_state() -> str:
 
 
 def container_ready(start: bool = True) -> bool:
+    if config.in_container():
+        return True
     state = _container_state()
     if state == "running":
         return True
@@ -52,10 +54,12 @@ def container_shell(script: str, *, check: bool = False,
                     capture_output: bool = False, text: bool = True,
                     timeout: float | None = None):
     cmd = [
-        "podman", "exec", config.cfg.CONTAINER_NAME, "bash", "-c",
+        "bash", "-c",
         f"cd {shlex.quote(config.cfg.PROJECT_DIR)} && "
         f"{config.cfg.SOURCE_ENV} && {script}",
     ]
+    if not config.in_container():
+        cmd = ["podman", "exec", config.cfg.CONTAINER_NAME, *cmd]
     return subprocess.run(cmd, check=check, capture_output=capture_output,
                           text=text, timeout=timeout)
 
@@ -67,6 +71,8 @@ def container_run(argv, **kwargs):
 @functools.lru_cache(maxsize=None)
 def _container_which_cached(name: str, candidates: tuple[str, ...],
                             start: bool) -> str | None:
+    if config.in_container():
+        return find_host_tool((name, *candidates))
     if not container_ready(start=start):
         return None
     parts = []
@@ -177,6 +183,8 @@ def run_ffmpeg(args, *, host_paths=(), **kwargs):
     args = [str(a) for a in args]
     source, path = resolve_ffmpeg(start=True)
     if source == "container":
+        if config.in_container():
+            return subprocess.run([path, *args], **kwargs)
         if all(_under_project_root(p) for p in host_paths):
             translated = {str(p): to_container_path(p) for p in host_paths}
             mapped = [translated.get(a, a) for a in args]

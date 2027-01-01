@@ -142,10 +142,17 @@ def _podman_state(container: str) -> tuple:
 
 def check_env() -> list:
     import sys as _sys
-    from config import cfg
+    from config import cfg, in_container
 
     out = [_ok("env.python", "python3",
                f"{_sys.version.split()[0]} ({_sys.executable})")]
+
+    if in_container():
+        out.append(_ok("env.podman", "podman",
+                       "not needed (running inside the container)"))
+        out.append(_ok("env.container", "container",
+                       f"inside {cfg.CONTAINER_NAME}"))
+        return out
 
     state, detail = _podman_state(cfg.CONTAINER_NAME)
     if state == "running":

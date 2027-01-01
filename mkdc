@@ -3,5 +3,87 @@ set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 TOOLS_DIR="$SCRIPT_DIR/stuff/tools/python"
 
-export PYTHONPATH="$TOOLS_DIR:$SCRIPT_DIR:$PYTHONPATH"
-exec python3 "$TOOLS_DIR/makroncast.py" "$@"
+run_host() {
+    export PYTHONPATH="$TOOLS_DIR:$SCRIPT_DIR${PYTHONPATH:+:$PYTHONPATH}"
+    exec python3 "$TOOLS_DIR/makroncast.py" "$@"
+}
+
+# Help and commands that need the host session (GUI/tmux/serial emulators,
+# interactive container shell) always use the host Python.
+case "${1:-}" in
+    ""|--help|-h|runpc|rundc|shell)
+        run_host "$@"
+        ;;
+esac
+
+# Escape hatch to force host Python.
+if [ "${MKDC_PYTHON:-}" = "host" ]; then
+    run_host "$@"
+fi
+
+CONTAINER="${MKDC_CONTAINER:-KOSAIO}"
+if ! command -v podman >/dev/null 2>&1; then
+    run_host "$@"
+fi
+if ! podman inspect -f '{{.State.Running}}' "$CONTAINER" >/dev/null 2>&1; then
+    run_host "$@"
+fi
+if [ "$(podman inspect -f '{{.State.Running}}' "$CONTAINER")" != "true" ]; then
+    podman start "$CONTAINER" >/dev/null 2>&1 || run_host "$@"
+fi
+
+# Map the host project dir into the container via its bind mounts
+# (KOSAIO mounts the projects directory, e.g. .../projects -> /opt/projects).
+HOST_REAL="$(cd "$SCRIPT_DIR" && pwd -P)"
+CTR_ROOT=""
+HOST_MOUNT_SRC=""
+HOST_MOUNT_DST=""
+while IFS=$'\t' read -r src dst; do
+    [ -n "$src" ] && [ -n "$dst" ] || continue
+    src_real="$(cd "$src" 2>/dev/null && pwd -P)" || continue
+    case "$HOST_REAL/" in
+        "$src_real"/*)
+            rel="${HOST_REAL#"$src_real"}"
+            rel="${rel#/}"
+            HOST_MOUNT_SRC="$src_real"
+            HOST_MOUNT_DST="${dst%/}"
+            CTR_ROOT="${HOST_MOUNT_DST}${rel:+/$rel}"
+            break
+            ;;
+    esac
+done < <(podman inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\t"}}{{.Destination}}{{"\n"}}{{end}}{{end}}' "$CONTAINER")
+
+if [ -z "$CTR_ROOT" ]; then
+    run_host "$@"
+fi
+if ! podman exec "$CONTAINER" test -d "$CTR_ROOT" >/dev/null 2>&1; then
+    run_host "$@"
+fi
+if ! podman exec "$CONTAINER" test -x /usr/bin/python3 >/dev/null 2>&1; then
+    run_host "$@"
+fi
+
+# Forward MKDC_* overrides, translating values under the host mount.
+ENV_ARGS=(-e "MKDC_IN_CONTAINER=1" -e "MKDC_PROJECT_DIR=$CTR_ROOT")
+while IFS= read -r var; do
+    case "$var" in
+        MKDC_IN_CONTAINER|MKDC_PROJECT_DIR) continue ;;
+        MKDC_*) ;;
+        *) continue ;;
+    esac
+    val="${!var}"
+    case "$val" in
+        "$HOST_MOUNT_SRC"|"$HOST_MOUNT_SRC"/*)
+            val="$HOST_MOUNT_DST${val#"$HOST_MOUNT_SRC"}"
+            ENV_ARGS+=(-e "$var=$val")
+            ;;
+        *)
+            ENV_ARGS+=(-e "$var")
+            ;;
+    esac
+done < <(compgen -e)
+
+exec podman exec -w "$CTR_ROOT" "${ENV_ARGS[@]}" \
+    -e "PYTHONPATH=$CTR_ROOT/stuff/tools/python:$CTR_ROOT" \
+    "$CONTAINER" \
+    python3 "$CTR_ROOT/stuff/tools/python/makroncast.py" "$@"

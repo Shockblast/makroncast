@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import shutil
 from dataclasses import dataclass, fields
@@ -208,7 +209,21 @@ cfg = _load_config()
 # ── Legacy helpers (kept for compatibility) ──
 
 
+def in_container() -> bool:
+    """True when this Python process runs inside the KOSAIO container."""
+    if os.environ.get("MKDC_IN_CONTAINER") == "1":
+        return True
+    return (shutil.which("podman") is None
+            and os.path.isdir("/opt/kosaio")
+            and os.path.isdir("/opt/toolchains/dc"))
+
+
 def enter_container(cmd: str, interactive: bool = False) -> subprocess.CompletedProcess:
+    script = f"cd {shlex.quote(cfg.PROJECT_DIR)} && {cfg.SOURCE_ENV} && {cmd}"
+
+    if in_container():
+        return subprocess.run(["bash", "-c", script], check=True)
+
     if not shutil.which("podman"):
         raise RuntimeError("podman not found on host")
 
@@ -224,8 +239,7 @@ def enter_container(cmd: str, interactive: bool = False) -> subprocess.Completed
     podman_args = ["podman", "exec"]
     if interactive:
         podman_args.append("-it")
-    podman_args += [cfg.CONTAINER_NAME, "bash", "-c",
-                    f"cd {cfg.PROJECT_DIR} && {cfg.SOURCE_ENV} && {cmd}"]
+    podman_args += [cfg.CONTAINER_NAME, "bash", "-c", script]
 
     return subprocess.run(podman_args, check=True)
 

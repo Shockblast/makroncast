@@ -88,8 +88,12 @@ renderer, AICA audio and VMU LCD output):
 ## Requirements
 
 - **Python 3** with the dependencies in
-  [`stuff/tools/requirements.txt`](stuff/tools/requirements.txt) (`pip install
-  -r stuff/tools/requirements.txt`).
+  [`stuff/tools/requirements.txt`](stuff/tools/requirements.txt) (Pillow).
+  `./mkdc` prefers the Python toolchain inside the KOSAIO container
+  (`python3-pil` or `pip install -r stuff/tools/requirements.txt` there);
+  host Python is only the fallback if Podman/container is unavailable (and
+  is required for the host-session commands `runpc`, `rundc` and `shell`;
+  `MKDC_PYTHON=host` forces host Python for any command).
 - **Linux host with Podman.** `./mkdc` runs the build toolchain inside a Podman
   container and invokes `podman` directly; Docker is not supported.
 - **A running KOSAIO container** named `KOSAIO` (override with
@@ -163,7 +167,7 @@ renderer, AICA audio and VMU LCD output):
 ```sh
 git clone https://github.com/Shockblast/makroncast.git
 cd makroncast
-pip install -r stuff/tools/requirements.txt
+podman exec KOSAIO apt-get install -y python3-pil   # or pip install -r stuff/tools/requirements.txt in KOSAIO
 ```
 
 Then:
