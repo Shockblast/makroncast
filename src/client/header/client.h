@@ -300,6 +300,7 @@ extern cvar_t *gl_stereo_convergence;
 
 /* Client cvars (defined in cl_cvar.c) */
 extern cvar_t *cl_add_blend;
+extern cvar_t *cl_blendalpha;
 extern cvar_t *cl_add_entities;
 extern cvar_t *cl_add_lights;
 extern cvar_t *cl_add_particles;
@@ -350,9 +351,6 @@ extern cvar_t *cl_timedemo;
 extern cvar_t *cl_metrics_mem;
 extern cvar_t *cl_metrics_profiling;
 #endif
-
-/* Dangling - referenced by client.h but not yet defined anywhere */
-extern cvar_t *cl_blendalpha;
 
 /* Userinfo cvars (defined in cl_cvar.c) */
 extern cvar_t *name;

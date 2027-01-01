@@ -47,6 +47,7 @@ cvar_t *cl_add_particles;
 cvar_t *cl_add_lights;
 cvar_t *cl_add_entities;
 cvar_t *cl_add_blend;
+cvar_t *cl_blendalpha;
 cvar_t *cl_kickangles;
 cvar_t *cl_laseralpha;
 cvar_t *cl_nodownload_list;
@@ -147,6 +148,7 @@ void
 CL_Cvar_Init(void)
 {
 	cl_add_blend = Cvar_Get("cl_blend", "1", CVAR_ARCHIVE);
+	cl_blendalpha = Cvar_Get("cl_blendalpha", "1", CVAR_ARCHIVE);
 	cl_add_lights = Cvar_Get("cl_lights", "1", CVAR_ARCHIVE);
 	cl_add_particles = Cvar_Get("cl_particles", "1", CVAR_ARCHIVE);
 	cl_add_entities = Cvar_Get("cl_entities", "1", 0);

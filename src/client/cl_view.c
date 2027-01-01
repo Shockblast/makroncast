@@ -686,6 +686,9 @@ V_RenderView(float stereo_separation)
 			VectorClear(cl.refdef.blend);
 		}
 
+		/* user-scaled screen blend alpha (damage/pickup tint) */
+		cl.refdef.blend[3] *= cl_blendalpha->value;
+
 		cl.refdef.num_entities = r_numentities;
 		cl.refdef.entities = r_entities;
 		cl.refdef.num_particles = r_numparticles;

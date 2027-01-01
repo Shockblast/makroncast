@@ -165,6 +165,7 @@ color = disabled #7f7f7f
     toggle "footsteps" $cl_footsteps
     values "shadows" $r_shadows "none" "planar" "blob"
     toggle "screen blend" $cl_blend
+    range "blend alpha" $cl_blendalpha 0 1 0.1
     toggle "dynamic lights" $cl_lights 0 1
     range "entity glow max (0=off)" $r_glow_maxents 0 64 1
     range "alias max dist (0=off)" $r_alias_maxdist 0 4000 100
